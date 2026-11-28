@@ -103,7 +103,8 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   price is white and the auction price light blue by default; change either with **Vendor price colour...** /
   **Auction price colour...** in the bags menu or in the hub settings (**Reset price colours** puts them back).
   A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed. If both
-  labels do not fit side by side on a button, the auction price wins and the vendor price is hidden there.
+  labels do not fit side by side on a button (for example a stack value while hovering), the vendor
+  price moves to a second row under the auction price and the strip grows to cover both rows; nothing is hidden.
 - **Bags window scale (since 1.16).** The right-click portrait menu has a **Bags window scale** submenu
   (70% to 150% in steps of 10) and the GaarForever hub settings a slider for it; `/gbf scale <50-200>`
   sets any percentage. The window's top-left corner stays where it is, and the scale is saved in

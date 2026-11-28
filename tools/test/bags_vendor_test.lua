@@ -80,32 +80,26 @@ do -- both wanted, too wide: vendor hides, auction stays, strip on
     nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: strip hidden")
 end
 
--- Tooltip stack total: re-load with a TooltipDataProcessor and a hovered stack.
-local posted
-_G.Enum = { TooltipDataType = { Item = 1 } }
-_G.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) posted = fn end }
-local ns2 = {}
-assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", ns2)
-local function Tip() local t = { lines = {} }
-    t.GetName = function() return "GameTooltip" end
-    t.NumLines = function() return #t.lines end
-    t.AddDoubleLine = function(_, l, r) t.lines[#t.lines + 1] = l; _G["GameTooltipTextLeft" .. #t.lines] = { GetText = function() return l end } end
-    return t end
-local tip = Tip(); _G.GameTooltip = tip
-local focus = { GetID = function() return 1 end, GetBagID = function() return 0 end }
-_G.GetMouseFoci = function() return { focus } end
-slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 5 }
-posted(tip, { id = 10 })
-eq(tip.lines[1], "Sell price (5):", "stack total added")
-posted(tip, { id = 10 })
-eq(#tip.lines, 1, "never twice")
-local t2 = Tip(); _G.GameTooltip = t2; slots[1].stackCount = 1
-posted(t2, { id = 10 }); eq(#t2.lines, 0, "single item: no line")
-slots[1].stackCount = 5
-_G.C_AddOns = { IsAddOnLoaded = function() return true end }
-_G.GaarTooltipsForeverDB = { enabled = true, vendorPrice = true }
-local t3 = Tip(); _G.GameTooltip = t3; posted(t3, { id = 10 }); eq(#t3.lines, 0, "Tooltips covers it")
-_G.GaarTooltipsForeverDB.vendorPrice = false
-local t4 = Tip(); _G.GameTooltip = t4; posted(t4, { id = 10 }); eq(#t4.lines, 1, "Tooltips option off: Bags adds")
+-- Hover: both labels show the stack value, leave restores per unit; count 1 changes nothing.
+do
+    local hooks = {}
+    local hb = Button(60)
+    function hb:HookScript(ev, fn) hooks[ev] = fn end
+    slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 7 }
+    local ns4 = {}
+    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", ns4)
+    local V4 = ns4.Vendor
+    V4.Update(hb, 0, 1)
+    eq(type(hooks.OnEnter), "function", "OnEnter hooked"); eq(type(hooks.OnLeave), "function", "OnLeave hooked")
+    local per = hb.fs.text
+    eq(per, "13|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "per unit before hover")
+    hooks.OnEnter(); eq(hb.fs.text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "stack value on hover (13.5g x 7 = 94g)")
+    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.fs.text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "item changed while hovered: new count")
+    slots[1].stackCount = 1; V4.Update(hb, 0, 1); eq(hb.fs.text, per, "count 1: unchanged")
+    slots[1].stackCount = 7; V4.Update(hb, 0, 1)
+    hooks.OnLeave(); eq(hb.fs.text, per, "leave: per unit again")
+    local hooks2 = 0; local b2 = Button(60); function b2:HookScript() hooks2 = hooks2 + 1 end
+    V4.Update(b2, 0, 1); V4.Update(b2, 0, 1); eq(hooks2, 2, "hooked once (2 scripts, not 4)")
+end
 
 if fails == 0 then print("bags_vendor_test: ok") else os.exit(1) end

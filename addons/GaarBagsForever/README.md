@@ -88,9 +88,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   Backpack item with a sell value shows the price of ONE item in the top-left corner of its
   button: the largest coin only, rounded down, followed by its coin icon (`1g`, `35s`, `8c`). Items
   without a sell price show nothing; an item that is not cached yet gets its price as soon as the
-  client delivers it. The game's tooltip shows the price of one item; hover a stack and a `Sell price (N):` line with the
-  stack total is added (by GaarTooltipsForever when it is loaded with its vendor price on, otherwise by
-  Bags itself, never twice). Turn it off with `/gbf vendor off` or the
+  client delivers it. Hover a stack and both price labels on that button show the value of the whole stack (per-unit price times the count) until the mouse leaves. The game's own tooltip already shows the stack total, so Bags adds no tooltip line. Turn it off with `/gbf vendor off` or the
   **Vendor price on bag items** checkbox in the bags menu. Lives in `VendorPrice.lua`.
 - **Auction price on the item buttons (since 1.15, on by default).** The top-right corner of every item
   button shows the lowest buyout per item (largest coin only, same format and colours as the vendor

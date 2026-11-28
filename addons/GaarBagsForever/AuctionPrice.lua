@@ -113,7 +113,7 @@ function Auction.Update(button, bag, slot)
     if not id or Plain(info.isBound) == true then return HideText(button) end
     local price, age = Auction.Lookup(id, Plain(info.hyperlink))
     if not ns.Vendor then return HideText(button) end
-    local text, color = ns.Vendor.Compact(price)
+    local text, color = ns.Vendor.Compact(price and price * ns.Vendor.Multiplier(button, info))
     if not text then return HideText(button) end
     local fs = GetFontString(button)
     if not fs then return end

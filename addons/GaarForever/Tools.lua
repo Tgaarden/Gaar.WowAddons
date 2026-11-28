@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.110"] = "notes for GaarBagsForever 1.18.6: hovering a stack no longer depends on the item button's own mouse script alone; the item tooltip switches the stack price on too, the overlay is kept mouse-free and above the button on every redraw, and /gbf hover tells what the hover did last",
         ["3.2.109"] = "notes for GaarBagsForever 1.18.5: the price overlay frame now explicitly takes neither mouse clicks nor mouse motion, so hover (tooltip and the stack price) stays on the item button; hover errors are kept for diagnosis",
         ["3.2.108"] = "notes for GaarBagsForever 1.18.4: price labels and backdrop now sit on their own overlay frame, so the hover backdrop covers the whole item and the stack count is dimmed under it",
         ["3.2.107"] = "notes for GaarBagsForever 1.18.3: hovering a stack puts a dark backdrop over the whole item and makes the price labels bigger (12px, stepping down to fit)",

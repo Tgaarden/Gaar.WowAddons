@@ -101,6 +101,7 @@ end
 
 -- Called for every item button on every refresh. bag/slot are nil for a button that is not on screen.
 function Auction.Update(button, bag, slot)
+    if ns.Vendor and ns.Vendor.Track then ns.Vendor.Track(button, bag, slot) end
     if not Auction.IsOn() or bag == nil or slot == nil or not Api() then return HideText(button) end
     local c = type(_G.C_Container) == "table" and _G.C_Container.GetContainerItemInfo
     local info

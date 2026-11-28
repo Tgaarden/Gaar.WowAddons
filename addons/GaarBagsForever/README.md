@@ -108,6 +108,11 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   While you hover a stack, the strip becomes a dark backdrop over the whole button (the count and the padlock are dimmed
   beneath it) and the labels grow to 12px (stepping down to 11 and 10 if they still do not fit); leaving the button restores
   the 9px labels and the top strip.
+  Since 1.18.6 the hover is switched on two ways: by the item button's own mouse-over (HookScript
+  OnEnter/OnLeave) and by the item tooltip (when GameTooltip shows a bag item and its owner is that button;
+  it ends when the tooltip hides and the mouse has left the button). The overlay is checked on every redraw:
+  no mouse (motion and clicks pass through to the button) and above the button. `/gbf hover` tells what the
+  hover saw last.
 - **Bags window scale (since 1.16).** The right-click portrait menu has a **Bags window scale** submenu
   (70% to 150% in steps of 10) and the GaarForever hub settings a slider for it; `/gbf scale <50-200>`
   sets any percentage. The window's top-left corner stays where it is, and the scale is saved in
@@ -246,6 +251,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf unlockall`, `/gbf unlockall yes` | Unlock every locked item; the plain form only says how many and asks for `yes` |
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
+| `/gbf hover` | (since 1.18.6) What hovering a stack did last: how many buttons are hooked and overlays made, how many enters came via the button's own mouse-over and how many via the item tooltip, leaves, redraws, whether the last hover was a stack (count above 1), and the last error in the hover redraw |
 | `/gbf status` | Which of the frames and functions this client has, whether combined bags are in use, Reverse and what the next clean-up will do, how many slots it finds in the Combined Backpack, whether the bags are locked, and the saved position. Since 1.7 also one inventory line: characters on this realm, counts on/off, when the bank and the mail were last read, and how many money frames have the gold tooltip. Since 1.9 also one item lock line: how many items are locked, which padlock art is used, whether left clicks pass the merchant guard, and whether `BuybackItem` is there. Since 1.11 also one mail line: how many locked attachments were taken off this session, whether `ClickSendMailItemButton` and `GetSendMailItem` are there, whether `SendMailFrame_Update` is hooked, and mail glow on/off with how many rings are shown. Since 1.12 also one blocks line: how many destroys, auctions and trades were blocked this session, whether `StaticPopup_Show` is hooked, which auction UI this client has, and whether `ClickTradeButton` is there. Since 1.13.2 also the gold diagnosis lines of `/gbf gold` |
 
 ## With GaarForever (required)
@@ -287,6 +293,11 @@ The hub talks to this addon only through `GaarBagsForeverAPI` (since 1.6):
   them once per display: the guard is a weak table of the addon's own, released on the
   tooltip's `OnTooltipCleared`, so nothing is written into Blizzard's tooltip tables. Secret
   values are skipped, and every read is behind `pcall` and a type check.
+- The stack hover on the price labels (1.18.6) follows `HookScript("OnEnter")` / `HookScript("OnLeave")` on
+  each item button, `hooksecurefunc(GameTooltip, "SetBagItem")`, the item `TooltipDataProcessor` post-call
+  and `GameTooltip:HookScript("OnHide")`; it only reads the tooltip's owner and redraws that button's labels.
+  The price overlay is an unnamed child frame of our own; in combat a protected button's overlay is not shown,
+  hidden or re-levelled.
 - The gold tooltip is `HookScript("OnEnter")` / `HookScript("OnLeave")` on the bag money frame
   (`ContainerFrameCombinedBags.MoneyFrame`, `ContainerFrame1MoneyFrame` and the like) and every
   frame inside it, three levels deep (the coin buttons). Their clicks are never touched. If

@@ -8,7 +8,7 @@
 -- main file calls ns.Vendor.Update(button, bag, slot) from its existing button refresh (the one
 -- that draws the padlocks), so it follows every bag, bank and Combined Backpack button, and
 -- ns.Vendor.IsOn is bound to the saved setting. No Blizzard function is replaced and nothing is
--- set on a Blizzard frame; we only create a fontstring on the button.
+-- set on a Blizzard frame; we only create an overlay frame of our own on the button.
 local ADDON_NAME, ns = ...
 if type(ns) ~= "table" then ns = {} end
 
@@ -73,6 +73,9 @@ end
 
 Vendor.IsOn = function() return true end   -- replaced by the main file once the DB is bound
 Vendor.QueueRefresh = function() end       -- replaced by the main file (Lock.Refresh)
+-- What the hover did last (/gbf hover, since 1.18.6): buttons hooked, overlays made, enters seen via
+-- the button's OnEnter and via the item tooltip, leaves, redraws, the last stack mode and any error.
+Vendor.diag = { hooked = 0, overlays = 0, enters = 0, tipEnters = 0, leaves = 0, redraws = 0 }
 
 local priceCache = {}                      -- itemID -> sell price in copper (known values only)
 local pending = {}                         -- itemID -> true while the item is not cached yet
@@ -105,9 +108,41 @@ end
 -- tooltips go straight to the button. A child frame, so it follows the button's visibility and scale.
 -- Falls back to the button itself when a child frame cannot be made.
 local overlays = setmetatable({}, { __mode = "k" })
+
+-- In combat a frame anchored to a protected frame is protected too: then Show, Hide and SetFrameLevel
+-- on it are left alone (the regions on it still change).
+local function Locked(f)
+    local icl = _G.InCombatLockdown
+    if type(icl) ~= "function" or not icl() then return false end
+    if type(f.IsProtected) ~= "function" then return true end
+    local ok, p = pcall(f.IsProtected, f)
+    return not ok or p and true or false
+end
+
+-- Since 1.18.6 the overlay is kept purely visual on every refresh: no mouse (and, should the client
+-- ever make it a mouse target anyway, motion and clicks pass through to the button, the way the lock
+-- guard does it), and back above the button when the client has re-levelled the button over it.
+function Vendor.KeepOverlay(button, f)
+    if f == button or Locked(f) then return end
+    if type(f.IsMouseEnabled) == "function" then
+        local ok, on = pcall(f.IsMouseEnabled, f)
+        if ok and on == true and type(f.EnableMouse) == "function" then pcall(f.EnableMouse, f, false) end
+    end
+    if type(button.GetFrameLevel) == "function" and type(f.GetFrameLevel) == "function"
+        and type(f.SetFrameLevel) == "function" then
+        local ok1, bl = pcall(button.GetFrameLevel, button)
+        local ok2, ol = pcall(f.GetFrameLevel, f)
+        bl, ol = ok1 and PlainNumber(bl), ok2 and PlainNumber(ol)
+        if bl and ol and ol <= bl then pcall(f.SetFrameLevel, f, bl + 2) end
+    end
+end
+
 function Vendor.Overlay(button)
     local o = overlays[button]
     if o then return o end
+    -- A protected button in combat: its overlay would be protected the moment it is anchored, so it is
+    -- made on the first refresh after combat instead (the labels wait for it).
+    if Locked(button) then return nil end
     local f
     if type(_G.CreateFrame) == "function" then
         local ok, made = pcall(_G.CreateFrame, "Frame", nil, button)
@@ -115,16 +150,19 @@ function Vendor.Overlay(button)
             and type(made.CreateTexture) == "function" then f = made end
     end
     if f then
-        pcall(function()
-            f:SetAllPoints(button)
-            if type(button.GetFrameLevel) == "function" and type(f.SetFrameLevel) == "function" then
-                f:SetFrameLevel((PlainNumber(button:GetFrameLevel()) or 0) + 2)
-            end
-            -- Never takes the mouse: not clicks, not motion (so the button's own OnEnter and tooltip fire).
-            if type(f.EnableMouse) == "function" then f:EnableMouse(false) end
-            if type(f.SetMouseClickEnabled) == "function" then f:SetMouseClickEnabled(false) end
-            if type(f.SetMouseMotionEnabled) == "function" then f:SetMouseMotionEnabled(false) end
-        end)
+        -- Mouse first, while the frame is not anchored yet (so never protected): no clicks, no motion,
+        -- and pass-through should the client make it a mouse target anyway. Each call on its own.
+        for _, call in ipairs({ { "EnableMouse", false }, { "SetMouseClickEnabled", false },
+                { "SetMouseMotionEnabled", false }, { "SetPropagateMouseMotion", true },
+                { "SetPropagateMouseClicks", true } }) do
+            if type(f[call[1]]) == "function" then pcall(f[call[1]], f, call[2]) end
+        end
+        if type(f.SetAllPoints) == "function" then pcall(f.SetAllPoints, f, button) end
+        if type(f.SetFrameLevel) == "function" and type(button.GetFrameLevel) == "function" then
+            local ok, bl = pcall(button.GetFrameLevel, button)
+            pcall(f.SetFrameLevel, f, (ok and PlainNumber(bl) or 0) + 2)
+        end
+        Vendor.diag.overlays = Vendor.diag.overlays + 1
     end
     o = f or button
     overlays[button] = o
@@ -133,7 +171,7 @@ end
 
 function Vendor.NewLabel(button, point, x, justify)
     local parent = Vendor.Overlay(button)
-    if type(parent.CreateFontString) ~= "function" then return nil end
+    if not parent or type(parent.CreateFontString) ~= "function" then return nil end
     local ok, fs = pcall(parent.CreateFontString, parent, nil, "OVERLAY", "NumberFontNormalSmall")
     if not ok or not fs then return nil end
     local font = Vendor.PriceFont()
@@ -233,7 +271,10 @@ function Vendor.Finish(button)
         else strip:Hide() end
     end
     if overlay and overlay ~= button then
-        if vOn or aOn then overlay:Show() else overlay:Hide() end
+        Vendor.KeepOverlay(button, overlay)
+        if not Locked(overlay) then
+            if vOn or aOn then overlay:Show() else overlay:Hide() end
+        end
     end
 end
 
@@ -275,9 +316,16 @@ local function HideText(button)
 end
 
 -- Hovering a button (since 1.18.1): both labels on THAT button show the value of the whole stack
--- (per-unit price x stack count) until the mouse leaves. The hooks are HookScript only, one pair per
--- button, put on when the button is first drawn; the bag/slot of each button is remembered so the
--- redraw on enter/leave needs nothing from the main file.
+-- (per-unit price x stack count) until the mouse leaves. The bag/slot of each button is remembered so
+-- the redraw on enter/leave needs nothing from the main file.
+--
+-- Since 1.18.6 the hover has two sources, so it does not hang on one script reaching us:
+--   hook     HookScript OnEnter/OnLeave on the button, put on (once per button) by every refresh
+--            that draws it, from either label's Update;
+--   tooltip  the item tooltip: when GameTooltip shows a bag item (hooksecurefunc SetBagItem, and the
+--            TooltipDataProcessor item post-call) and its owner is one of our buttons, that button
+--            is hovered; when the tooltip hides and the mouse is no longer over the button, it is not.
+-- Both only set Vendor.hovered and redraw that one button; nothing is set on a Blizzard frame.
 Vendor.hovered = nil
 local slotOf = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
@@ -285,22 +333,101 @@ local hooked = setmetatable({}, { __mode = "k" })
 local function Redraw(button)
     local at = slotOf[button]
     if not at then return end
+    Vendor.diag.redraws = Vendor.diag.redraws + 1
     local ok, err = pcall(Vendor.Update, button, at[1], at[2])
-    if not ok then Vendor.lastError = err end
+    if not ok then Vendor.lastError = tostring(err) end
     if ns.Auction then
         ok, err = pcall(ns.Auction.Update, button, at[1], at[2])
-        if not ok then Vendor.lastError = err end
+        if not ok then Vendor.lastError = tostring(err) end
+    end
+end
+
+-- Hover on (the button under the mouse) or off. A second button taking the hover redraws the first.
+function Vendor.SetHover(button, on, via)
+    if on then
+        local prev = Vendor.hovered
+        Vendor.hovered = button
+        if via == "tooltip" then Vendor.diag.tipEnters = Vendor.diag.tipEnters + 1
+        else Vendor.diag.enters = Vendor.diag.enters + 1 end
+        if prev and prev ~= button then Redraw(prev) end
+        Redraw(button)
+        Vendor.diag.lastBig = stacked[button] and true or false
+    else
+        Vendor.diag.leaves = Vendor.diag.leaves + 1
+        if Vendor.hovered == button then Vendor.hovered = nil end
+        Redraw(button)
     end
 end
 
 local function HookHover(button)
     if hooked[button] or type(button.HookScript) ~= "function" then return end
     hooked[button] = true
-    pcall(button.HookScript, button, "OnEnter", function() Vendor.hovered = button; Redraw(button) end)
-    pcall(button.HookScript, button, "OnLeave", function()
-        if Vendor.hovered == button then Vendor.hovered = nil end
-        Redraw(button)
-    end)
+    Vendor.diag.hooked = Vendor.diag.hooked + 1
+    pcall(button.HookScript, button, "OnEnter", function() Vendor.SetHover(button, true, "hook") end)
+    pcall(button.HookScript, button, "OnLeave", function() Vendor.SetHover(button, false, "hook") end)
+end
+
+-- Remembers where a drawn button is and makes sure its hover hooks are on (idempotent). Both labels'
+-- Update call it, so a button is covered whichever label is switched on.
+function Vendor.Track(button, bag, slot)
+    if bag == nil or slot == nil then return end
+    local at = slotOf[button]
+    if not at or at[1] ~= bag or at[2] ~= slot then slotOf[button] = { bag, slot } end
+    HookHover(button)
+end
+
+-- The item tooltip: its owner, when that is one of our buttons, is the hovered button.
+local function TooltipOwner(tip)
+    if type(tip) ~= "table" or tip ~= _G.GameTooltip or type(tip.GetOwner) ~= "function" then return nil end
+    local ok, owner = pcall(tip.GetOwner, tip)
+    if ok and type(owner) == "table" and slotOf[owner] then return owner end
+    return nil
+end
+
+function Vendor.OnTooltipItem(tip)
+    local owner = TooltipOwner(tip)
+    if owner and Vendor.hovered ~= owner then Vendor.SetHover(owner, true, "tooltip") end
+end
+
+function Vendor.OnTooltipHide()
+    local b = Vendor.hovered
+    if not b then return end
+    local okV, visible = true, true
+    if type(b.IsVisible) == "function" then okV, visible = pcall(b.IsVisible, b) end
+    if okV and visible == true and type(b.IsMouseOver) == "function" then
+        local ok, over = pcall(b.IsMouseOver, b)
+        if ok and over == true then return end
+    end
+    Vendor.SetHover(b, false, "tooltip")
+end
+
+function Vendor.HookTooltip()
+    if Vendor.tooltipHooked then return end
+    local tip = _G.GameTooltip
+    if type(tip) ~= "table" then return end
+    Vendor.tooltipHooked = true
+    local function onItem(t) pcall(Vendor.OnTooltipItem, t) end
+    if type(_G.hooksecurefunc) == "function" and type(tip.SetBagItem) == "function" then
+        pcall(_G.hooksecurefunc, tip, "SetBagItem", onItem)
+    end
+    local tdp, enum = _G.TooltipDataProcessor, _G.Enum
+    local item = type(enum) == "table" and type(enum.TooltipDataType) == "table" and enum.TooltipDataType.Item
+    if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and item ~= nil then
+        pcall(tdp.AddTooltipPostCall, item, onItem)
+    end
+    if type(tip.HookScript) == "function" then
+        pcall(tip.HookScript, tip, "OnHide", function() pcall(Vendor.OnTooltipHide) end)
+    end
+end
+
+-- One line for /gbf hover: what the hover saw and did last.
+function Vendor.HoverReport()
+    local d = Vendor.diag
+    return "hover: " .. d.hooked .. " buttons hooked, " .. d.overlays .. " overlays, entered " .. d.enters
+        .. "x via the button and " .. d.tipEnters .. "x via the tooltip, left " .. d.leaves .. "x, "
+        .. d.redraws .. " redraws, last stack mode " .. (d.lastBig == nil and "-" or d.lastBig and "on" or "off (count 1)")
+        .. ", now " .. (Vendor.hovered and "hovering" or "not hovering")
+        .. (Vendor.lastError and (", last error: " .. Vendor.lastError) or ", no error")
 end
 
 -- 1 normally; the stack count (more than 1) for the hovered button. The count is read like every
@@ -316,10 +443,7 @@ end
 
 -- Called for every item button on every refresh. bag/slot are nil for a button that is not on screen.
 function Vendor.Update(button, bag, slot)
-    if bag ~= nil and slot ~= nil then
-        slotOf[button] = { bag, slot }
-        HookHover(button)
-    end
+    Vendor.Track(button, bag, slot)
     if not Vendor.IsOn() or bag == nil or slot == nil then return HideText(button) end
     local c = type(_G.C_Container) == "table" and _G.C_Container.GetContainerItemInfo
     local info
@@ -360,3 +484,6 @@ if frame then
         if after then after(0.2, run) else run() end
     end)
 end
+
+-- GameTooltip exists before any addon loads; hooked once.
+pcall(Vendor.HookTooltip)

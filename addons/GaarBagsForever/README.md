@@ -110,7 +110,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   (70% to 150% in steps of 10) and the GaarForever hub settings a slider for it; `/gbf scale <50-200>`
   sets any percentage. The window's top-left corner stays where it is, and the scale is saved in
   `GaarBagsForeverDB.bagScale`. It is applied outside combat only (in combat it waits for combat to
-  end). Only the Combined Backpack is scaled; `/gbf reset` resets the position, not the scale. Lives in
+  end). The Combined Backpack and the separate bag frames (the reagent bag, bags when the Combined Backpack is off, bank bags, which use the same frames) share the one scale; the separate frames are re-scaled after Blizzard lays them out (we never call its layout code), so their stacking may look slightly different from Blizzard's. `/gbf reset` and **Reset position & scale** put position and scale back. Lives in
   `BagScale.lua`.
 - **Gold across characters (since 1.7).** Hover the gold amount in the bag window (the Combined
   Backpack, or the backpack when the bags are separate) for every character's gold on this realm
@@ -230,7 +230,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | Command | Does |
 |---|---|
 | `/gbf` | Help |
-| `/gbf reset` | Back to Blizzard's default position |
+| `/gbf reset` | Back to Blizzard's default position and 100% scale |
 | `/gbf scale <50-200>` | Scale of the bags window in percent |
 | `/gbf lock`, `/gbf unlock` | Stop or allow moving. Locking also gives clicks on the title back to the bag menu |
 | `/gbf native hide`, `/gbf native show` | Hide or show Blizzard's own clean-up button (shown by default) |

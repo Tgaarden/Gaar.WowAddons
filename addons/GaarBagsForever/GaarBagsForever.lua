@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.17.0"
+local VERSION = "1.18.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -337,7 +337,7 @@ local function CreateDragHandle()
         if not tip then return end
         tip:SetOwner(self, "ANCHOR_TOP")
         tip:SetText("Drag to move the bags")
-        tip:AddLine("Alt-drag works anywhere on the frame. /gbf lock to lock, /gbf reset to reset.", 1, 1, 1, true)
+        tip:AddLine("Alt-drag works anywhere on the frame. /gbf lock to lock, /gbf reset to reset position and scale.", 1, 1, 1, true)
         tip:Show()
     end)
     handle:SetScript("OnLeave", function()
@@ -3846,6 +3846,7 @@ Block.Build()
 -- spot; remember where the combined frame went (for /gbf reset), then put it back where the
 -- player wants it. Separate bags are never touched.
 local function OnBlizzardAnchored()
+    if ns.ApplyExtraScales then pcall(ns.ApplyExtraScales) end
     if not bagFrame or not bagFrame:IsShown() or not UsingCombinedBags() then return end
     local points = CapturePoints(bagFrame)
     if #points > 0 and not SamePoints(points, appliedPoint) then
@@ -3937,7 +3938,7 @@ local function HookBlizzard()
 
     -- Blizzard re-scales the bags to fit the screen: follow it and put our scale back (out of combat).
     hooksecurefunc(bagFrame, "SetScale", function()
-        if ns.BagScale and not ns.BagScale.applying and ns.BagScale.scaled then
+        if ns.BagScale and not ns.BagScale.applying and ns.BagScale.IsScaled(bagFrame) then
             if type(_G.C_Timer) == "table" and _G.C_Timer.After then _G.C_Timer.After(0, ns.ApplyBagScale)
             else ns.ApplyBagScale() end
         end
@@ -3956,16 +3957,49 @@ end
 
 local function ResetPosition()
     if not db then return end
+    db.bagScale = 1
+    ns.ApplyBagScale()
     db.position = nil
     needsRestore = true
     ApplyPosition()
-    Print(pendingApply and "position reset; it moves back once combat ends."
-        or "position reset to Blizzard's default.")
+    Print((pendingApply or (ns.BagScale and ns.BagScale.pending))
+        and "position and scale reset; they apply once combat ends."
+        or "position and scale reset to Blizzard's default (100%).")
 end
 
 -- Scale of the bags window (since 1.16). The frame's top-left corner stays where it is: the saved
 -- position is in UIParent units, so it is saved before the scale changes and put back after.
+-- The separate bag frames (ContainerFrame1..N: the reagent bag, bags when the Combined Backpack is
+-- off, bank bags): the same scale, set out of combat only. Blizzard anchors them in
+-- UpdateContainerFrameAnchors (hooked below, never called by us), so it is re-applied after that.
+local extraHooked = {}
+function ns.ApplyExtraScales()
+    if not db or not ns.BagScale then return end
+    local want = ns.BagScale.Sanitize(db.bagScale)
+    local n = math.max(PlainNumber(_G.NUM_CONTAINER_FRAMES) or 0, 13)
+    for i = 1, n do
+        local f = _G["ContainerFrame" .. i]
+        if type(f) == "table" and type(f.SetScale) == "function" and type(f.GetScale) == "function" then
+            if not extraHooked[f] and type(f.HookScript) == "function" then
+                extraHooked[f] = true
+                f:HookScript("OnShow", function() ns.ApplyExtraScales() end)
+                hooksecurefunc(f, "SetScale", function()
+                    if not ns.BagScale.applying and ns.BagScale.IsScaled(f) then
+                        if type(_G.C_Timer) == "table" and _G.C_Timer.After then _G.C_Timer.After(0, ns.ApplyExtraScales)
+                        else ns.ApplyExtraScales() end
+                    end
+                end)
+            end
+            if ns.BagScale.Needs(f, want) then
+                if Blocked(f) then ns.BagScale.pending = true
+                else pcall(ns.BagScale.Apply, f, want) end
+            end
+        end
+    end
+end
+
 function ns.ApplyBagScale()
+    if ns.ApplyExtraScales then pcall(ns.ApplyExtraScales) end
     if not bagFrame or not db or not ns.BagScale then return end
     local want = ns.BagScale.Sanitize(db.bagScale)
     if not ns.BagScale.Needs(bagFrame, want) then return end
@@ -3995,21 +4029,19 @@ end
 -- Colours of the two price labels (since 1.17): saved as {r, g, b}; 'which' is "vendor" or "auction".
 function ns.LabelColor(which)
     local mod = which == "vendor" and ns.Vendor or ns.Auction
-    if not mod then return 1, 1, 1 end
-    local c = mod.SanitizeColor and mod.SanitizeColor(db and db[which .. "Color"], mod.DEFAULT_COLOR)
-        or (ns.Vendor.SanitizeColor(db and db[which .. "Color"], mod.DEFAULT_COLOR))
+    if not mod or not ns.Vendor then return 1, 1, 1 end
+    local c = ns.Vendor.SanitizeColor(db and db[which .. "Color"], mod.DEFAULT_COLOR)
     return c[1], c[2], c[3]
 end
 
 function ns.SetLabelColor(which, r, g, b)
-    if not db or type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return end
+    if not db or not ns.Vendor or type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return end
     db[which .. "Color"] = ns.Vendor.SanitizeColor({ r, g, b }, { 1, 1, 1 })
     if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
 end
 
 function ns.ResetLabelColors()
-    if not db then return end
-    db.vendorColor, db.auctionColor = nil, nil
+    if not db or not ns.Vendor or not ns.Auction then return end
     db.vendorColor = ns.Vendor.SanitizeColor(nil, ns.Vendor.DEFAULT_COLOR)
     db.auctionColor = ns.Vendor.SanitizeColor(nil, ns.Auction.DEFAULT_COLOR)
     Print("price colours reset (vendor white, auction light blue).")
@@ -4044,7 +4076,7 @@ local function PrintHelp()
     Print("Right-click the Combined Backpack's round bag portrait (top-left): this addon's menu (the same options as the hub menu).")
     Print(INTRO)
     Print("the Combined Backpack is movable: drag its title bar, or Alt-drag an empty part of it.")
-    Print("/gbf reset - put the bags back at Blizzard's default position")
+    Print("/gbf reset - put the bags back at Blizzard's default position and 100% scale")
     Print("/gbf lock | /gbf unlock - stop or allow moving (now: " .. ((db and db.locked) and "locked" or "unlocked") .. ")")
     Print("/gbf native hide | /gbf native show - hide or show Blizzard's own clean-up button (now: " .. ((db and db.hideNativeButton) and "hidden" or "shown") .. ")")
     Print("Clean Up button (left of the search box): left-click = Blizzard's own clean-up, the same as Forever's own button; right-click = toggle Reverse.")
@@ -4188,7 +4220,7 @@ local function MenuEntries()
     return {
         { text = "Lock position", checkbox = true, checked = function() return db.locked end,
           func = function() SetLocked(not db.locked) end },
-        { text = "Reset position", func = ResetPosition },
+        { text = "Reset position & scale", func = ResetPosition },
         { text = "Reverse", checkbox = true, checked = ReverseOn,
           func = function() SetReverse(not ReverseOn()) end },
         { text = "Auto clean-up when bags open", checkbox = true,
@@ -4253,8 +4285,10 @@ local function BindSavedVariables()
     if type(db.autoSort) ~= "boolean" then db.autoSort = true end
     if type(db.vendorPrice) ~= "boolean" then db.vendorPrice = true end
     if type(db.auctionPrice) ~= "boolean" then db.auctionPrice = true end
-    db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
-    db.auctionColor = ns.Vendor.SanitizeColor(db.auctionColor, ns.Auction.DEFAULT_COLOR)
+    if ns.Vendor and ns.Auction then
+        db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
+        db.auctionColor = ns.Vendor.SanitizeColor(db.auctionColor, ns.Auction.DEFAULT_COLOR)
+    end
     db.bagScale = ns.BagScale and ns.BagScale.Sanitize(db.bagScale) or 1
     if type(db.mailGlow) ~= "boolean" then db.mailGlow = true end
     if db.inventory ~= nil and type(db.inventory) ~= "table" then db.inventory = nil end

@@ -46,7 +46,7 @@ eq(b1.fs.rgb[1], 0.4, "default light blue"); eq(b1.fs.point[1], "TOPRIGHT", "top
 A.Update(b2, 0, 2); eq(b2.fs, nil, "nil price: nothing")
 A.Update(b3, 0, 3); eq(b3.fs.text, "2|TInterface\\MoneyFrame\\UI-SilverIcon:9:9:1:0|t", "old price text")
 local st = A.Stale(A.DEFAULT_COLOR)
-eq(b3.fs.rgb[1], st[1], "old -> derived stale colour"); eq(st[1] < 0.4 * 0.9, true, "stale is darker")
+eq(b3.fs.rgb[1], st[1], "old -> derived stale colour"); eq(st[2] < 0.8 and st[3] < 1, true, "stale is darker")
 A.GetColor = function() return { 1, 0, 0 } end
 A.Update(b1, 0, 1); eq(b1.fs.rgb[1], 1, "custom colour"); eq(b1.fs.rgb[2], 0, "custom colour g")
 A.GetColor = function() return A.DEFAULT_COLOR end

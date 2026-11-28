@@ -122,7 +122,8 @@ do
         if kind == "Frame" and parent then
             local o = { shown = true }
             function o:SetAllPoints(t) self.all = t end function o:SetFrameLevel(l) self.level = l end
-            function o:EnableMouse(m) self.mouse = m end function o:Show() self.shown = true end function o:Hide() self.shown = false end
+            function o:EnableMouse(m) self.mouse = m end function o:SetMouseClickEnabled(m) self.click = m end function o:SetMouseMotionEnabled(m) self.motion = m end
+            function o:HookScript(...) self.hooked = true end function o:SetScript(...) self.scripted = true end function o:Show() self.shown = true end function o:Hide() self.shown = false end
             function o:CreateFontString(...) return parent:CreateFontString(...) end
             function o:CreateTexture(...) return parent:CreateTexture(...) end
             made = o; return o
@@ -130,11 +131,21 @@ do
         return { RegisterEvent = function() end, SetScript = function() end }
     end
     local ob = Button(37); function ob:GetFrameLevel() return 5 end
+    local obHooks = {}; function ob:HookScript(ev, fn) obHooks[ev] = fn end
     local nsO = {}
     assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsO)
-    slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 1 }
+    slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 10 }
     nsO.Vendor.Update(ob, 0, 1)
-    eq(made ~= nil, true, "overlay frame created"); eq(made.all, ob, "overlay covers the button"); eq(made.level, 7, "overlay 2 levels above the button")
+    eq(made ~= nil, true, "overlay frame created")
+    -- Regression (#273): hover goes through the BUTTON's own OnEnter, never the overlay; stack mode and the full backdrop follow.
+    eq(type(obHooks.OnEnter), "function", "OnEnter hooked on the button"); eq(made.hooked, nil, "nothing hooked on the overlay"); eq(made.scripted, nil, "no scripts set on the overlay")
+    eq(made.click, false, "overlay: clicks off"); eq(made.motion, false, "overlay: mouse motion off")
+    obHooks.OnEnter()
+    eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.full, true, "hover via OnEnter: full backdrop")
+    eq(ob.all[1].size, 12, "hover via OnEnter: big labels"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
+    eq(nsO.Vendor.lastError, nil, "no error in the hover path")
+    obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.full, false, "leave: top strip")
+    slots[1].stackCount = 1; eq(made.all, ob, "overlay covers the button"); eq(made.level, 7, "overlay 2 levels above the button")
     eq(made.mouse, false, "overlay takes no mouse"); eq(made.shown, true, "overlay shown with a label")
     nsO.Vendor.IsOn = function() return false end
     nsO.Vendor.Update(ob, 0, 1)

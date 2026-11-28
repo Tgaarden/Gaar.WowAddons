@@ -99,9 +99,39 @@ function Vendor.PriceFont(size)
 end
 
 -- A fontstring for one label (shared by the vendor and auction price): own font, top layer.
+-- The labels and the dark strip live on one overlay child frame per button (since 1.18.4): it covers
+-- the button, sits a couple of frame levels above it (so everything on it draws above every region of
+-- the button, the stack count and the padlock included) and takes no mouse input, so clicks, drags and
+-- tooltips go straight to the button. A child frame, so it follows the button's visibility and scale.
+-- Falls back to the button itself when a child frame cannot be made.
+local overlays = setmetatable({}, { __mode = "k" })
+function Vendor.Overlay(button)
+    local o = overlays[button]
+    if o then return o end
+    local f
+    if type(_G.CreateFrame) == "function" then
+        local ok, made = pcall(_G.CreateFrame, "Frame", nil, button)
+        if ok and type(made) == "table" and type(made.CreateFontString) == "function"
+            and type(made.CreateTexture) == "function" then f = made end
+    end
+    if f then
+        pcall(function()
+            f:SetAllPoints(button)
+            if type(button.GetFrameLevel) == "function" and type(f.SetFrameLevel) == "function" then
+                f:SetFrameLevel((PlainNumber(button:GetFrameLevel()) or 0) + 2)
+            end
+            if type(f.EnableMouse) == "function" then f:EnableMouse(false) end
+        end)
+    end
+    o = f or button
+    overlays[button] = o
+    return o
+end
+
 function Vendor.NewLabel(button, point, x, justify)
-    if type(button.CreateFontString) ~= "function" then return nil end
-    local ok, fs = pcall(button.CreateFontString, button, nil, "OVERLAY", "NumberFontNormalSmall")
+    local parent = Vendor.Overlay(button)
+    if type(parent.CreateFontString) ~= "function" then return nil end
+    local ok, fs = pcall(parent.CreateFontString, parent, nil, "OVERLAY", "NumberFontNormalSmall")
     if not ok or not fs then return nil end
     local font = Vendor.PriceFont()
     if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
@@ -168,36 +198,39 @@ function Vendor.Finish(button)
     end
     if v then if vOn then v:Show() else v:Hide() end end
     if a then if aOn then a:Show() else a:Hide() end end
+    local overlay = overlays[button] or (v or a) and Vendor.Overlay(button) or nil
     local strip = strips[button]
-    if (vOn or aOn) and not strip and type(button.CreateTexture) == "function" then
-        local ok, t = pcall(button.CreateTexture, button, nil, "OVERLAY", nil, 5)
+    if (vOn or aOn) and not strip and overlay and type(overlay.CreateTexture) == "function" then
+        local ok, t = pcall(overlay.CreateTexture, overlay, nil, "BACKGROUND")
         if ok and t then
             strip = t
-            if type(t.SetColorTexture) == "function" then t:SetColorTexture(0, 0, 0, STRIP_ALPHA) end
-            t:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-            t:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
             strips[button] = t
         end
     end
     if strip then
         if vOn or aOn then
-            -- Stack mode: a backdrop over the whole button (below the count and padlock, which sit on
-            -- higher sublayers); otherwise the strip of one or two rows across the top.
-            local h = STRIP_HEIGHT * rows
-            if big then
-                local bh = 0
-                if type(button.GetHeight) == "function" then
-                    local okh, hh = pcall(button.GetHeight, button)
-                    bh = okh and PlainNumber(hh) or 0
+            -- Stack mode: a backdrop over the whole button, the count and padlock dimmed beneath it;
+            -- otherwise the strip of one or two rows across the top. Anchors change only on a switch.
+            local mode = big and "full" or "top"
+            if strip.mode ~= mode then
+                strip.mode = mode
+                if type(strip.ClearAllPoints) == "function" then strip:ClearAllPoints() end
+                if big and type(strip.SetAllPoints) == "function" then
+                    strip:SetAllPoints(overlay)
+                else
+                    strip:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+                    strip:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
                 end
-                h = bh > 0 and bh or math.max(bw, h)
-                if type(strip.SetColorTexture) == "function" then strip:SetColorTexture(0, 0, 0, BACKDROP_ALPHA) end
-            elseif type(strip.SetColorTexture) == "function" then
-                strip:SetColorTexture(0, 0, 0, STRIP_ALPHA)
             end
-            if type(strip.SetHeight) == "function" then strip:SetHeight(h) end
+            if type(strip.SetColorTexture) == "function" then
+                strip:SetColorTexture(0, 0, 0, big and BACKDROP_ALPHA or STRIP_ALPHA)
+            end
+            if not big and type(strip.SetHeight) == "function" then strip:SetHeight(STRIP_HEIGHT * rows) end
             strip:Show()
         else strip:Hide() end
+    end
+    if overlay and overlay ~= button then
+        if vOn or aOn then overlay:Show() else overlay:Hide() end
     end
 end
 

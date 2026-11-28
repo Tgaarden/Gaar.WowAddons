@@ -32,12 +32,16 @@ function Vendor.SanitizeColor(c, default)
     return { default[1], default[2], default[3] }
 end
 local FONT_SIZE, FONT_FLAGS = 9, "THICKOUTLINE"
-local STRIP_ALPHA, STRIP_HEIGHT, GAP, ROW_HEIGHT = 0.6, 13, 2, 12
+local HOVER_SIZES = { 12, 11, 10 }   -- stack mode on hover: the biggest that fits, in this order
+Vendor.HOVER_SIZES = HOVER_SIZES
+local STRIP_ALPHA, BACKDROP_ALPHA, STRIP_HEIGHT, GAP = 0.6, 0.65, 13, 2
 Vendor.FONT_SIZE = FONT_SIZE
 
 -- "13g" + "g" -> "13" followed by the gold coin icon (inline texture, font height).
-function Vendor.Format(text, key)
-    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. FONT_SIZE .. ":" .. FONT_SIZE .. ":1:0|t"
+-- size: the font height in px (the icon follows it), default the normal label size.
+function Vendor.Format(text, key, size)
+    size = size or FONT_SIZE
+    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":1:0|t"
 end
 
 -- Do both labels fit side by side on a button bw wide? (2px margin each side and a 2px gap.)
@@ -75,21 +79,23 @@ local pending = {}                         -- itemID -> true while the item is n
 local fontStrings = setmetatable({}, { __mode = "k" })
 Vendor.auctionFS = setmetatable({}, { __mode = "k" })   -- button -> the auction label (AuctionPrice.lua)
 local strips = setmetatable({}, { __mode = "k" })
+local stacked
 
--- One smaller, outlined copy of the number font for both labels.
-local priceFont
-function Vendor.PriceFont()
-    if priceFont ~= nil then return priceFont or nil end
-    priceFont = false
+-- Outlined copies of the number font, one per size (9 for the normal labels, 12/11/10 on hover).
+local fonts = {}
+function Vendor.PriceFont(size)
+    size = size or FONT_SIZE
+    if fonts[size] ~= nil then return fonts[size] or nil end
+    fonts[size] = false
     if type(_G.CreateFont) == "function" then
-        local ok, font = pcall(_G.CreateFont, "GaarBagsForeverPriceFont")
+        local ok, font = pcall(_G.CreateFont, "GaarBagsForeverPriceFont" .. size)
         local base = _G.NumberFontNormalSmall
         if ok and type(font) == "table" and type(base) == "table" and type(base.GetFont) == "function" then
             local ok2, path = pcall(base.GetFont, base)
-            if ok2 and path and pcall(font.SetFont, font, path, FONT_SIZE, FONT_FLAGS) then priceFont = font end
+            if ok2 and path and pcall(font.SetFont, font, path, size, FONT_FLAGS) then fonts[size] = font end
         end
     end
-    return priceFont or nil
+    return fonts[size] or nil
 end
 
 -- A fontstring for one label (shared by the vendor and auction price): own font, top layer.
@@ -129,14 +135,31 @@ function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
     local bw = Width(button)
-    local rows = 1
-    if vOn and aOn and bw > 0 and not Vendor.Fits(TextWidth(v), TextWidth(a), bw) then rows = 2 end
+    local big = stacked[button] and true or false     -- hovering a stack: big labels on a full backdrop
+    -- The biggest font size at which each label fits the button's width (two rows when they do not
+    -- fit side by side); the normal 9px labels have one size only.
+    local sizes = big and HOVER_SIZES or { FONT_SIZE }
+    local rows, size = 1, sizes[1]
+    for _, sz in ipairs(sizes) do
+        size = sz
+        for _, fs in ipairs({ v or false, a or false }) do
+            if fs and fs.wanted and fs.raw then
+                local font = Vendor.PriceFont(sz)
+                if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
+                fs:SetText(Vendor.Format(fs.raw, fs.key, sz))
+            end
+        end
+        local vw, aw = vOn and TextWidth(v) or 0, aOn and TextWidth(a) or 0
+        rows = (vOn and aOn and bw > 0 and not Vendor.Fits(vw, aw, bw)) and 2 or 1
+        if bw <= 0 or math.max(vw, aw) <= bw - 4 then break end
+    end
+    local rowH = size + 3
     if v then
-        local want = (rows == 2) and 2 or 1
-        if v.row ~= want and type(v.SetPoint) == "function" then
+        local key = rows .. ":" .. size
+        if v.rowKey ~= key and type(v.SetPoint) == "function" then
             if type(v.ClearAllPoints) == "function" then v:ClearAllPoints() end
-            v:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2 - (want - 1) * ROW_HEIGHT)
-            v.row = want
+            v:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2 - (rows - 1) * rowH)
+            v.rowKey = key
         end
     end
     if bw > 0 then
@@ -158,7 +181,21 @@ function Vendor.Finish(button)
     end
     if strip then
         if vOn or aOn then
-            if type(strip.SetHeight) == "function" then strip:SetHeight(STRIP_HEIGHT * rows) end
+            -- Stack mode: a backdrop over the whole button (below the count and padlock, which sit on
+            -- higher sublayers); otherwise the strip of one or two rows across the top.
+            local h = STRIP_HEIGHT * rows
+            if big then
+                local bh = 0
+                if type(button.GetHeight) == "function" then
+                    local okh, hh = pcall(button.GetHeight, button)
+                    bh = okh and PlainNumber(hh) or 0
+                end
+                h = bh > 0 and bh or math.max(bw, h)
+                if type(strip.SetColorTexture) == "function" then strip:SetColorTexture(0, 0, 0, BACKDROP_ALPHA) end
+            elseif type(strip.SetColorTexture) == "function" then
+                strip:SetColorTexture(0, 0, 0, STRIP_ALPHA)
+            end
+            if type(strip.SetHeight) == "function" then strip:SetHeight(h) end
             strip:Show()
         else strip:Hide() end
     end
@@ -228,10 +265,12 @@ end
 
 -- 1 normally; the stack count (more than 1) for the hovered button. The count is read like every
 -- other value here: never a secret, always a plain number.
+stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack value right now
 function Vendor.Multiplier(button, info)
+    stacked[button] = false
     if Vendor.hovered ~= button then return 1 end
     local n = PlainNumber(info and info.stackCount)
-    if n and n > 1 then return n end
+    if n and n > 1 then stacked[button] = true; return n end
     return 1
 end
 
@@ -259,6 +298,7 @@ function Vendor.Update(button, bag, slot)
     local rgb = Vendor.GetColor()
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
     fs:SetText(Vendor.Format(text, color))
+    fs.raw, fs.key = text, color
     fs.wanted = true
     Vendor.Finish(button)
 end

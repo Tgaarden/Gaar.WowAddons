@@ -73,7 +73,7 @@ end
 -- The name before the folder rename, for anything that still looks the library up by it. The
 -- BetterForever folder is only a settings bridge now and defines nothing.
 _G.BetterForever = Lib
-Lib.version = "3.2.106"
+Lib.version = "3.2.107"
 
 local PREFIX_COLOR = "|cff33ff99"
 
@@ -346,7 +346,7 @@ end
 --   { label = "..." }                        a line that cannot be clicked
 --   { divider = true }                       a line between groups
 --   { text, slider = true, min, max, step, value, set, format }   a number (new in 3.0)
---   Lib.ColorEntry(text, get, set)           a colour (new in 3.2.106): a button entry whose label is drawn
+--   Lib.ColorEntry(text, get, set)           a colour (new in 3.2.107): a button entry whose label is drawn
 --                                            in the colour; func opens Lib.PickColor
 -- ---------------------------------------------------------------------------
 
@@ -379,7 +379,7 @@ local function SliderText(e, v)
 end
 Lib.SliderText = SliderText
 
--- A colour picker (new in 3.2.106). Lib.PickColor(r, g, b, apply) opens Blizzard's ColorPickerFrame on
+-- A colour picker (new in 3.2.107). Lib.PickColor(r, g, b, apply) opens Blizzard's ColorPickerFrame on
 -- r, g, b (0-1); apply(r, g, b) is called live while the player picks, and with the old colour on
 -- cancel. SetupColorPickerAndShow where it exists, the older ColorPickerFrame fields otherwise.
 function Lib.PickColor(r, g, b, apply)

@@ -29,14 +29,15 @@ eq(select(2, V.Compact(50000)), "g", "gold colour key")
 local function FS() local f = { shown = false }
     function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH() end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
-    function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t end
-    function f:SetWidth() end function f:GetStringWidth() return self.w or 0 end function f:SetFontObject() end
+    function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t; self.size = tonumber(tostring(t):match(":(%d+):%d+:1:0")) end
+    function f:SetWidth() end function f:GetStringWidth() if self.wfn then return self.wfn(self.size or 9) end return self.w or 0 end function f:SetFontObject() end
     return f end
 local function Button(w) local b = { w = w }
-    function b:CreateFontString() b.fs = FS(); return b.fs end
+    function b:CreateFontString() b.fs = FS(); b.all = b.all or {}; b.all[#b.all + 1] = b.fs; return b.fs end
     function b:GetWidth() return self.w or 0 end
+    function b:GetHeight() return self.hgt or self.w or 0 end
     function b:CreateTexture() local t = { shown = false }
-        function t:SetColorTexture() end function t:SetPoint() end function t:SetHeight(h) self.h = h end
+        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint() end function t:SetHeight(h) self.h = h end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         b.strip = t; return t end
     return b end
@@ -84,6 +85,35 @@ do -- both wanted, too wide: two rows, nothing hidden
     nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: strip hidden")
 end
 
+-- Hover (stack mode): full backdrop, big font stepping down 12/11/10 to fit, restore on leave.
+do
+    local hooks = {}
+    local hb = Button(37)
+    function hb:HookScript(ev, fn) hooks[ev] = fn end
+    slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 10 }
+    local nsH = {}
+    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsH)
+    assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", nsH)
+    local VH = nsH.Vendor
+    _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 100 end } } }
+    local function W(sz) return sz * 1.5 end            -- label width at a font size
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
+    local vfs = hb.all[1]; vfs.wfn = W; VH.auctionFS[hb].wfn = W; VH.Finish(hb)
+    eq(hb.strip.h, 13, "normal: top strip 13px"); eq(vfs.size, 9, "normal: 9px labels"); eq(hb.strip.alpha, 0.6, "normal strip alpha")
+    hooks.OnEnter()
+    eq(hb.strip.h, 37, "hover: backdrop covers the whole button"); eq(hb.strip.alpha, 0.65, "hover backdrop alpha")
+    eq(vfs.size, 12, "hover: 12px labels"); eq(VH.auctionFS[hb].size, 12, "hover: auction 12px")
+    eq(vfs.at[3], -2 - 15, "hover: two rows at 12px (stack widths do not fit side by side), row height 15")
+    VH.auctionFS[hb].wfn = function(sz) return sz * 4 end; vfs.wfn = function(sz) return sz * 4 end   -- 48 at 12 > 33
+    VH.Finish(hb); eq(vfs.size, 10, "too wide even on two rows: steps down to 10")
+    vfs.wfn = W; VH.auctionFS[hb].wfn = W
+    hooks.OnLeave()
+    eq(hb.strip.h, 13, "leave: 13px strip again"); eq(vfs.size, 9, "leave: 9px labels again"); eq(hb.strip.alpha, 0.6, "leave: strip alpha restored")
+    eq(vfs.at[3], -2, "leave: back on one row")
+    slots[1].stackCount = 1; hooks.OnEnter(); eq(hb.strip.h, 13, "count 1: hover changes nothing"); hooks.OnLeave()
+    _G.Auctionator = nil
+end
+
 -- Hover: both labels show the stack value, leave restores per unit; count 1 changes nothing.
 do
     local hooks = {}
@@ -97,8 +127,8 @@ do
     eq(type(hooks.OnEnter), "function", "OnEnter hooked"); eq(type(hooks.OnLeave), "function", "OnLeave hooked")
     local per = hb.fs.text
     eq(per, "13|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "per unit before hover")
-    hooks.OnEnter(); eq(hb.fs.text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "stack value on hover (13.5g x 7 = 94g)")
-    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.fs.text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "item changed while hovered: new count")
+    hooks.OnEnter(); eq(hb.fs.text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "stack value on hover (big font) (13.5g x 7 = 94g)")
+    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.fs.text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "item changed while hovered: new count")
     slots[1].stackCount = 1; V4.Update(hb, 0, 1); eq(hb.fs.text, per, "count 1: unchanged")
     slots[1].stackCount = 7; V4.Update(hb, 0, 1)
     hooks.OnLeave(); eq(hb.fs.text, per, "leave: per unit again")

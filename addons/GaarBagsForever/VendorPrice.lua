@@ -186,8 +186,46 @@ local function HideText(button)
     Vendor.Finish(button)
 end
 
+-- Hovering a button (since 1.18.1): both labels on THAT button show the value of the whole stack
+-- (per-unit price x stack count) until the mouse leaves. The hooks are HookScript only, one pair per
+-- button, put on when the button is first drawn; the bag/slot of each button is remembered so the
+-- redraw on enter/leave needs nothing from the main file.
+Vendor.hovered = nil
+local slotOf = setmetatable({}, { __mode = "k" })
+local hooked = setmetatable({}, { __mode = "k" })
+
+local function Redraw(button)
+    local at = slotOf[button]
+    if not at then return end
+    pcall(Vendor.Update, button, at[1], at[2])
+    if ns.Auction then pcall(ns.Auction.Update, button, at[1], at[2]) end
+end
+
+local function HookHover(button)
+    if hooked[button] or type(button.HookScript) ~= "function" then return end
+    hooked[button] = true
+    pcall(button.HookScript, button, "OnEnter", function() Vendor.hovered = button; Redraw(button) end)
+    pcall(button.HookScript, button, "OnLeave", function()
+        if Vendor.hovered == button then Vendor.hovered = nil end
+        Redraw(button)
+    end)
+end
+
+-- 1 normally; the stack count (more than 1) for the hovered button. The count is read like every
+-- other value here: never a secret, always a plain number.
+function Vendor.Multiplier(button, info)
+    if Vendor.hovered ~= button then return 1 end
+    local n = PlainNumber(info and info.stackCount)
+    if n and n > 1 then return n end
+    return 1
+end
+
 -- Called for every item button on every refresh. bag/slot are nil for a button that is not on screen.
 function Vendor.Update(button, bag, slot)
+    if bag ~= nil and slot ~= nil then
+        slotOf[button] = { bag, slot }
+        HookHover(button)
+    end
     if not Vendor.IsOn() or bag == nil or slot == nil then return HideText(button) end
     local c = type(_G.C_Container) == "table" and _G.C_Container.GetContainerItemInfo
     local info
@@ -199,7 +237,7 @@ function Vendor.Update(button, bag, slot)
     local id = PlainNumber(info.itemID)
     if not id or Plain(info.hasNoValue) == true then return HideText(button) end
     local price = SellPrice(id, Plain(info.hyperlink))
-    local text, color = Vendor.Compact(price)
+    local text, color = Vendor.Compact(price and price * Vendor.Multiplier(button, info))
     if not text then return HideText(button) end
     local fs = GetFontString(button)
     if not fs then return end
@@ -226,96 +264,4 @@ if frame then
         end
         if after then after(0.2, run) else run() end
     end)
-end
-
--- Stack total line in the item tooltip: "Sell price (N):" <coins>. The game's tooltip only shows the
--- price of one item; GaarTooltipsForever adds this same line when it is loaded with its vendor price
--- option on, so we add it only otherwise, and never when a "Sell price (" line is already there.
-local TOTAL_LABEL = "Sell price ("
-
-local function TooltipsForeverCovers()
-    local api = type(_G.C_AddOns) == "table" and _G.C_AddOns.IsAddOnLoaded or _G.IsAddOnLoaded
-    if type(api) ~= "function" then return false end
-    local ok, loaded = pcall(api, "GaarTooltipsForever")
-    if not ok or not loaded then return false end
-    local db = _G.GaarTooltipsForeverDB
-    return type(db) == "table" and db.enabled == true and db.vendorPrice == true
-end
-
-local function HasTotalLine(tooltip)
-    local name = type(tooltip.GetName) == "function" and tooltip:GetName()
-    local n = type(tooltip.NumLines) == "function" and PlainNumber(tooltip:NumLines())
-    if not name or not n then return false end
-    for i = 1, n do
-        local fs = _G[name .. "TextLeft" .. i]
-        local t = fs and type(fs.GetText) == "function" and Plain(fs:GetText())
-        if type(t) == "string" and t:find(TOTAL_LABEL, 1, true) then return true end
-    end
-    return false
-end
-
--- Bag/slot of the item button under the cursor.
-local function HoveredSlot()
-    local focus
-    if type(_G.GetMouseFoci) == "function" then
-        local ok, t = pcall(_G.GetMouseFoci)
-        if ok and type(t) == "table" then focus = t[1] end
-    elseif type(_G.GetMouseFocus) == "function" then
-        local ok, f = pcall(_G.GetMouseFocus)
-        if ok then focus = f end
-    end
-    if type(focus) ~= "table" or type(focus.GetID) ~= "function" then return nil end
-    local ok, slot = pcall(focus.GetID, focus)
-    slot = ok and PlainNumber(slot) or nil
-    local bag
-    if type(focus.GetBagID) == "function" then
-        local ok2, b = pcall(focus.GetBagID, focus)
-        bag = ok2 and PlainNumber(b) or nil
-    elseif type(focus.GetParent) == "function" then
-        local ok2, p = pcall(focus.GetParent, focus)
-        if ok2 and type(p) == "table" and type(p.GetID) == "function" then
-            local ok3, b = pcall(p.GetID, p)
-            bag = ok3 and PlainNumber(b) or nil
-        end
-    end
-    if bag == nil or slot == nil then return nil end
-    return bag, slot
-end
-
-local function Coin(copper)
-    local C = _G.C_CurrencyInfo
-    local fn = type(C) == "table" and C.GetCoinTextureString or _G.GetCoinTextureString
-    if type(fn) == "function" then
-        local ok, s = pcall(fn, copper)
-        if ok and type(s) == "string" then return s end
-    end
-    return string.format("%dg %ds %dc", math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
-end
-
-function Vendor.AddTotalLine(tooltip, data)
-    if not Vendor.IsOn() or tooltip ~= _G.GameTooltip or type(data) ~= "table" then return end
-    local id = PlainNumber(data.id)
-    if not id or TooltipsForeverCovers() then return end
-    local bag, slot = HoveredSlot()
-    local c = type(_G.C_Container) == "table" and _G.C_Container.GetContainerItemInfo
-    if not bag or type(c) ~= "function" then return end
-    local ok, info = pcall(c, bag, slot)
-    if not ok or type(info) ~= "table" or PlainNumber(info.itemID) ~= id then return end
-    local count = PlainNumber(info.stackCount)
-    if not count or count <= 1 then return end
-    local price = SellPrice(id, Plain(info.hyperlink))
-    if not price or price <= 0 or HasTotalLine(tooltip) then return end
-    if type(tooltip.AddDoubleLine) ~= "function" then return end
-    tooltip:AddDoubleLine(TOTAL_LABEL .. count .. "):", Coin(price * count), 1, 1, 1, 1, 1, 1)
-    if type(tooltip.IsShown) == "function" and tooltip:IsShown() and type(tooltip.Show) == "function" then
-        tooltip:Show()
-    end
-end
-
-do
-    local tdp, enum = _G.TooltipDataProcessor, _G.Enum
-    local item = type(enum) == "table" and type(enum.TooltipDataType) == "table" and enum.TooltipDataType.Item
-    if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and item ~= nil then
-        tdp.AddTooltipPostCall(item, function(tooltip, data) pcall(Vendor.AddTotalLine, tooltip, data) end)
-    end
 end

@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.105"] = "notes for GaarBagsForever 1.18.1 and GaarTooltipsForever 1.1.6: hovering a bag item shows the stack value in both price labels on the icon; the extra Sell price (N) tooltip line is gone (the game already shows the stack total)",
         ["3.2.104"] = "notes for GaarBagsForever 1.18.0: the bags scale also applies to the separate bag frames (reagent bag etc.); /gbf reset and the Reset position menu entry reset the scale to 100% too",
         ["3.2.103"] = "notes for GaarBagsForever 1.17.0: price labels are easier to read (dark strip, outlined 9px font, coin icons instead of g/s/c, vendor white and auction light blue, auction wins when both do not fit); pick the colour of each label in the bags menu or here (new colour entry in the menu library)",
         ["3.2.102"] = "notes for GaarBagsForever 1.16.0: scale for the bags window (70-150% in the bags menu and the hub settings, /gbf scale 50-200)",

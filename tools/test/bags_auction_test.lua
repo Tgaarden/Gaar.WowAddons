@@ -58,6 +58,16 @@ A.Update(b1, 0, 1); eq(b1.fs.shown, false, "off hides")
 A.IsOn = function() return true end
 A.Update(b1, nil, nil); eq(b1.fs.shown, false, "off-screen hides")
 A.Update(b1, 0, 1); eq(b1.fs.shown, true, "back on")
+-- Hover multiplier shared with the vendor label.
+do
+    local V = ns.Vendor
+    local hb = Button(); V.hovered = hb
+    slots[1].stackCount = 3
+    A.Update(hb, 0, 1); eq(hb.fs.text, "40" .. ICON, "auction stack value on hover (13.5g x 3 = 40g)")
+    V.hovered = nil
+    A.Update(hb, 0, 1); eq(hb.fs.text, "13" .. ICON, "per unit when not hovered")
+end
+
 _G.Auctionator = nil
 A.Update(b1, 0, 1); eq(b1.fs.shown, false, "Auctionator gone hides")
 

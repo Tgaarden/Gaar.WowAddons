@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.108"] = "notes for GaarBagsForever 1.18.4: price labels and backdrop now sit on their own overlay frame, so the hover backdrop covers the whole item and the stack count is dimmed under it",
         ["3.2.107"] = "notes for GaarBagsForever 1.18.3: hovering a stack puts a dark backdrop over the whole item and makes the price labels bigger (12px, stepping down to fit)",
         ["3.2.106"] = "notes for GaarBagsForever 1.18.2: when the vendor and auction price labels do not fit side by side (e.g. a stack value on hover), the vendor price moves to a second row instead of being hidden",
         ["3.2.105"] = "notes for GaarBagsForever 1.18.1 and GaarTooltipsForever 1.1.6: hovering a bag item shows the stack value in both price labels on the icon; the extra Sell price (N) tooltip line is gone (the game already shows the stack total)",

@@ -37,7 +37,8 @@ local function Button(w) local b = { w = w }
     function b:GetWidth() return self.w or 0 end
     function b:GetHeight() return self.hgt or self.w or 0 end
     function b:CreateTexture() local t = { shown = false }
-        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint() end function t:SetHeight(h) self.h = h end
+        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint() self.full = false end function t:SetHeight(h) self.h = h end
+        function t:ClearAllPoints() end function t:SetAllPoints(o) self.full = true; self.allOf = o end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         b.strip = t; return t end
     return b end
@@ -101,17 +102,44 @@ do
     local vfs = hb.all[1]; vfs.wfn = W; VH.auctionFS[hb].wfn = W; VH.Finish(hb)
     eq(hb.strip.h, 13, "normal: top strip 13px"); eq(vfs.size, 9, "normal: 9px labels"); eq(hb.strip.alpha, 0.6, "normal strip alpha")
     hooks.OnEnter()
-    eq(hb.strip.h, 37, "hover: backdrop covers the whole button"); eq(hb.strip.alpha, 0.65, "hover backdrop alpha")
+    eq(hb.strip.full, true, "hover: backdrop covers the whole button (SetAllPoints)"); eq(hb.strip.alpha, 0.65, "hover backdrop alpha")
     eq(vfs.size, 12, "hover: 12px labels"); eq(VH.auctionFS[hb].size, 12, "hover: auction 12px")
     eq(vfs.at[3], -2 - 15, "hover: two rows at 12px (stack widths do not fit side by side), row height 15")
     VH.auctionFS[hb].wfn = function(sz) return sz * 4 end; vfs.wfn = function(sz) return sz * 4 end   -- 48 at 12 > 33
     VH.Finish(hb); eq(vfs.size, 10, "too wide even on two rows: steps down to 10")
     vfs.wfn = W; VH.auctionFS[hb].wfn = W
     hooks.OnLeave()
-    eq(hb.strip.h, 13, "leave: 13px strip again"); eq(vfs.size, 9, "leave: 9px labels again"); eq(hb.strip.alpha, 0.6, "leave: strip alpha restored")
+    eq(hb.strip.full, false, "leave: top strip again"); eq(hb.strip.h, 13, "leave: 13px strip again"); eq(vfs.size, 9, "leave: 9px labels again"); eq(hb.strip.alpha, 0.6, "leave: strip alpha restored")
     eq(vfs.at[3], -2, "leave: back on one row")
     slots[1].stackCount = 1; hooks.OnEnter(); eq(hb.strip.h, 13, "count 1: hover changes nothing"); hooks.OnLeave()
     _G.Auctionator = nil
+end
+
+-- Overlay child frame: labels and strip are parented to it, it covers the button, sits above it and takes no mouse.
+do
+    local made
+    _G.CreateFrame = function(kind, _, parent)
+        if kind == "Frame" and parent then
+            local o = { shown = true }
+            function o:SetAllPoints(t) self.all = t end function o:SetFrameLevel(l) self.level = l end
+            function o:EnableMouse(m) self.mouse = m end function o:Show() self.shown = true end function o:Hide() self.shown = false end
+            function o:CreateFontString(...) return parent:CreateFontString(...) end
+            function o:CreateTexture(...) return parent:CreateTexture(...) end
+            made = o; return o
+        end
+        return { RegisterEvent = function() end, SetScript = function() end }
+    end
+    local ob = Button(37); function ob:GetFrameLevel() return 5 end
+    local nsO = {}
+    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsO)
+    slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 1 }
+    nsO.Vendor.Update(ob, 0, 1)
+    eq(made ~= nil, true, "overlay frame created"); eq(made.all, ob, "overlay covers the button"); eq(made.level, 7, "overlay 2 levels above the button")
+    eq(made.mouse, false, "overlay takes no mouse"); eq(made.shown, true, "overlay shown with a label")
+    nsO.Vendor.IsOn = function() return false end
+    nsO.Vendor.Update(ob, 0, 1)
+    eq(made.shown, false, "toggles off: overlay (labels and strip) hidden"); eq(ob.strip.shown, false, "toggles off: strip hidden")
+    _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
 end
 
 -- Hover: both labels show the stack value, leave restores per unit; count 1 changes nothing.

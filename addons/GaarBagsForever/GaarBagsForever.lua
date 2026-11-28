@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.16.0"
+local VERSION = "1.17.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -92,12 +92,15 @@ local DEFAULTS = {
     vendorPrice = true,
     auctionPrice = true,
     bagScale = 1,
+    vendorColor = { 1, 1, 1 },
+    auctionColor = { 0.4, 0.8, 1 },
 }
 
 -- Every key GaarBagsForeverDB may hold; anything else is cleared on load.
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
-                     vendorPrice = true, auctionPrice = true, bagScale = true }
+                     vendorPrice = true, auctionPrice = true, bagScale = true,
+                     vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
 local bagFrame          -- ContainerFrameCombinedBags once found
@@ -3989,6 +3992,30 @@ function ns.SetBagScale(value)
         or string.format("bag scale set to %d%%.", ns.BagScale.ToPercent(scale)))
 end
 
+-- Colours of the two price labels (since 1.17): saved as {r, g, b}; 'which' is "vendor" or "auction".
+function ns.LabelColor(which)
+    local mod = which == "vendor" and ns.Vendor or ns.Auction
+    if not mod then return 1, 1, 1 end
+    local c = mod.SanitizeColor and mod.SanitizeColor(db and db[which .. "Color"], mod.DEFAULT_COLOR)
+        or (ns.Vendor.SanitizeColor(db and db[which .. "Color"], mod.DEFAULT_COLOR))
+    return c[1], c[2], c[3]
+end
+
+function ns.SetLabelColor(which, r, g, b)
+    if not db or type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return end
+    db[which .. "Color"] = ns.Vendor.SanitizeColor({ r, g, b }, { 1, 1, 1 })
+    if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
+end
+
+function ns.ResetLabelColors()
+    if not db then return end
+    db.vendorColor, db.auctionColor = nil, nil
+    db.vendorColor = ns.Vendor.SanitizeColor(nil, ns.Vendor.DEFAULT_COLOR)
+    db.auctionColor = ns.Vendor.SanitizeColor(nil, ns.Auction.DEFAULT_COLOR)
+    Print("price colours reset (vendor white, auction light blue).")
+    if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
+end
+
 local function SetLocked(on)
     if not db then return end
     db.locked = on and true or false
@@ -4180,6 +4207,13 @@ local function MenuEntries()
           func = function() ns.SetVendor(not ns.VendorOn()) end },
         { text = "Auction price on bag items (Auctionator)", checkbox = true, checked = ns.AuctionOn,
           func = function() ns.SetAuction(not ns.AuctionOn()) end },
+        BF.ColorEntry and BF.ColorEntry(BF.ColoredText("Vendor price colour...", ns.LabelColor("vendor")),
+            function() return ns.LabelColor("vendor") end,
+            function(r, g, b) ns.SetLabelColor("vendor", r, g, b) end) or false,
+        BF.ColorEntry and BF.ColorEntry(BF.ColoredText("Auction price colour...", ns.LabelColor("auction")),
+            function() return ns.LabelColor("auction") end,
+            function(r, g, b) ns.SetLabelColor("auction", r, g, b) end) or false,
+        { text = "Reset price colours", func = ns.ResetLabelColors },
         { text = "Cyan ring on items attached to mail", checkbox = true, checked = Mail.GlowOn,
           func = function() Mail.SetGlow(not Mail.GlowOn()) end },
     }
@@ -4219,6 +4253,8 @@ local function BindSavedVariables()
     if type(db.autoSort) ~= "boolean" then db.autoSort = true end
     if type(db.vendorPrice) ~= "boolean" then db.vendorPrice = true end
     if type(db.auctionPrice) ~= "boolean" then db.auctionPrice = true end
+    db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
+    db.auctionColor = ns.Vendor.SanitizeColor(db.auctionColor, ns.Auction.DEFAULT_COLOR)
     db.bagScale = ns.BagScale and ns.BagScale.Sanitize(db.bagScale) or 1
     if type(db.mailGlow) ~= "boolean" then db.mailGlow = true end
     if db.inventory ~= nil and type(db.inventory) ~= "table" then db.inventory = nil end
@@ -4252,6 +4288,8 @@ end
 local events = CreateFrame("Frame")
 if ns.Vendor then ns.Vendor.IsOn = ns.VendorOn end
 if ns.Auction then ns.Auction.IsOn = ns.AuctionOn end
+if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
+if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")

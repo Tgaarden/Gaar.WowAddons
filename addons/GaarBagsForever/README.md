@@ -86,7 +86,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   or the **Item counts in tooltip** checkbox in the GaarForever hub.
 - **Vendor price on the item buttons (since 1.14, on by default).** Every bag, bank and Combined
   Backpack item with a sell value shows the price of ONE item in the top-left corner of its
-  button: the largest coin only, rounded down, in the coin's colour (`1g`, `35s`, `8c`). Items
+  button: the largest coin only, rounded down, followed by its coin icon (`1g`, `35s`, `8c`). Items
   without a sell price show nothing; an item that is not cached yet gets its price as soon as the
   client delivers it. The game's tooltip shows the price of one item; hover a stack and a `Sell price (N):` line with the
   stack total is added (by GaarTooltipsForever when it is loaded with its vendor price on, otherwise by
@@ -100,6 +100,12 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   nothing. The display refreshes when Auctionator's data updates and when the auction house closes. Turn it
   off with `/gbf ah off` or the **Auction price on bag items (Auctionator)** checkbox in the bags menu.
   Lives in `AuctionPrice.lua`.
+- **Readable price labels (since 1.17).** Both labels sit on a dark strip across the top of the item button
+  and use a smaller (9px) outlined font. The coin is an inline coin icon after the number. The vendor
+  price is white and the auction price light blue by default; change either with **Vendor price colour...** /
+  **Auction price colour...** in the bags menu or in the hub settings (**Reset price colours** puts them back).
+  A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed. If both
+  labels do not fit side by side on a button, the auction price wins and the vendor price is hidden there.
 - **Bags window scale (since 1.16).** The right-click portrait menu has a **Bags window scale** submenu
   (70% to 150% in steps of 10) and the GaarForever hub settings a slider for it; `/gbf scale <50-200>`
   sets any percentage. The window's top-left corner stays where it is, and the scale is saved in

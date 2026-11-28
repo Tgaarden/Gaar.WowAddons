@@ -2,7 +2,7 @@
 --
 -- A small coin amount in the top-left corner of each item button that has a sell value: the
 -- price of ONE item (not the stack), the largest coin only, floored - "1g", "35s", "8c" - in the
--- coin's colour (top-right is kept free for a later auction price). Items without a sell price (or not cached yet) show nothing.
+-- coin's colour (top-right is the auction price). Items without a sell price (or not cached yet) show nothing.
 --
 -- Lives in its own file because GaarBagsForever.lua is close to Lua's limit of 200 locals. The
 -- main file calls ns.Vendor.Update(button, bag, slot) from its existing button refresh (the one
@@ -17,11 +17,33 @@ local Vendor = {}
 ns.Vendor = Vendor
 
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
-local COLORS = {
-    g = { 1.00, 0.84, 0.00 },   -- ffd700
-    s = { 0.78, 0.78, 0.81 },   -- c7c7cf
-    c = { 0.93, 0.65, 0.37 },   -- eda55f
-}
+
+-- Label colours (since 1.17). The number takes the label colour (default white, ffffff; the player
+-- can change it, the main file binds Vendor.GetColor to the saved setting); the coin is an inline
+-- coin icon after the number, not a letter.
+Vendor.DEFAULT_COLOR = { 1, 1, 1 }
+Vendor.GetColor = function() return Vendor.DEFAULT_COLOR end
+local COIN_ICON = { g = "UI-GoldIcon", s = "UI-SilverIcon", c = "UI-CopperIcon" }
+
+-- A saved {r, g, b} (each 0-1) or a copy of the default; anything else is not a colour.
+function Vendor.SanitizeColor(c, default)
+    local function ok(v) return type(v) == "number" and v == v and v >= 0 and v <= 1 end
+    if type(c) == "table" and ok(c[1]) and ok(c[2]) and ok(c[3]) then return { c[1], c[2], c[3] } end
+    return { default[1], default[2], default[3] }
+end
+local FONT_SIZE, FONT_FLAGS = 9, "THICKOUTLINE"
+local STRIP_ALPHA, STRIP_HEIGHT, GAP = 0.6, 13, 2
+Vendor.FONT_SIZE = FONT_SIZE
+
+-- "13g" + "g" -> "13" followed by the gold coin icon (inline texture, font height).
+function Vendor.Format(text, key)
+    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. FONT_SIZE .. ":" .. FONT_SIZE .. ":1:0|t"
+end
+
+-- Do both labels fit side by side on a button bw wide? (2px margin each side and a 2px gap.)
+function Vendor.Fits(vw, aw, bw)
+    return (vw or 0) + (aw or 0) + GAP <= (bw or 0) - 4
+end
 
 -- Compact format: copper -> "1g" / "35s" / "8c" and the colour key; nil for nothing to show.
 function Vendor.Compact(copper)
@@ -51,6 +73,81 @@ Vendor.QueueRefresh = function() end       -- replaced by the main file (Lock.Re
 local priceCache = {}                      -- itemID -> sell price in copper (known values only)
 local pending = {}                         -- itemID -> true while the item is not cached yet
 local fontStrings = setmetatable({}, { __mode = "k" })
+Vendor.auctionFS = setmetatable({}, { __mode = "k" })   -- button -> the auction label (AuctionPrice.lua)
+local strips = setmetatable({}, { __mode = "k" })
+
+-- One smaller, outlined copy of the number font for both labels.
+local priceFont
+function Vendor.PriceFont()
+    if priceFont ~= nil then return priceFont or nil end
+    priceFont = false
+    if type(_G.CreateFont) == "function" then
+        local ok, font = pcall(_G.CreateFont, "GaarBagsForeverPriceFont")
+        local base = _G.NumberFontNormalSmall
+        if ok and type(font) == "table" and type(base) == "table" and type(base.GetFont) == "function" then
+            local ok2, path = pcall(base.GetFont, base)
+            if ok2 and path and pcall(font.SetFont, font, path, FONT_SIZE, FONT_FLAGS) then priceFont = font end
+        end
+    end
+    return priceFont or nil
+end
+
+-- A fontstring for one label (shared by the vendor and auction price): own font, top layer.
+function Vendor.NewLabel(button, point, x, justify)
+    if type(button.CreateFontString) ~= "function" then return nil end
+    local ok, fs = pcall(button.CreateFontString, button, nil, "OVERLAY", "NumberFontNormalSmall")
+    if not ok or not fs then return nil end
+    local font = Vendor.PriceFont()
+    if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
+    if type(fs.SetDrawLayer) == "function" then fs:SetDrawLayer("OVERLAY", 7) end
+    fs:SetPoint(point, button, point, x, -2)
+    fs:SetJustifyH(justify)
+    if type(fs.SetWordWrap) == "function" then fs:SetWordWrap(false) end
+    fs:Hide()
+    return fs
+end
+
+local function Width(region)
+    local f = region and type(region.GetWidth) == "function" and region.GetWidth
+    local ok, w = false, nil
+    if f then ok, w = pcall(f, region) end
+    return ok and PlainNumber(w) or 0
+end
+
+local function TextWidth(fs)
+    if not fs or type(fs.GetStringWidth) ~= "function" then return 0 end
+    local ok, w = pcall(fs.GetStringWidth, fs)
+    return ok and PlainNumber(w) or 0
+end
+
+-- Decides what is drawn on a button once both labels have said what they want (fs.wanted): the
+-- auction label wins when the two do not fit, and the dark strip behind them shows only when
+-- something is drawn. Called from both Update functions; harmless to call twice.
+function Vendor.Finish(button)
+    local v, a = fontStrings[button], Vendor.auctionFS[button]
+    local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
+    local bw = Width(button)
+    if vOn and aOn and bw > 0 and not Vendor.Fits(TextWidth(v), TextWidth(a), bw) then vOn = false end
+    if bw > 0 then
+        if v and type(v.SetWidth) == "function" then v:SetWidth(bw - 4) end
+        if a and type(a.SetWidth) == "function" then a:SetWidth(bw - 4) end
+    end
+    if v then if vOn then v:Show() else v:Hide() end end
+    if a then if aOn then a:Show() else a:Hide() end end
+    local strip = strips[button]
+    if (vOn or aOn) and not strip and type(button.CreateTexture) == "function" then
+        local ok, t = pcall(button.CreateTexture, button, nil, "OVERLAY", nil, 5)
+        if ok and t then
+            strip = t
+            if type(t.SetColorTexture) == "function" then t:SetColorTexture(0, 0, 0, STRIP_ALPHA) end
+            t:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+            t:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
+            if type(t.SetHeight) == "function" then t:SetHeight(STRIP_HEIGHT) end
+            strips[button] = t
+        end
+    end
+    if strip then if vOn or aOn then strip:Show() else strip:Hide() end end
+end
 
 -- Sell price of an item in copper, or nil when it is not cached yet.
 local function SellPrice(id, link)
@@ -78,25 +175,15 @@ end
 local function GetFontString(button)
     local fs = fontStrings[button]
     if fs then return fs end
-    if type(button.CreateFontString) ~= "function" then return nil end
-    local ok, made = pcall(button.CreateFontString, button, nil, "OVERLAY", "NumberFontNormalSmall")
-    if not ok or not made then return nil end
-    fs = made
-    -- OVERLAY 7: above the icon. Top-left, short and left-aligned: the padlock sits bottom-left and
-    -- the top-right is reserved for an auction price, so stay left of the button's middle.
-    if type(fs.SetDrawLayer) == "function" then fs:SetDrawLayer("OVERLAY", 7) end
-    fs:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
-    fs:SetJustifyH("LEFT")
-    if type(fs.SetWidth) == "function" then fs:SetWidth(20) end
-    if type(fs.SetWordWrap) == "function" then fs:SetWordWrap(false) end
-    fs:Hide()
+    fs = Vendor.NewLabel(button, "TOPLEFT", 2, "LEFT")
     fontStrings[button] = fs
     return fs
 end
 
 local function HideText(button)
     local fs = fontStrings[button]
-    if fs then fs:Hide() end
+    if fs then fs.wanted = false end
+    Vendor.Finish(button)
 end
 
 -- Called for every item button on every refresh. bag/slot are nil for a button that is not on screen.
@@ -116,10 +203,11 @@ function Vendor.Update(button, bag, slot)
     if not text then return HideText(button) end
     local fs = GetFontString(button)
     if not fs then return end
-    local rgb = COLORS[color]
+    local rgb = Vendor.GetColor()
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
-    fs:SetText(text)
-    fs:Show()
+    fs:SetText(Vendor.Format(text, color))
+    fs.wanted = true
+    Vendor.Finish(button)
 end
 
 -- An item that was not cached arrives: redraw once (debounced), only if we were waiting for one.

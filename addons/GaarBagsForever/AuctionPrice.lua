@@ -3,7 +3,7 @@
 -- The lowest buyout per ONE item, as the optional third-party addon Auctionator has recorded it,
 -- in the top-right corner of each item button: largest coin only, floored, in the coin's colour
 -- ("1g", "35s", "8c" - the same format as the vendor price, top-left). A price Auctionator has not
--- seen for more than 3 days is drawn grey. Without Auctionator, or without a price (or for a
+-- seen for more than 3 days is drawn dim grey-blue. Without Auctionator, or without a price (or for a
 -- soulbound item), nothing is shown.
 --
 -- Only Auctionator's PUBLIC API (Auctionator.API.v1) is used, every call inside pcall: Auctionator
@@ -20,12 +20,16 @@ ns.Auction = Auction
 
 local CALLER = "GaarBagsForever"
 local STALE_DAYS = 3
-local GREY = { 0.55, 0.55, 0.55 }
-local COLORS = {
-    g = { 1.00, 0.84, 0.00 },
-    s = { 0.78, 0.78, 0.81 },
-    c = { 0.93, 0.65, 0.37 },
-}
+-- The number: light blue (66ccff) by default, the player can change it (the main file binds
+-- Auction.GetColor to the saved setting). A price older than 3 days is drawn in the same colour
+-- desaturated 50% toward its own brightness and dimmed to 70% (Auction.Stale).
+Auction.DEFAULT_COLOR = { 0.40, 0.80, 1.00 }
+Auction.GetColor = function() return Auction.DEFAULT_COLOR end
+
+function Auction.Stale(c)
+    local l = 0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3]
+    return { (c[1] + l) / 2 * 0.7, (c[2] + l) / 2 * 0.7, (c[3] + l) / 2 * 0.7 }
+end
 
 local function Plain(v)
     local f = _G.issecretvalue
@@ -81,24 +85,18 @@ end
 local function GetFontString(button)
     local fs = fontStrings[button]
     if fs then return fs end
-    if type(button.CreateFontString) ~= "function" then return nil end
-    local ok, made = pcall(button.CreateFontString, button, nil, "OVERLAY", "NumberFontNormalSmall")
-    if not ok or not made then return nil end
-    fs = made
-    -- Same layer as the vendor text; top-right, right-aligned and narrow so it stays clear of it.
-    if type(fs.SetDrawLayer) == "function" then fs:SetDrawLayer("OVERLAY", 7) end
-    fs:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
-    fs:SetJustifyH("RIGHT")
-    if type(fs.SetWidth) == "function" then fs:SetWidth(20) end
-    if type(fs.SetWordWrap) == "function" then fs:SetWordWrap(false) end
-    fs:Hide()
+    -- Top-right, right-aligned, same layer and font as the vendor label (top-left).
+    fs = ns.Vendor and ns.Vendor.NewLabel(button, "TOPRIGHT", -2, "RIGHT")
+    if not fs then return nil end
     fontStrings[button] = fs
+    ns.Vendor.auctionFS[button] = fs
     return fs
 end
 
 local function HideText(button)
     local fs = fontStrings[button]
-    if fs then fs:Hide() end
+    if fs then fs.wanted = false end
+    if ns.Vendor then ns.Vendor.Finish(button) end
 end
 
 -- Called for every item button on every refresh. bag/slot are nil for a button that is not on screen.
@@ -119,10 +117,12 @@ function Auction.Update(button, bag, slot)
     if not text then return HideText(button) end
     local fs = GetFontString(button)
     if not fs then return end
-    local rgb = (age and age > STALE_DAYS) and GREY or COLORS[color]
+    local rgb = Auction.GetColor()
+    if age and age > STALE_DAYS then rgb = Auction.Stale(rgb) end
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
-    fs:SetText(text)
-    fs:Show()
+    fs:SetText(ns.Vendor.Format(text, color))
+    fs.wanted = true
+    ns.Vendor.Finish(button)
 end
 
 -- Redraw when Auctionator's data changes or the auction house closes (debounced).

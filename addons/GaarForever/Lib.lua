@@ -73,7 +73,7 @@ end
 -- The name before the folder rename, for anything that still looks the library up by it. The
 -- BetterForever folder is only a settings bridge now and defines nothing.
 _G.BetterForever = Lib
-Lib.version = "3.2.102"
+Lib.version = "3.2.103"
 
 local PREFIX_COLOR = "|cff33ff99"
 
@@ -346,6 +346,8 @@ end
 --   { label = "..." }                        a line that cannot be clicked
 --   { divider = true }                       a line between groups
 --   { text, slider = true, min, max, step, value, set, format }   a number (new in 3.0)
+--   Lib.ColorEntry(text, get, set)           a colour (new in 3.2.103): a button entry whose label is drawn
+--                                            in the colour; func opens Lib.PickColor
 -- ---------------------------------------------------------------------------
 
 -- The number of steps from min to the largest value on the grid that is not above max.
@@ -376,6 +378,45 @@ local function SliderText(e, v)
     return tostring(v)
 end
 Lib.SliderText = SliderText
+
+-- A colour picker (new in 3.2.103). Lib.PickColor(r, g, b, apply) opens Blizzard's ColorPickerFrame on
+-- r, g, b (0-1); apply(r, g, b) is called live while the player picks, and with the old colour on
+-- cancel. SetupColorPickerAndShow where it exists, the older ColorPickerFrame fields otherwise.
+function Lib.PickColor(r, g, b, apply)
+    local picker = _G.ColorPickerFrame
+    if type(picker) ~= "table" or type(apply) ~= "function" then return false end
+    local function now() local nr, ng, nb = picker:GetColorRGB(); apply(nr, ng, nb) end
+    local function cancel() apply(r, g, b) end
+    if type(picker.SetupColorPickerAndShow) == "function" then
+        return pcall(picker.SetupColorPickerAndShow, picker,
+            { r = r, g = g, b = b, hasOpacity = false, swatchFunc = now, cancelFunc = cancel })
+    end
+    return pcall(function()
+        picker.hasOpacity = false
+        picker.func, picker.cancelFunc = now, cancel
+        picker.previousValues = { r = r, g = g, b = b }
+        picker:SetColorRGB(r, g, b)
+        picker:Hide()
+        picker:Show()
+    end)
+end
+
+-- A menu entry that opens the colour picker: Lib.ColorEntry(text, get, set, buttonText). get() returns
+-- r, g, b; set(r, g, b) stores it. The label is drawn in the colour itself, so every renderer (right-click
+-- menu, hub page, fallback menu) shows it without knowing a new kind; on the hub page it is a button
+-- row labelled buttonText (default "Change...").
+function Lib.ColorEntry(text, get, set, buttonText)
+    return { text = text, color = true, buttonText = buttonText or "Change...",
+        func = function()
+            local ok, r, g, b = pcall(get)
+            if ok then Lib.PickColor(r, g, b, set) end
+        end }
+end
+
+function Lib.ColoredText(text, r, g, b)
+    local function h(v) return string.format("%02x", math.floor(math.max(0, math.min(1, v)) * 255 + 0.5)) end
+    return "|cff" .. h(r) .. h(g) .. h(b) .. text .. "|r"
+end
 
 local function Checked(e)
     if type(e.checked) ~= "function" then return false end

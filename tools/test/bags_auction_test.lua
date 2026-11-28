@@ -14,8 +14,10 @@ local function FS() local f = { shown = false }
     function f:SetDrawLayer() end function f:SetPoint(...) self.point = { ... } end function f:SetJustifyH(j) self.just = j end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t end
+    function f:SetWidth() end function f:GetStringWidth() return 0 end
     return f end
 local function Button() local b = {}; function b:CreateFontString() b.fs = FS(); return b.fs end; return b end
+local ICON = "|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t"
 local slots = { [1] = { itemID = 10, hyperlink = "item:10" }, [2] = { itemID = 11, hyperlink = "item:11" },
                 [3] = { itemID = 12, hyperlink = "item:12" }, [4] = { itemID = 13, hyperlink = "item:13", isBound = true },
                 [5] = { itemID = 14, hyperlink = "item:14" } }
@@ -39,10 +41,15 @@ eq(A.Available(), true, "available")
 A.TryRegister(); eq(type(registeredCb), "function", "registered for DB update")
 
 local b1, b2, b3, b4, b5 = Button(), Button(), Button(), Button(), Button()
-A.Update(b1, 0, 1); eq(b1.fs.text, "13g", "priced"); eq(b1.fs.shown, true, "shown")
-eq(b1.fs.rgb[1], 1.00, "gold colour"); eq(b1.fs.point[1], "TOPRIGHT", "top-right"); eq(b1.fs.just, "RIGHT", "right aligned")
+A.Update(b1, 0, 1); eq(b1.fs.text, "13" .. ICON, "priced, coin icon"); eq(b1.fs.shown, true, "shown")
+eq(b1.fs.rgb[1], 0.4, "default light blue"); eq(b1.fs.point[1], "TOPRIGHT", "top-right"); eq(b1.fs.just, "RIGHT", "right aligned")
 A.Update(b2, 0, 2); eq(b2.fs, nil, "nil price: nothing")
-A.Update(b3, 0, 3); eq(b3.fs.text, "2s", "old price text"); eq(b3.fs.rgb[1], 0.55, "old -> grey")
+A.Update(b3, 0, 3); eq(b3.fs.text, "2|TInterface\\MoneyFrame\\UI-SilverIcon:9:9:1:0|t", "old price text")
+local st = A.Stale(A.DEFAULT_COLOR)
+eq(b3.fs.rgb[1], st[1], "old -> derived stale colour"); eq(st[1] < 0.4 * 0.9, true, "stale is darker")
+A.GetColor = function() return { 1, 0, 0 } end
+A.Update(b1, 0, 1); eq(b1.fs.rgb[1], 1, "custom colour"); eq(b1.fs.rgb[2], 0, "custom colour g")
+A.GetColor = function() return A.DEFAULT_COLOR end
 A.Update(b4, 0, 4); eq(b4.fs, nil, "soulbound: nothing")
 A.Update(b5, 0, 5); eq(b5.fs, nil, "erroring API is contained")
 

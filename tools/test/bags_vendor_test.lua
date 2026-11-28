@@ -30,8 +30,16 @@ local function FS() local f = { shown = false }
     function f:SetDrawLayer() end function f:SetPoint() end function f:SetJustifyH() end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t end
+    function f:SetWidth() end function f:GetStringWidth() return self.w or 0 end function f:SetFontObject() end
     return f end
-local function Button() local b = {}; function b:CreateFontString() b.fs = FS(); return b.fs end; return b end
+local function Button(w) local b = { w = w }
+    function b:CreateFontString() b.fs = FS(); return b.fs end
+    function b:GetWidth() return self.w or 0 end
+    function b:CreateTexture() local t = { shown = false }
+        function t:SetColorTexture() end function t:SetPoint() end function t:SetHeight() end
+        function t:Show() self.shown = true end function t:Hide() self.shown = false end
+        b.strip = t; return t end
+    return b end
 local slots = { [1] = { itemID = 10, hyperlink = "item:10" }, [2] = { itemID = 11, hasNoValue = true }, [3] = { itemID = 12 } }
 _G.C_Container = { GetContainerItemInfo = function(bag, slot) return slots[slot] end }
 _G.C_Item = { GetItemInfo = function(id)
@@ -43,13 +51,34 @@ _G.C_Item.GetItemInfo = function(id)
     return nil
 end
 local b1, b2, b3 = Button(), Button(), Button()
-V.Update(b1, 0, 1); eq(b1.fs.text, "13g", "priced item text"); eq(b1.fs.shown, true, "priced item shown")
+V.Update(b1, 0, 1); eq(b1.fs.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "priced item text with coin icon"); eq(b1.fs.rgb[1], 1, "default colour white"); eq(b1.strip.shown, true, "strip shown with a label"); eq(b1.fs.shown, true, "priced item shown")
 V.Update(b2, 0, 2); eq(b2.fs, nil, "no-value item: nothing created")
 V.Update(b3, 0, 3); eq(b3.fs, nil, "uncached item: nothing yet")
 V.IsOn = function() return false end
-V.Update(b1, 0, 1); eq(b1.fs.shown, false, "off hides")
+V.Update(b1, 0, 1); eq(b1.fs.shown, false, "off hides"); eq(b1.strip.shown, false, "off hides the strip")
 V.IsOn = function() return true end
 V.Update(b1, nil, nil); eq(b1.fs.shown, false, "off-screen button hides")
+
+-- Colours: sanitize and defaults; the fit rule (auction wins).
+local d = { 1, 1, 1 }
+eq(V.SanitizeColor(nil, d)[1], 1, "nil -> default"); eq(V.SanitizeColor({ 2, 0, 0 }, { 0.4, 0.8, 1 })[1], 0.4, "out of range -> default")
+eq(V.SanitizeColor({ 0.1, 0.2, 0.3 }, d)[3], 0.3, "valid kept"); eq(V.SanitizeColor("x", d)[2], 1, "junk -> default")
+eq(V.Fits(15, 15, 37), true, "3+3 chars fit 37px"); eq(V.Fits(18, 18, 37), false, "wider labels do not fit")
+local nb = Button(37); local vfs = FS(); vfs.w, vfs.wanted = 18, true
+local ab = FS(); ab.w, ab.wanted = 18, true
+nb.fs = nil
+V.auctionFS[nb] = ab
+do -- both wanted, too wide: vendor hides, auction stays, strip on
+    local ns3 = {}; _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+    slots[1] = { itemID = 10, hyperlink = "item:10" }
+    V.Update(nb, 0, 1); nb.fs.w = 18
+    V.auctionFS[nb] = ab
+    V.Finish(nb)
+    eq(nb.fs.shown, false, "vendor hides when both do not fit"); eq(ab.shown, true, "auction wins"); eq(nb.strip.shown, true, "strip on")
+    ab.wanted = false; V.Finish(nb); nb.fs.wanted = true; V.Finish(nb)
+    eq(nb.fs.shown, true, "vendor alone shows")
+    nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: strip hidden")
+end
 
 -- Tooltip stack total: re-load with a TooltipDataProcessor and a hovered stack.
 local posted

@@ -14,6 +14,7 @@
     submenu of other entries -> a section header, then its entries
     label (cannot be clicked)-> a grey line of text
     slider                   -> a slider
+    colour (Lib.ColorEntry)  -> a button row, label drawn in the colour; opens the colour picker
   At the top of each page: the addon's intro (API Intro() or intro), its command and its state.
 
   How the pages are built, and why. Every page is a canvas category (RegisterCanvasLayoutCategory
@@ -196,7 +197,7 @@ local function AddEntries(rows, entries, owner)
                     end }
             elseif type(e.func) == "function" then
                 rows[#rows + 1] = { kind = "button", text = tostring(e.text or ""),
-                    buttonText = FirstWord(e.text), func = e.func }
+                    buttonText = e.buttonText or FirstWord(e.text), func = e.func }
             end
             i = i + 1
         end

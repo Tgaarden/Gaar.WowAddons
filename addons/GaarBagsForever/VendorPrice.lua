@@ -120,7 +120,10 @@ function Vendor.Overlay(button)
             if type(button.GetFrameLevel) == "function" and type(f.SetFrameLevel) == "function" then
                 f:SetFrameLevel((PlainNumber(button:GetFrameLevel()) or 0) + 2)
             end
+            -- Never takes the mouse: not clicks, not motion (so the button's own OnEnter and tooltip fire).
             if type(f.EnableMouse) == "function" then f:EnableMouse(false) end
+            if type(f.SetMouseClickEnabled) == "function" then f:SetMouseClickEnabled(false) end
+            if type(f.SetMouseMotionEnabled) == "function" then f:SetMouseMotionEnabled(false) end
         end)
     end
     o = f or button
@@ -282,8 +285,12 @@ local hooked = setmetatable({}, { __mode = "k" })
 local function Redraw(button)
     local at = slotOf[button]
     if not at then return end
-    pcall(Vendor.Update, button, at[1], at[2])
-    if ns.Auction then pcall(ns.Auction.Update, button, at[1], at[2]) end
+    local ok, err = pcall(Vendor.Update, button, at[1], at[2])
+    if not ok then Vendor.lastError = err end
+    if ns.Auction then
+        ok, err = pcall(ns.Auction.Update, button, at[1], at[2])
+        if not ok then Vendor.lastError = err end
+    end
 end
 
 local function HookHover(button)

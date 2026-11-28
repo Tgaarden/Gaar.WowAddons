@@ -32,7 +32,7 @@ function Vendor.SanitizeColor(c, default)
     return { default[1], default[2], default[3] }
 end
 local FONT_SIZE, FONT_FLAGS = 9, "THICKOUTLINE"
-local STRIP_ALPHA, STRIP_HEIGHT, GAP = 0.6, 13, 2
+local STRIP_ALPHA, STRIP_HEIGHT, GAP, ROW_HEIGHT = 0.6, 13, 2, 12
 Vendor.FONT_SIZE = FONT_SIZE
 
 -- "13g" + "g" -> "13" followed by the gold coin icon (inline texture, font height).
@@ -121,13 +121,24 @@ local function TextWidth(fs)
 end
 
 -- Decides what is drawn on a button once both labels have said what they want (fs.wanted): the
--- auction label wins when the two do not fit, and the dark strip behind them shows only when
+-- two labels share the top row when they fit side by side; when they do not, the auction label stays
+-- top-right on row 1 and the vendor label moves to row 2 (top-left, right under it) and the strip
+-- grows to cover both rows, so nothing is hidden for lack of room. The strip shows only when
 -- something is drawn. Called from both Update functions; harmless to call twice.
 function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
     local bw = Width(button)
-    if vOn and aOn and bw > 0 and not Vendor.Fits(TextWidth(v), TextWidth(a), bw) then vOn = false end
+    local rows = 1
+    if vOn and aOn and bw > 0 and not Vendor.Fits(TextWidth(v), TextWidth(a), bw) then rows = 2 end
+    if v then
+        local want = (rows == 2) and 2 or 1
+        if v.row ~= want and type(v.SetPoint) == "function" then
+            if type(v.ClearAllPoints) == "function" then v:ClearAllPoints() end
+            v:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2 - (want - 1) * ROW_HEIGHT)
+            v.row = want
+        end
+    end
     if bw > 0 then
         if v and type(v.SetWidth) == "function" then v:SetWidth(bw - 4) end
         if a and type(a.SetWidth) == "function" then a:SetWidth(bw - 4) end
@@ -142,11 +153,15 @@ function Vendor.Finish(button)
             if type(t.SetColorTexture) == "function" then t:SetColorTexture(0, 0, 0, STRIP_ALPHA) end
             t:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
             t:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
-            if type(t.SetHeight) == "function" then t:SetHeight(STRIP_HEIGHT) end
             strips[button] = t
         end
     end
-    if strip then if vOn or aOn then strip:Show() else strip:Hide() end end
+    if strip then
+        if vOn or aOn then
+            if type(strip.SetHeight) == "function" then strip:SetHeight(STRIP_HEIGHT * rows) end
+            strip:Show()
+        else strip:Hide() end
+    end
 end
 
 -- Sell price of an item in copper, or nil when it is not cached yet.

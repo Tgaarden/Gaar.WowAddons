@@ -27,7 +27,7 @@ eq(select(2, V.Compact(50000)), "g", "gold colour key")
 
 -- Update: a button with a sell price shows text, an unpriced one hides it, off hides everything.
 local function FS() local f = { shown = false }
-    function f:SetDrawLayer() end function f:SetPoint() end function f:SetJustifyH() end
+    function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH() end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t end
     function f:SetWidth() end function f:GetStringWidth() return self.w or 0 end function f:SetFontObject() end
@@ -36,7 +36,7 @@ local function Button(w) local b = { w = w }
     function b:CreateFontString() b.fs = FS(); return b.fs end
     function b:GetWidth() return self.w or 0 end
     function b:CreateTexture() local t = { shown = false }
-        function t:SetColorTexture() end function t:SetPoint() end function t:SetHeight() end
+        function t:SetColorTexture() end function t:SetPoint() end function t:SetHeight(h) self.h = h end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         b.strip = t; return t end
     return b end
@@ -59,7 +59,7 @@ V.Update(b1, 0, 1); eq(b1.fs.shown, false, "off hides"); eq(b1.strip.shown, fals
 V.IsOn = function() return true end
 V.Update(b1, nil, nil); eq(b1.fs.shown, false, "off-screen button hides")
 
--- Colours: sanitize and defaults; the fit rule (auction wins).
+-- Colours: sanitize and defaults; the fit rule (two rows when side by side does not fit).
 local d = { 1, 1, 1 }
 eq(V.SanitizeColor(nil, d)[1], 1, "nil -> default"); eq(V.SanitizeColor({ 2, 0, 0 }, { 0.4, 0.8, 1 })[1], 0.4, "out of range -> default")
 eq(V.SanitizeColor({ 0.1, 0.2, 0.3 }, d)[3], 0.3, "valid kept"); eq(V.SanitizeColor("x", d)[2], 1, "junk -> default")
@@ -68,14 +68,18 @@ local nb = Button(37); local vfs = FS(); vfs.w, vfs.wanted = 18, true
 local ab = FS(); ab.w, ab.wanted = 18, true
 nb.fs = nil
 V.auctionFS[nb] = ab
-do -- both wanted, too wide: vendor hides, auction stays, strip on
-    local ns3 = {}; _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+do -- both wanted, too wide: two rows, nothing hidden
     slots[1] = { itemID = 10, hyperlink = "item:10" }
     V.Update(nb, 0, 1); nb.fs.w = 18
     V.auctionFS[nb] = ab
     V.Finish(nb)
-    eq(nb.fs.shown, false, "vendor hides when both do not fit"); eq(ab.shown, true, "auction wins"); eq(nb.strip.shown, true, "strip on")
-    ab.wanted = false; V.Finish(nb); nb.fs.wanted = true; V.Finish(nb)
+    eq(nb.fs.shown, true, "vendor still shown when both do not fit"); eq(ab.shown, true, "auction shown"); eq(nb.strip.shown, true, "strip on")
+    eq(nb.fs.at[1], "TOPLEFT", "vendor top-left"); eq(nb.fs.at[3], -14, "vendor on row 2"); eq(nb.strip.h, 26, "strip covers two rows")
+    nb.fs.w = 15; ab.w = 15; V.Finish(nb)
+    eq(nb.fs.at[3], -2, "fits again: back on row 1"); eq(nb.strip.h, 13, "single-height strip again"); eq(nb.fs.shown and ab.shown, true, "both shown on one row")
+    nb.fs.w = 18; ab.w = 18; V.Finish(nb); eq(nb.fs.at[3], -14, "too wide again: row 2")
+    ab.wanted = false; V.Finish(nb); eq(nb.fs.at[3], -2, "auction gone: vendor on row 1"); eq(nb.strip.h, 13, "single strip with one label")
+    nb.fs.wanted = true; V.Finish(nb)
     eq(nb.fs.shown, true, "vendor alone shows")
     nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: strip hidden")
 end

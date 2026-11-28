@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.18.5"
+local VERSION = "1.18.6"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -4084,6 +4084,7 @@ local function PrintHelp()
     Print("/gbf autosort on | off - clean up the bags automatically when they open (now: " .. OnOff(db and db.autoSort) .. ")")
     Print("/gbf vendor on | off - vendor sell price (one item, largest coin) on bag item buttons (now: " .. OnOff(ns.VendorOn()) .. ")")
     Print("/gbf ah on | off - auction price (Auctionator, lowest buyout per item, grey when older than 3 days) on bag item buttons, top-right (now: " .. OnOff(ns.AuctionOn()) .. ")")
+    Print("/gbf hover - what hovering a stack did last (hooked buttons, enters via the button or the tooltip, last error)")
     Print("/gbf scale <50-200> - scale of the bags window in percent (now: " .. (ns.BagScale and ns.BagScale.ToPercent(db and db.bagScale) or 100) .. "%)")
     Print("/gbf stop - stop a running reversal")
     Print("/gbf counts on | off - item counts of this account's characters in item tooltips (now: " .. OnOff(CountsOn()) .. ")")
@@ -4182,6 +4183,8 @@ local function OnSlash(msg)
         Mail.SetGlow(msg == "mailglow on")
     elseif msg == "status" then
         PrintStatus()
+    elseif msg == "hover" then
+        Print(ns.Vendor and ns.Vendor.HoverReport() or "hover: the price labels are not loaded")
     else
         PrintHelp()
     end

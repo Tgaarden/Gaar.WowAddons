@@ -121,6 +121,7 @@ function Auction.Update(button, bag, slot)
     if age and age > STALE_DAYS then rgb = Auction.Stale(rgb) end
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
     fs:SetText(ns.Vendor.Format(text, color))
+    fs.raw, fs.key = text, color
     fs.wanted = true
     ns.Vendor.Finish(button)
 end

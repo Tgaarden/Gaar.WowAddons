@@ -63,7 +63,7 @@ do
     local V = ns.Vendor
     local hb = Button(); V.hovered = hb
     slots[1].stackCount = 3
-    A.Update(hb, 0, 1); eq(hb.fs.text, "40" .. ICON, "auction stack value on hover (13.5g x 3 = 40g)")
+    A.Update(hb, 0, 1); eq(hb.fs.text, "40" .. ICON:gsub(":9:9:", ":12:12:"), "auction stack value on hover (13.5g x 3 = 40g)")
     V.hovered = nil
     A.Update(hb, 0, 1); eq(hb.fs.text, "13" .. ICON, "per unit when not hovered")
 end

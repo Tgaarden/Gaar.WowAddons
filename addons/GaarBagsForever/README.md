@@ -105,6 +105,9 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed. If both
   labels do not fit side by side on a button (for example a stack value while hovering), the vendor
   price moves to a second row under the auction price and the strip grows to cover both rows; nothing is hidden.
+  While you hover a stack, the strip becomes a dark backdrop over the whole button (the count and the padlock stay
+  on top) and the labels grow to 12px (stepping down to 11 and 10 if they still do not fit); leaving the button restores
+  the 9px labels and the top strip.
 - **Bags window scale (since 1.16).** The right-click portrait menu has a **Bags window scale** submenu
   (70% to 150% in steps of 10) and the GaarForever hub settings a slider for it; `/gbf scale <50-200>`
   sets any percentage. The window's top-left corner stays where it is, and the scale is saved in

@@ -4,12 +4,12 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 1.9.0
+## Version: 1.10.0
 ## X-Curse-Project-ID: 1808611
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\Trade_Fishing
 ## Dependencies: GaarForever
-## OptionalDeps: BetterFishingForever
+## OptionalDeps: BetterFishingForever, Auctionator
 ## SavedVariables: GaarFishingForeverDB
 ## SavedVariablesPerCharacter: GaarFishingForeverCharDB
 
@@ -18,4 +18,5 @@ RouteGuide.lua
 Stats.lua
 ZoneSkill.lua
 SkillRate.lua
+SessionValue.lua
 GaarFishingForever.lua

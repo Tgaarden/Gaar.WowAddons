@@ -50,6 +50,10 @@
       {
         "slug": "gaargpsforever",
         "type": "optionalDependency"
+      },
+      {
+        "slug": "auctionator",
+        "type": "optionalDependency"
       }
     ],
     "GaarFramesForever": [

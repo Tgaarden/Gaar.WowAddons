@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.23.0"
+local VERSION = "1.24.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -94,6 +94,7 @@ local DEFAULTS = {
     priceBackground = true,
     countRow = false,
     stackPrice = true,
+    highestOnly = true,
     priceFontSize = 12,
     coinText = true,
     bagScale = 1,
@@ -105,7 +106,7 @@ local DEFAULTS = {
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
-                     priceBackground = true, countRow = true, stackPrice = true, countRowMigrated = true, priceFontSize = true, coinText = true,
+                     priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, countRowMigrated = true, priceFontSize = true, coinText = true,
                      vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -2167,6 +2168,19 @@ function ns.SetStackPrice(on)
     if ns.Vendor then pcall(ns.Vendor.ClearSizeCache); pcall(ns.Vendor.QueueRefresh) end
 end
 
+function ns.HighestOnlyOn()
+    return db == nil or db.highestOnly ~= false
+end
+
+function ns.SetHighestOnly(on)
+    if not db then return end
+    if on == nil then on = not ns.HighestOnlyOn() end
+    db.highestOnly = on and true or false
+    Print("only the highest price (vendor or auction): " .. OnOff(db.highestOnly)
+        .. (db.highestOnly and " (the lower one is hidden)" or " (both are shown)"))
+    if ns.Vendor then pcall(ns.Vendor.ClearSizeCache); pcall(ns.Vendor.QueueRefresh) end
+end
+
 function ns.FontSize()
     local V = ns.Vendor
     if not V then return 12 end
@@ -4166,6 +4180,7 @@ local function PrintHelp()
     Print("/gbf bg on | off - dark background behind the price labels: left half normally, the whole item on hover (now: " .. OnOff(ns.BackgroundOn()) .. ")")
     Print("/gbf count on | off - the stack count in a middle row between the prices; Blizzard's own count is hidden meanwhile (now: " .. OnOff(ns.CountRowOn()) .. ")")
     Print("/gbf stack on | off - show the stack's total price (off = per item, the stack's value on hover; /gbf stack toggles) (now: " .. OnOff(ns.StackPriceOn()) .. ")")
+    Print("/gbf highest on | off - show only the higher of the vendor and auction price, in the top row; /gbf highest toggles (now: " .. OnOff(ns.HighestOnlyOn()) .. ")")
     Print("/gbf font <8-16> - price font size, the maximum: smaller where the rows need it, the same in normal and hover (now: " .. ns.FontSize() .. ")")
     Print("/gbf coins text | icon - coins as coloured letters (2s) or as coin icons; /gbf coins toggles (now: " .. (ns.CoinTextOn() and "letters" or "icons") .. ")")
     Print("/gbf stop - stop a running reversal")
@@ -4255,6 +4270,10 @@ local function OnSlash(msg)
         ns.SetCountRow(nil)
     elseif msg == "count on" or msg == "count off" then
         ns.SetCountRow(msg == "count on")
+    elseif msg == "highest" then
+        ns.SetHighestOnly(nil)
+    elseif msg == "highest on" or msg == "highest off" then
+        ns.SetHighestOnly(msg == "highest on")
     elseif msg == "stack" then
         ns.SetStackPrice(nil)
     elseif msg == "stack on" or msg == "stack off" then
@@ -4316,6 +4335,7 @@ local function StatusLine()
         .. " \194\183 price background " .. OnOff(ns.BackgroundOn())
         .. " \194\183 count row " .. OnOff(ns.CountRowOn())
         .. " \194\183 stack price " .. OnOff(ns.StackPriceOn())
+        .. " \194\183 only highest price " .. OnOff(ns.HighestOnlyOn())
         .. " \194\183 price font " .. ns.FontSize()
         .. " \194\183 coins " .. (ns.CoinTextOn() and "letters" or "icons")
         .. " \194\183 auction price " .. OnOff(ns.AuctionOn())
@@ -4351,6 +4371,8 @@ local function MenuEntries()
           func = function() ns.SetBackground(not ns.BackgroundOn()) end },
         { text = "Count in the middle row (hides Blizzard's)", checkbox = true, checked = ns.CountRowOn,
           func = function() ns.SetCountRow(not ns.CountRowOn()) end },
+        { text = "Only the highest price (vendor or auction)", checkbox = true, checked = ns.HighestOnlyOn,
+          func = function() ns.SetHighestOnly(not ns.HighestOnlyOn()) end },
         { text = "Show stack price (off = per item, stack on hover)", checkbox = true, checked = ns.StackPriceOn,
           func = function() ns.SetStackPrice(not ns.StackPriceOn()) end },
         { text = "Price font size", slider = true, min = 8, max = 16, step = 1,
@@ -4412,6 +4434,7 @@ local function BindSavedVariables()
     if ns.Vendor then db.priceFontSize = ns.Vendor.ClampSize(db.priceFontSize) end
     if type(db.coinText) ~= "boolean" then db.coinText = true end
     if type(db.stackPrice) ~= "boolean" then db.stackPrice = true end
+    if type(db.highestOnly) ~= "boolean" then db.highestOnly = true end
     if ns.Vendor and ns.Auction then
         db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
         if ns.Auction.IsOldDefault(db.auctionColor) then db.auctionColor = nil end   -- the pre-1.19 default (light blue)
@@ -4454,6 +4477,7 @@ if ns.Vendor then
     ns.Vendor.BackgroundOn = ns.BackgroundOn
     ns.Vendor.CountRowOn = ns.CountRowOn
     ns.Vendor.StackPrice = ns.StackPriceOn
+    ns.Vendor.HighestOnly = ns.HighestOnlyOn
     ns.Vendor.CoinText = ns.CoinTextOn
     ns.Vendor.GetFontSize = function() return ns.FontSize() end
 end

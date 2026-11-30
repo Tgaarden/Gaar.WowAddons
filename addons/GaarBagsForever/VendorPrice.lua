@@ -287,6 +287,14 @@ end
 function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
+    -- Only the highest price (1.24.0): the lower label is suppressed (tie: vendor). Compared on the plain per-unit
+    -- numbers staged with the labels (a stack multiplies both alike); a missing number (secret/unknown) = no comparison.
+    local highest = Vendor.HighestOnly() and true or false
+    if v then v.suppressed = false end
+    if a then a.suppressed = false end
+    if highest and vOn and aOn and type(v.price) == "number" and type(a.price) == "number" then
+        if a.price > v.price then v.suppressed, vOn = true, false else a.suppressed, aOn = true, false end
+    end
     local bw, bh = Width(button), Height(button)
     local big = hoverBig[button] and true or false
     local n = countOf[button]
@@ -301,9 +309,11 @@ function Vendor.Finish(button)
     -- own count is then shown bottom-right and nothing is at the bottom-left).
     if v and type(v.SetPoint) == "function" then
         local want = Vendor.CountRowOn() and "BOTTOMLEFT" or "LEFT"
+        -- Only the highest price on: the vendor label alone sits in the top row, where the auction label would be.
+        if highest and not aOn then want = "TOPLEFT" end
         if v.anchor ~= want then
             if type(v.ClearAllPoints) == "function" then v:ClearAllPoints() end
-            v:SetPoint(want, button, want, LEFT_INSET, want == "LEFT" and 0 or 2)
+            v:SetPoint(want, button, want, LEFT_INSET, want == "LEFT" and 0 or want == "TOPLEFT" and -2 or 2)
             v.anchor = want
         end
     end
@@ -312,14 +322,14 @@ function Vendor.Finish(button)
     -- the strings, the button's size or the coin format change.
     local live = {}
     for _, fs in ipairs({ v or false, a or false }) do
-        if fs and fs.wanted and fs.unitT then live[#live + 1] = fs end
+        if fs and fs.wanted and not fs.suppressed and fs.unitT then live[#live + 1] = fs end
     end
     local countText = rowOn and string.format(Vendor.COUNT_FORMAT, n) or ""
     local layout3 = Vendor.CountRowOn() and true or false
     local maxSize = Vendor.ClampSize(Vendor.GetFontSize())
     local stackOn = Vendor.StackPrice() and true or false
     local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", stackOn and "s" or "u", countText, layout3 and "3" or "2", maxSize,
-        layout3 and "" or tostring(n or 0) }
+        layout3 and "" or tostring(n or 0), highest and "h" or "b" }
     for _, fs in ipairs(live) do
         sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
     end
@@ -353,7 +363,10 @@ function Vendor.Finish(button)
             -- fill the height minus 4, unless Blizzard's count (bottom-right, shown for a stack) would collide
             -- with the middle row; then they must fit between the top and the top of that count.
             local fitsH
-            if layout3 then fitsH = bh <= 0 or tallest * 3 + ROW_GAP * 2 <= bh - 4
+            -- Only the highest price on: only the rows actually shown count (labels shown, plus the count row).
+            local rows = highest and (#live + (rowOn and 1 or 0)) or (layout3 and 3 or 2)
+            if rows < 1 then rows = 1 end
+            if layout3 then fitsH = bh <= 0 or tallest * rows + ROW_GAP * (rows - 1) <= bh - 4
             else
                 local band = bh - 4
                 local n2 = countOf[button]
@@ -361,7 +374,7 @@ function Vendor.Finish(button)
                     local ch, cw = Vendor.BlizzCountSize(button, n2)
                     if widest + cw + 4 > bw then band = bh - ch - 4 end
                 end
-                fitsH = bh <= 0 or tallest * 2 + ROW_GAP <= band
+                fitsH = bh <= 0 or tallest * rows + ROW_GAP * (rows - 1) <= band
             end
             if fitsW and fitsH then size = sz; break end
         end
@@ -371,7 +384,7 @@ function Vendor.Finish(button)
     do
         local font = Vendor.PriceFont(size)
         for _, fs in ipairs({ v or false, a or false, cfs or false }) do
-            if fs and fs.wanted then
+            if fs and fs.wanted and not fs.suppressed then
                 if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
                 -- SetFontObject takes the font object's colour (white) over the label's own, so the chosen
                 -- colour goes on AFTER it (1.22.1: the saved colours never showed).
@@ -579,6 +592,7 @@ end
 stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack value right now
 -- Since 1.23.0 (setting stackPrice, default on) a stack shows its stack total always; off = per item, the
 -- stack total only while hovered. hoverBig: the darker backdrop, only for a hovered stack either way.
+Vendor.HighestOnly = function() return false end  -- replaced by the main file (setting highestOnly)
 Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)
 function Vendor.Multiplier(button, info)
     stacked[button], hoverBig[button] = false, false
@@ -601,6 +615,7 @@ function Vendor.Stage(fs, price, info, stackMode)
     if n and n > 1 then st, sk = Vendor.Compact(price * n) end
     fs.unitT, fs.unitK, fs.stackT, fs.stackK = ut, uk, st, sk
     if stackMode and st then fs.raw, fs.key = st, sk else fs.raw, fs.key = ut, uk end
+    fs.price = PlainNumber(price)
     fs.wanted = true
     return true
 end

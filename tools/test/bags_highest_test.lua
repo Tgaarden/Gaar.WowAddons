@@ -109,8 +109,8 @@ do
     eq(vl.at[1], "LEFT", "left: vendor middle-left"); eq(vl.at[2], 2, "left: x +2"); eq(al.at[1], "TOPLEFT", "left: auction top-left"); eq(al.at[2], 2, "left: auction x +2")
     V.Side = function() return "right" end; V.ClearSizeCache()
     vl, al = Draw(10)
-    eq(vl.at[1], "RIGHT", "right: vendor middle-right"); eq(vl.at[2], -2, "right: x -2"); eq(vl.at[3], 0, "right: vendor y 0")
-    eq(al.at[1], "TOPRIGHT", "right: auction top-right"); eq(al.at[2], -2, "right: auction x -2"); eq(al.at[3], -2, "right: auction y -2")
+    eq(vl.at[1], "RIGHT", "right: vendor middle-right"); eq(vl.at[2], V.RIGHT_X_TEXT, "right, letters: x = RIGHT_X_TEXT"); eq(vl.at[3], 0, "right: vendor y 0")
+    eq(al.at[1], "TOPRIGHT", "right: auction top-right"); eq(al.at[2], V.RIGHT_X_TEXT, "right, letters: auction x = RIGHT_X_TEXT"); eq(al.at[3], -2, "right: auction y -2")
     eq(vl.justify, "RIGHT", "right: right-justified")
     V.CountRowOn = function() return true end
     count[11] = 10; vendorPrice[11], auctionPrice[11] = 500, 100
@@ -146,20 +146,23 @@ do
         local mode = letters and "letters" or "icons"
         for i, l in ipairs(b.all) do
             eq(l.justify, "RIGHT", "right/" .. mode .. ": label " .. i .. " right-justified after the refresh")
-            eq(#l.pts, 1, "right/" .. mode .. ": label " .. i .. " has exactly one anchor point"); eq(l.at[2], -2, "right/" .. mode .. ": label " .. i .. " x -2")
+            eq(#l.pts, 1, "right/" .. mode .. ": label " .. i .. " has exactly one anchor point"); eq(l.at[2], letters and V.RIGHT_X_TEXT or V.RIGHT_X_ICON, "right/" .. mode .. ": label " .. i .. " x per mode")
             eq(l.pts[1]:sub(-5), "RIGHT", "right/" .. mode .. ": label " .. i .. " anchored on the right")
             eq(l.width, 0, "right/" .. mode .. ": label " .. i .. " has no fixed width")
         end
-        if not letters then eq(b.all[1].text:find(":0:0|t", 1, true) ~= nil, true, "right/icons: coin icon x-offset 0") end
+        if not letters then eq(b.all[1].text:find(":" .. V.ICON_OFFSET_RIGHT .. ":0|t", 1, true) ~= nil, true, "right/icons: coin icon x-offset ICON_OFFSET_RIGHT")
+            eq(b.all[1].text:find("%s|T") == nil, true, "right/icons: no space between the digits and the icon") end
         V.Side = function() return "left" end; V.ClearSizeCache(); V.Update(b, 0, 14); A.Update(b, 0, 14)
         for i, l in ipairs(b.all) do
             eq(l.justify, "LEFT", "back left/" .. mode .. ": label " .. i .. " left-justified"); eq(#l.pts, 1, "back left/" .. mode .. ": label " .. i .. " no stale point")
             eq(l.pts[1]:sub(-4), "LEFT", "back left/" .. mode .. ": label " .. i .. " anchored left"); eq(l.width, 33, "back left/" .. mode .. ": label " .. i .. " width bw - 4")
         end
-        if not letters then eq(b.all[1].text:find(":1:0|t", 1, true) ~= nil, true, "left/icons: x-offset 1 as before") end
+        if not letters then eq(b.all[1].text:find(":1:0|t", 1, true) ~= nil, true, "left/icons: x-offset 1 as before"); eq(V.ICON_OFFSET_LEFT, 1, "left icon offset constant") end
         V.Side = function() return "right" end; V.Update(b, 0, 14); A.Update(b, 0, 14)
         for i, l in ipairs(b.all) do eq(#l.pts, 1, "right again/" .. mode .. ": label " .. i .. " one point") end
     end
+    -- the constants: text ends nearer the edge than the icon inset, per mode
+    eq(V.RIGHT_X_TEXT, 0, "RIGHT_X_TEXT"); eq(V.RIGHT_X_ICON, -1, "RIGHT_X_ICON"); eq(V.ICON_OFFSET_RIGHT, -2, "ICON_OFFSET_RIGHT")
     V.Side = function() return "left" end; V.CoinText = function() return true end
 end
 

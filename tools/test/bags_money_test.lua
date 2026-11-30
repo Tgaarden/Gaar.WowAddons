@@ -461,11 +461,7 @@ do
     T5.Bind(); ok(G5.GaarBagsForeverDB.priceSide == "right", "priceSide right sticks")
     local G6, T6 = Load({ fullName = "Dru Tics", db = { priceSide = "up" } })
     T6.Bind(); ok(G6.GaarBagsForeverDB.priceSide == "left", "junk priceSide -> left")
-    ok(G.GaarBagsForeverDB.priceBrightness == 100, "price brightness 100 by default")
-    local G7, T7 = Load({ fullName = "Dru Tics", db = { priceBrightness = 999 } })
-    T7.Bind(); ok(G7.GaarBagsForeverDB.priceBrightness == 150, "brightness clamped to 150")
-    local G8, T8 = Load({ fullName = "Dru Tics", db = { priceBrightness = "x" } })
-    T8.Bind(); ok(G8.GaarBagsForeverDB.priceBrightness == 100, "junk brightness -> 100")
+    ok(G.GaarBagsForeverDB.priceBrightness == nil, "the removed brightness setting is not kept")
 end
 
 if fails == 0 then print("bags_money_test: ok") else os.exit(1) end

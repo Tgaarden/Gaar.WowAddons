@@ -37,7 +37,7 @@ local function FS() local f = { shown = false }
     function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH() end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t; self.size = tonumber(tostring(t):match(":(%d+):%d+:1:0")) end
-    function f:SetWidth() end function f:GetStringWidth() if self.wfn then return self.wfn(self.fsize or 9, self.text) end return self.w or 0 end function f:SetFontObject(font) self.fsize = font and font.size end
+    function f:SetWidth() end function f:GetStringWidth() if self.wfn then return self.wfn(self.fsize or 9, self.text) end return self.w or 0 end function f:SetFontObject(font) self.fsize = font and font.size; self.rgb = { 1, 1, 1 } end   -- as in the client: the font object's colour (white) replaces the label's own
     return f end
 local function Button(w) local b = { w = w }
     function b:CreateFontString() b.fs = FS(); b.all = b.all or {}; b.all[#b.all + 1] = b.fs; return b.fs end
@@ -191,7 +191,7 @@ do
     eq(made.click, false, "overlay: clicks off"); eq(made.motion, false, "overlay: mouse motion off")
     obHooks.OnEnter()
     eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.full, true, "hover via OnEnter: full backdrop")
-    eq(ob.all[1].fsize, 10, "hover via OnEnter: same automatic size"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
+    eq(ob.all[1].fsize, 12, "hover via OnEnter: same automatic size"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
     eq(nsO.Vendor.lastError, nil, "no error in the hover path")
     obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.full, true, "leave: whole-button backdrop")
     slots[1].stackCount = 1; eq(made.all, ob, "overlay covers the button"); eq(made.level, 7, "overlay 2 levels above the button")
@@ -261,7 +261,22 @@ do
     VD.CountRowOn = function() return false end
     local tb = Button(37); VD.Update(tb, 0, 1); VD.Finish(tb)
     eq(tb.all[1].at[1], "LEFT", "count row off: vendor in the middle row"); eq(tb.all[1].at[3], 0, "count row off: vendor y 0")
-    eq(tb.all[2], nil, "count row off: no count label made"); eq(tb.all[1].fsize, 10, "count row off: two rows measured against the band to the middle (10 on 37px)")
+    eq(tb.all[2], nil, "count row off: no count label made"); eq(tb.all[1].fsize, 12, "count row off: a short label next to Blizzard's count does not collide: the chosen 12 shows on 37px")
+    -- a label as wide as the button collides with Blizzard's count: rows must fit between the top and the count's top (37 - 12 - 4 = 21 -> 2 rows of 10)
+    tb.all[1].wfn = function(sz) return sz * 2.5 end; VD.ClearSizeCache(); VD.GetFontSize = function() return 16 end; VD.Finish(tb)
+    eq(tb.all[1].fsize, 10, "count row off, label wide enough to meet the count: band above the count (10)")
+    tb.all[1].wfn = nil; VD.ClearSizeCache(); VD.Finish(tb)
+    eq(tb.all[1].fsize, 16, "count row off, no collision: 16 is reachable on 37px (2 rows of 16 + gap = 33)")
+    VD.GetFontSize = function() return 14 end; VD.Finish(tb); eq(tb.all[1].fsize, 14, "changing the chosen size changes the drawn size (14)")
+    VD.GetFontSize = function() return 12 end; VD.Finish(tb)
+    -- the chosen colour survives Finish (SetFontObject resets it to white in the client)
+    do
+        local cb = Button(37); local col = { 0.2, 0.4, 0.6 }
+        VD.GetColor = function() return col end
+        VD.Update(cb, 0, 1); eq(cb.all[1].rgb[1], 0.2, "chosen colour kept after Finish (r)"); eq(cb.all[1].rgb[3], 0.6, "chosen colour kept after Finish (b)")
+        col = { 0.9, 0.1, 0.1 }; VD.Update(cb, 0, 1); eq(cb.all[1].rgb[1], 0.9, "colour change shows on the next refresh")
+        VD.GetColor = function() return VD.DEFAULT_COLOR end
+    end
     VD.CountRowOn = function() return true end
     VD.Finish(tb); eq(tb.all[1].at[1], "BOTTOMLEFT", "count row on: vendor back at the bottom-left"); eq(tb.all[1].at[3], 2, "count row on: vendor y 2")
     -- the coin format change re-measures

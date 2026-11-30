@@ -253,6 +253,24 @@ function Vendor.SetBlizzardCount(button, hide)
     blizzHidden[button] = hide
 end
 
+-- Height and width of Blizzard's own stack count on a button (measured when the client says, else a
+-- 12px-high count of 7px per digit).
+function Vendor.BlizzCountSize(button, n)
+    local count = button.Count
+    local h, w
+    if type(count) == "table" then
+        if type(count.GetStringHeight) == "function" then
+            local ok, v = pcall(count.GetStringHeight, count); v = ok and PlainNumber(v) or nil
+            if v and v > 0 then h = v end
+        end
+        if type(count.GetStringWidth) == "function" then
+            local ok, v = pcall(count.GetStringWidth, count); v = ok and PlainNumber(v) or nil
+            if v and v > 0 then w = v end
+        end
+    end
+    return h or 12, w or 7 * #tostring(n or 0)
+end
+
 function Vendor.IsStacked(button) return stacked[button] and true or false end
 
 function Vendor.NoteCount(button, info)
@@ -300,7 +318,8 @@ function Vendor.Finish(button)
     local countText = rowOn and string.format(Vendor.COUNT_FORMAT, n) or ""
     local layout3 = Vendor.CountRowOn() and true or false
     local maxSize = Vendor.ClampSize(Vendor.GetFontSize())
-    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", countText, layout3 and "3" or "2", maxSize }
+    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", countText, layout3 and "3" or "2", maxSize,
+        layout3 and "" or tostring(n or 0) }
     for _, fs in ipairs(live) do
         sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
     end
@@ -327,11 +346,20 @@ function Vendor.Finish(button)
                 widest = math.max(widest, TextWidth(cfs)); tallest = math.max(tallest, TextHeight(cfs, sz))
             end
             local fitsW = bw <= 0 or widest <= bw - 4
-            -- Three rows (count row on): they fill the height minus 4. Two rows (Blizzard's count): the band from
-            -- the top to the middle row, so the text stays clear of the count at the bottom-right.
+            -- Three rows (count row on): they fill the height minus 4. Two rows (Blizzard's count): the rows
+            -- fill the height minus 4, unless Blizzard's count (bottom-right, shown for a stack) would collide
+            -- with the middle row; then they must fit between the top and the top of that count.
             local fitsH
             if layout3 then fitsH = bh <= 0 or tallest * 3 + ROW_GAP * 2 <= bh - 4
-            else fitsH = bh <= 0 or tallest * 1.5 + 2 + ROW_GAP <= bh / 2 end
+            else
+                local band = bh - 4
+                local n2 = countOf[button]
+                if n2 and n2 > 1 and not blizzHidden[button] then
+                    local ch, cw = Vendor.BlizzCountSize(button, n2)
+                    if widest + cw + 4 > bw then band = bh - ch - 4 end
+                end
+                fitsH = bh <= 0 or tallest * 2 + ROW_GAP <= band
+            end
             if fitsW and fitsH then size = sz; break end
         end
         sizeCache[button] = { sig = sig, size = size }
@@ -342,6 +370,10 @@ function Vendor.Finish(button)
         for _, fs in ipairs({ v or false, a or false, cfs or false }) do
             if fs and fs.wanted then
                 if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
+                -- SetFontObject takes the font object's colour (white) over the label's own, so the chosen
+                -- colour goes on AFTER it (1.22.1: the saved colours never showed).
+                local col = fs ~= cfs and fs.color
+                if col then fs:SetTextColor(col[1], col[2], col[3]) end
                 if fs == cfs then
                     fs:SetTextColor(1, 1, 1)
                     fs:SetText(countText)
@@ -588,6 +620,7 @@ function Vendor.Update(button, bag, slot)
         return HideText(button)
     end
     local rgb = Vendor.GetColor()
+    fs.color = { rgb[1], rgb[2], rgb[3] }
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
     Vendor.Finish(button)
 end

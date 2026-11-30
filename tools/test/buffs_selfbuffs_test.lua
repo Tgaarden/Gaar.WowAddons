@@ -71,6 +71,10 @@ local function Widget(kind, template)
     function m.SetDesaturated(self, d) self.desat = d end
     function m.SetVertexColor(self, r, g, b) self.rgb = { r, g, b } end
     function m.GetStringWidth() return 100 end
+    function m.SetSize(self, w, h)
+        if S.combat and Protected(self) then S.violations[#S.violations + 1] = "SetSize" end
+        self.w, self.h = w, h
+    end
     function m.GetStringHeight() return 12 end
     function m.GetHighlightTexture() return Widget("Texture") end
     function m.GetWidth() return 1920 end
@@ -179,6 +183,7 @@ G.C_Spell = {
     end,
 }
 G.C_SpellBook = { IsSpellKnown = function(id) return S.known[id] == true end }
+G.GetProfessions = function() return nil, nil, nil, nil, nil end   -- conclusive: no Cooking
 
 local function Chunk(path, name)
     local fh = assert(io.open(path)); local src = fh:read("*a"); fh:close()

@@ -101,7 +101,8 @@ local SCAN_THROTTLE = 0.25        -- auras at most 4 times a second
 local BAG_THROTTLE = 1.0          -- bags at most once a second
 local TEXT_TICK = 0.5             -- the time left is redrawn twice a second
 local RESCAN = 5                  -- out of combat, the auras are read again at least this often
-local ROW_H, PAD, WIDTH = 18, 6, 150
+local ROW_H, PAD, MIN_WIDTH = 18, 6, 110
+local ICON_GAP, TEXT_PAD = 6, 4      -- icon -> label gap, room right of the label
 local FLAT = "Interface\\Buttons\\WHITE8x8"
 local RED, GREEN, GREY = { 1, 0.33, 0.33 }, { 0.3, 0.85, 0.3 }, { 0.45, 0.45, 0.45 }
 
@@ -123,6 +124,7 @@ local MAX_RETRIES = 5
 local auraDirty, bagsDirty, spellsDirty, bindPending = true, true, true, true
 local lastScan, lastBags, lastText = 0, 0, 0
 local lastSig
+local panelW, panelH             -- the size last set (out of combat)
 local stats = { tooltip = "none", unreadable = 0, bagItems = 0, foods = 0 }
 
 -- ---------------------------------------------------------------------------
@@ -435,8 +437,74 @@ local function SpellKnown(id)
     return Num(slot) ~= nil
 end
 
+-- Cooking (1.12). The row used to say "no Cooking" whenever Basic Campfire (spell 818) was not
+-- found known, which is also what a client with another ID for it, or a spellbook the API cannot
+-- read, gives for a character that does have Cooking. "Has Cooking" is now true when ANY of these
+-- says so: Basic Campfire known, a Cooking rank spell known, GetProfessions() has a cooking index
+-- (its 5th value: primary 1, primary 2, archaeology, fishing, cooking), or the skill-line scan
+-- (GetSkillLineInfo) finds the line. It is false only when none does AND the scan was conclusive
+-- (no collapsed header could hide the line; or, where the client has no skill-line API at all,
+-- GetProfessions answered). Otherwise nil = unknown, and the row says "Cooking?", never "no Cooking".
+-- ExpandSkillHeader is never called (it would change what the player sees in the skill window).
+local COOKING_RANKS = { 2550, 3102, 3413, 18260 }
+local cooking, cookingWhy             -- true / false / nil, and which check said so
+
+local function CookingName()
+    local n = ns.SpellName and ns.SpellName(2550)
+    return n or "Cooking"
+end
+
+-- true (line found), false (every header open, not there), nil (a collapsed header may hide it,
+-- or no data), plus whether the API exists at all.
+local function SkillLineCooking()
+    local numLines, lineInfo = _G.GetNumSkillLines, _G.GetSkillLineInfo
+    if type(numLines) ~= "function" or type(lineInfo) ~= "function" then return nil, false end
+    local n = Num(PCall(numLines))
+    if not n or n <= 0 then return nil, true end
+    local want = CookingName():lower()
+    local collapsed = false
+    for i = 1, n do
+        local ok, name, isHeader, isExpanded = pcall(lineInfo, i)
+        if ok and Str(name) and not Secret(isHeader) then
+            if isHeader then
+                if not Secret(isExpanded) and not isExpanded then collapsed = true end
+            elseif name:lower() == want then
+                return true, true
+            end
+        end
+    end
+    if collapsed then return nil, true end
+    return false, true
+end
+
+local function ResolveCooking()
+    if fireSpell then return true, "Basic Campfire known" end
+    for _, id in ipairs(COOKING_RANKS) do
+        if SpellKnown(id) then return true, "Cooking spell " .. id end
+    end
+    local answered = false
+    if type(_G.GetProfessions) == "function" then
+        local ok, _, _, _, _, idx = pcall(_G.GetProfessions)
+        if ok then
+            answered = true
+            if Num(idx) then return true, "GetProfessions" end
+        end
+    end
+    local line, avail = SkillLineCooking()
+    if line then return true, "skill line" end
+    if line == false then return false, "skill line scan: no Cooking" end
+    if not avail and answered then return false, "GetProfessions: no Cooking" end
+    return nil, "unknown (skill header collapsed or no data)"
+end
+
 -- Out of combat: Basic Campfire when you know it (classic ID, the learned ID, else by name).
+local ResolveFireSpell
 local function ResolveFire()
+    ResolveFireSpell()
+    cooking, cookingWhy = ResolveCooking()
+end
+
+function ResolveFireSpell()
     spellsDirty = false
     local ids = {}
     for _, id in ipairs(SEEDS.fireSpells) do ids[#ids + 1] = id end
@@ -508,7 +576,15 @@ local function View(kind, now)
             v.attr = { type = "spell", key = "spell", value = fireSpell.name or fireSpell.id }
             v.tip[#v.tip + 1] = { "Click: cast " .. (fireSpell.name or SEEDS.fireSpellName), 1, 1, 1 }
         else
-            v.tip[#v.tip + 1] = { "Requires Cooking (Basic Campfire)", 1, 0.33, 0.33 }
+            if cooking == true then
+                -- Cooking found by another check: Basic Campfire is tried by name.
+                v.attr = { type = "spell", key = "spell", value = SEEDS.fireSpellName }
+                v.tip[#v.tip + 1] = { "Click: cast " .. SEEDS.fireSpellName .. " (not found in the spellbook by ID; tried by name)", 1, 1, 1 }
+            elseif cooking == nil then
+                v.tip[#v.tip + 1] = { "Could not tell whether you have Cooking (skill window group collapsed?). Open the skill window's Secondary Skills.", 1, 0.82, 0 }
+            else
+                v.tip[#v.tip + 1] = { "Requires Cooking (Basic Campfire)", 1, 0.33, 0.33 }
+            end
         end
         v.icon = (b and b.icon) or (fireSpell and fireSpell.icon) or ICON_FIRE
     end
@@ -525,7 +601,7 @@ local function View(kind, now)
         v.look, v.text = "missing", "missing"
     else
         v.look = "off"
-        v.text = kind == "xp" and "no food" or "no Cooking"
+        v.text = kind == "xp" and "no food" or (cooking == nil and "Cooking?" or "no Cooking")
     end
     v.tip[#v.tip + 1] = { "Right-click: dismiss until next buff", 0.8, 0.8, 0.8 }
     if state.frozen then
@@ -545,6 +621,28 @@ local function RowTooltip(self)
 end
 
 local Render
+-- Auto-width (1.12): the strip is as wide as its widest row: border/icon (ROW_H - 2 plus 1 from the
+-- edge) + gap + label and status text + a little room + padding both sides, never below MIN_WIDTH,
+-- rounded up to 4 px so a ticking time does not make the box jitter. widths = the measured text
+-- widths of the rows that show. Also used for the fishing pole row (PoleWarning.lua).
+local function StripWidth(widths)
+    local widest = 0
+    for _, w in ipairs(widths) do
+        if type(w) == "number" and w > widest then widest = w end
+    end
+    local need = 1 + (ROW_H - 2) + ICON_GAP + widest + TEXT_PAD + 2 * PAD
+    need = math.ceil(need / 4) * 4
+    return need < MIN_WIDTH and MIN_WIDTH or need
+end
+ns.StripWidth = StripWidth
+
+local function TextWidth(fs)
+    local f = type(fs.GetUnboundedStringWidth) == "function" and fs.GetUnboundedStringWidth or fs.GetStringWidth
+    local ok, w = pcall(f, fs)
+    return ok and Num(w) or 0
+end
+ns.TextWidth = TextWidth
+
 local function NewRow(i)
     local r = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
     r:SetHeight(ROW_H)
@@ -557,7 +655,7 @@ local function NewRow(i)
     r.icon:SetPoint("CENTER", r.border, "CENTER")
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    r.text:SetPoint("LEFT", r.border, "RIGHT", 6, 0)
+    r.text:SetPoint("LEFT", r.border, "RIGHT", ICON_GAP, 0)
     r.text:SetJustifyH("LEFT")
     r:SetHighlightTexture(FLAT, "ADD")
     local hl = r:GetHighlightTexture()
@@ -581,7 +679,7 @@ end
 local function CreatePanel()
     if panel then return end
     panel = CreateFrame("Frame", nil, _G.UIParent, "BackdropTemplate")
-    panel:SetSize(WIDTH, 2 * ROW_H + 2 * PAD)
+    panel:SetSize(MIN_WIDTH, 2 * ROW_H + 2 * PAD)
     panel:SetFrameStrata("MEDIUM")
     panel:SetMovable(true)
     panel:SetClampedToScreen(true)
@@ -608,6 +706,7 @@ local function CreatePanel()
     for i = 1, #ENTRIES do NewRow(i) end
     panel:Hide()
     ApplyPosition()
+    if ns.Pole and ns.Pole.Init then ns.Pole.Init(panel) end
 end
 
 -- Out of combat only: the secure attributes of one row, written only when they changed.
@@ -668,6 +767,7 @@ function Render()
         return
     end
     local y, n = -PAD, 0
+    local widths = {}
     for i, e in ipairs(ENTRIES) do
         local r = rows[i]
         r.label = e.label
@@ -679,6 +779,7 @@ function Render()
         local show = v ~= nil and v.look ~= "active" and not Dismissed(e.kind)
         if show then
             n = n + 1
+            widths[#widths + 1] = TextWidth(r.text)
             if not combat then
                 Bind(r, v.attr)
                 r:ClearAllPoints()
@@ -694,7 +795,13 @@ function Render()
     end
     if not combat then
         bindPending = false
-        panel:SetHeight(n * ROW_H + 2 * PAD)
+        -- Width from the widest row, height from the rows showing; panel is the parent of
+        -- secure rows, so size changes only here, out of combat.
+        local w, h = StripWidth(widths), n * ROW_H + 2 * PAD
+        if panelW ~= w or panelH ~= h then
+            panelW, panelH = w, h
+            panel:SetSize(w, h)
+        end
         -- No row to show (both buffs active): the strip and its backdrop are hidden too.
         if n > 0 then panel:Show() else panel:Hide() end
     end
@@ -784,7 +891,8 @@ local function Status()
             .. "   aura tooltip: " .. stats.tooltip,
         "  XP food in bags: " .. (food and string.format("%s (item %d) x%d, %d kind(s)", food.name or "?", food.id, food.count, food.kinds)
             or ("none (" .. stats.bagItems .. " items scanned)"))
-            .. "   Basic Campfire: " .. (fireSpell and string.format("known (spell %d)", fireSpell.id) or "not known"),
+            .. "   Basic Campfire: " .. (fireSpell and string.format("known (spell %d)", fireSpell.id) or "not known")
+            .. "   Cooking: " .. (cooking == true and "yes" or cooking == false and "no" or "unknown") .. " (" .. tostring(cookingWhy) .. ")",
         "  learned XP food buff IDs: " .. LearnedList(learned and learned.xpAuras),
         "  learned campfire buff IDs: " .. LearnedList(learned and learned.fireAuras)
             .. "   campfire spell: " .. ((learned and Num(learned.fireSpell)) and (learned.fireSpell .. " (" .. tostring(learned.fireSpellName) .. ")") or "none"),
@@ -871,6 +979,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
                 self:RegisterEvent(e)
             end
             pcall(self.RegisterEvent, self, "LEARNED_SPELL_IN_TAB")
+            pcall(self.RegisterEvent, self, "SKILL_LINES_CHANGED")
             ticker:Show()
         elseif event == "PLAYER_ENTERING_WORLD" then
             ApplyPosition()
@@ -884,7 +993,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
             auraDirty = true
         elseif event == "BAG_UPDATE_DELAYED" then
             bagsDirty = true
-        elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+        elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" or event == "SKILL_LINES_CHANGED" then
             spellsDirty = true
         end
     end)
@@ -896,6 +1005,7 @@ ns.SelfBuffs = {
     KEYWORDS = KEYWORDS, Classify = Classify, IsXpFoodText = IsXpFoodText,
     ScanAuras = ScanAuras, ScanBags = ScanBags, ResolveFire = ResolveFire, Render = Render, Tick = Tick,
     State = function() return state, food, fireSpell, learned end,
+    Cooking = function() return cooking, cookingWhy end,
     Rows = function() return rows, panel end,
-    Events = events,
+    Events = events, StripWidth = StripWidth,
 }

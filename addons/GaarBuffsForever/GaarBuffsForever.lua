@@ -105,7 +105,7 @@ ADDON_NAME = ADDON_NAME or "GaarBuffsForever"
 ns = ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.11.3"
+local VERSION = "1.12.0"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies).
 local BF = _G.GaarForever
@@ -1557,6 +1557,9 @@ local function BindSavedVariables()
     for _, c in ipairs(MODULE_ORDER) do
         local m = ns.modules[c]
         for k in pairs(m and m.charKeys or {}) do charKeys[k] = true end
+    end
+    for _, x in ipairs(ns.extras) do
+        for k in pairs(x.charKeys or {}) do charKeys[k] = true end
     end
     for k in pairs(charDb) do
         if not charKeys[k] then charDb[k] = nil end

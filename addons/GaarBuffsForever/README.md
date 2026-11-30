@@ -26,6 +26,11 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+New in 1.12: the self-buff strip **sizes itself to its widest row** (no more `Campfire  no Cooking`
+spilling out of the box); a red **fishing pole warning** row appears in combat when you have a
+fishing pole equipped, and a click puts your weapons back (see [Fishing pole warning](#fishing-pole-warning));
+and the **Cooking check is fixed**: a character who has Cooking no longer gets `no Cooking`.
+
 New in 1.11: **self buffs, on every class**. A small strip next to the buff box shows your
 **XP food buff** and your **campfire buff** with their time left, and warns in red when one is
 missing. Click the XP food row to eat an XP food from your bags; click the campfire row to cast
@@ -94,6 +99,34 @@ Right-click the empty background of the buff box (not the spell rows) to open th
 
 ## Self buffs (every class)
 
+**Width (1.12).** The strip is as wide as its widest row: icon + gap + label and status text +
+padding, measured with `GetUnboundedStringWidth` (at least 110 px, rounded up to 4 px). The height
+follows the rows showing. It is resized only out of combat.
+
+**Cooking (1.12).** The campfire row said `no Cooking` whenever Basic Campfire (spell 818) was not
+found known, even for a character with Cooking (another spell ID, a spellbook the API could not
+read). Now "has Cooking" is true if any of these says so: Basic Campfire known, a Cooking rank
+spell (2550, 3102, 3413, 18260), `GetProfessions()` with a cooking index, or the skill-line scan
+(`GetSkillLineInfo`) finding it. A Cooking character without a found campfire spell gets a
+clickable row that tries Basic Campfire by name. `no Cooking` shows only when every check says no
+and the scan was conclusive; a collapsed skill-window header (which hides the line) gives `Cooking?`
+instead (the addon never expands the header). `/gbuff status` shows the result and which check said so.
+
+## Fishing pole warning
+
+New in 1.12, in `PoleWarning.lua`. In combat with a fishing pole in your main hand, a red
+`Fishing pole  click: weapon` row appears under the strip (icon of the pole, a short warning
+sound). Click it and your real weapons go back on, in combat. It disappears when combat ends or
+the pole comes off. `/gbuff pole on|off` (default on, also in the menu); right-click does nothing.
+
+- Visible in combat through a secure state driver on the row's own secure button:
+  `[combat,equipped:<localized Fishing Pole names>] show; hide`.
+- The click is a secure macro button: `/equip <main hand>` and, when an off hand is remembered,
+  `/equipslot 17 <off hand>`. It is bound out of combat, so the weapons must be known before the fight.
+- Which weapons: GaarFishingForever's pole-swap memory (`GaarFishingForeverCharDB.swap`) when it
+  holds one, otherwise Buffs remembers your main / off hand itself (per character) whenever the
+  main hand is not a pole. No weapon known: the row only warns (`equipped!`).
+
 New in 1.11, in `SelfBuffs.lua`. Two rows in a small strip, by default just left of the buff box
 (Alt + drag moves it, `/gbuff self reset` puts it back). A row shows only while its buff is missing,
 greyed out or expiring soon: with both buffs up the strip is hidden, with one up it shrinks to the other row.
@@ -105,7 +138,7 @@ every class, warriors, rogues, hunters and warlocks too.
 | Row | Buff on | Buff missing | Can't click |
 |---|---|---|---|
 | **XP food** | green border, the buff's icon and time left (`XP food  14:32`) | red border, `missing` in red | grey icon, `no food`, tooltip **No XP food in bags** |
-| **Campfire** | green border, the buff's icon and time left | red border, `missing` in red | grey icon, `no Cooking`, tooltip **Requires Cooking (Basic Campfire)** |
+| **Campfire** | green border, the buff's icon and time left | red border, `missing` in red | grey icon, `no Cooking`, tooltip **Requires Cooking (Basic Campfire)**; `Cooking?` when it cannot be told |
 
 - **Click the XP food row** to eat an XP food from your bags (a secure button, `type` `item`, the
   food's name). With several, the one you have most of. The row is hidden while the buff is on,

@@ -4,13 +4,14 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 3.2.110
+## Version: 3.2.111
 ## X-Curse-Project-ID: 1790363
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
-## SavedVariables: GaarForeverDB
+## SavedVariables: GaarForeverDB, GaarForeverFishingDB
 
 Lib.lua
+FishingZones.lua
 Settings.lua
 GaarForever.xml
 Tools.lua

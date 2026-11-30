@@ -30,7 +30,7 @@
     * Loud splash (1.4, /gfish splash on|off, off by default): while the line is out, the sound
       CVars are set so the bobber's splash is easy to hear, and put back after. See "Loud splash"
       below; it is the bite alert, because this engine has no bite signal.
-    * /gfish for help, on, off, window <0.2-0.8>, reel, swap, splash, stats, route and status.
+    * /gfish for help, on, off, window <0.2-0.8>, reel, swap, splash, stats, zone, route and status.
     * GaarFishingForeverAPI, a small global table for GaarForever's hub menu (version,
       StatusLine, MenuEntries, AddMenuEntries, SetMinimapHidden). The addon runs exactly the same
       without the hub; the API only exposes the settings the slash command already changes.
@@ -181,7 +181,7 @@ ADDON_NAME = ADDON_NAME or "GaarFishingForever"
 ns = type(ns) == "table" and ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.7.2"
+local VERSION = "1.8.0"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies); the addon
 -- object is made by RouteGuide.lua, which loads first.
@@ -1214,6 +1214,7 @@ local function PrintHelp()
     Print("Shift + double right-click in the world, or /gfish swap: swap the fishing pole in or out (out of combat).")
     Print("/gfish splash on | off - loud splash: while the line is out, sound effects up and music and ambience down, put back after (now "
         .. (SplashOn() and "on" or "off") .. ")")
+    if ns.zoneskill then Print(ns.zoneskill.HelpLine()) end
     if ns.stats then
         for _, line in ipairs(ns.stats.HelpLines()) do Print(line) end
     end
@@ -1306,6 +1307,8 @@ local function OnSlash(msg)
         PrintStatus()
     elseif cmd == "swap" then
         DoSwap()
+    elseif cmd == "zone" and ns.zoneskill then
+        ns.zoneskill.Slash()
     elseif cmd == "route" and ns.guide then
         ns.guide.Slash(arg)
     else

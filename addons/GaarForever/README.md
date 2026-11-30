@@ -48,6 +48,10 @@ The hub carries no bag, quest, map, cast bar, nameplate, waypoint, unit-frame, w
 buff, merchant, tooltip, mail, XP, chat or action-bar code of its own. Each addon keeps its logic,
 its settings (`GaarBagsForeverDB`, `GaarQuestsForeverDB` and so on) and its slash command.
 
+## Fishing zones (3.2.111)
+
+`FishingZones.lua` holds the classic Fishing skill each zone needs (by uiMapID, the same ids as GaarMapsForever's level table) and the learned values GaarFishingForever records (account-wide, `GaarForeverFishingDB`). API on `GaarForever`: `FishingZone(mapID)`, `FishingLearned(mapID)`, `FishingRecordOk`, `FishingRecordTooLow`, `FishingRequirement(mapID)` (`{ need, text, kind, learned }`), `FishingColorCode(need, skill)` and `FishingSkill()`.
+
 ## All Gaar…Forever addons
 
 | Addon | What it does |

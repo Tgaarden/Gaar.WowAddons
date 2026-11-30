@@ -360,6 +360,7 @@ local function OnLootOpened()
     local s = Session()
     Touch(s)
     s.catches = s.catches + 1
+    if ns.OnCatch then ns.OnCatch() end
     local slots = {}
     local n = Num(Call(_G.GetNumLootItems)) or 0
     for slot = 1, n do

@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.124"] = "notes for GaarFishingForever 1.9.0: /gfish rate, catches per skill-up per zone and 25-point skill bracket",
         ["3.2.123"] = "notes for GaarBagsForever 1.26.2: the coin letters g/s/c are gold/silver/copper coloured again (only the letter; the number keeps the price colour)",
         ["3.2.122"] = "notes for GaarBagsForever 1.26.1: the price brightness setting is removed again; right-side prices sit closer to the edge (text) and the coin icon follows the digits closely",
         ["3.2.121"] = "notes for GaarBagsForever 1.26.0: Price brightness setting (50-150%, /gbf brightness), prices stay at full opacity when the item button fades, OUTLINE instead of THICKOUTLINE at font size 11 and below",

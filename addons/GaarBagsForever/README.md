@@ -98,22 +98,22 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   nothing. The display refreshes when Auctionator's data updates and when the auction house closes. Turn it
   off with `/gbf ah off` or the **Auction price on bag items (Auctionator)** checkbox in the bags menu.
   Lives in `AuctionPrice.lua`.
-- **Readable price labels (since 1.17, three rows since 1.21).** Three left-aligned rows on every item button: the auction
-  price at the top, the stack count in the middle row (only for a stack) and the vendor price at the bottom. One dark
-  backdrop covers the whole button (alpha 0.5, 0.65 while you hover a stack). Hovering a stack only switches the two prices
-  to the value of the whole stack; the size never changes. There is ONE automatic font size per button, the same in both
-  modes: the largest from 14 down to 8 at which the widest string (per unit or stack total) fits the button's width minus 4
-  and three rows fit its height minus 4, so rows never overlap or get cut. The outline is always thick. Settings, in the
-  bags menu and the hub settings:
-  **Price background** (`/gbf bg on|off`, default on; off = no backdrop),
-  **Count in the middle row (hides Blizzard's)** (`/gbf count on|off`, default on; the middle row shows our count and
-  Blizzard's own bottom-right count is set to alpha 0 on those buttons, off = Blizzard's count back and no middle row)
-  and **Coin letters instead of icons** (`/gbf coins text|icon`, default letters: `2s`, `69c`, `1g`, the number in the
-  label colour and the letter in the coin's colour; off = the coin icons). The vendor price is white and the auction price
+- **Readable price labels (since 1.17, rows and font size since 1.22).** The auction price is at the top-left of every
+  item button and the vendor price below it; one dark backdrop covers the whole button (alpha 0.5, 0.65 while you hover a
+  stack). By default Blizzard's own stack count stays at the bottom-right and the vendor price sits in the MIDDLE row
+  (nothing at the bottom-left). **Count in the middle row (hides Blizzard's)** (`/gbf count on|off`, default OFF) switches to
+  three rows: auction on top, our own count in the middle (only for a stack; Blizzard's count is set to alpha 0) and the
+  vendor price at the bottom. Hovering a stack only switches the two prices to the value of the whole stack.
+  **Price font size** (8-16, `/gbf font <8-16>`, default 12) is the MAXIMUM: each button uses one size for all its
+  labels, the same in normal and hover mode: the largest up to your choice at which the longer of the per-unit and
+  stack strings fits the button's width minus 4 and the rows fit (three rows: the height minus 4; two rows: the band from
+  the top to the middle row, so the text stays clear of Blizzard's count), never below 8. The outline is always thick.
+  Other settings, in the bags menu and the hub settings: **Price background** (`/gbf bg on|off`, default on) and
+  **Coin letters instead of icons** (`/gbf coins text|icon`, default letters: `2s`, `69c`, `1g`, the number in the label
+  colour and the letter in the coin's colour; off = the coin icons). The vendor price is white and the auction price
   orange (ff9933) by default; change either with **Vendor price colour...** / **Auction price colour...** (**Reset price
   colours** puts them back; a saved light-blue 66ccff from 1.18 and older counts as the old default and moves to the
-  orange). A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed. (The font-size
-  settings of 1.20 are gone; any saved size is ignored and cleared.)
+  orange). A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed.
   Since 1.18.6 the hover is switched on two ways: by the item button's own mouse-over (HookScript
   OnEnter/OnLeave) and by the item tooltip (when GameTooltip shows a bag item and its owner is that button;
   it ends when the tooltip hides and the mouse has left the button). The overlay is checked on every redraw:

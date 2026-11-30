@@ -21,7 +21,7 @@ local function FS() local f = { shown = false }
     function f:SetWidth() end function f:GetStringWidth() return 0 end
     return f end
 local function Button() local b = {}; function b:CreateFontString() b.fs = FS(); b.all = b.all or {}; b.all[#b.all + 1] = b.fs; return b.fs end; return b end
-local ICON = "|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t"
+local ICON = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t"
 local slots = { [1] = { itemID = 10, hyperlink = "item:10" }, [2] = { itemID = 11, hyperlink = "item:11" },
                 [3] = { itemID = 12, hyperlink = "item:12" }, [4] = { itemID = 13, hyperlink = "item:13", isBound = true },
                 [5] = { itemID = 14, hyperlink = "item:14" } }
@@ -49,7 +49,7 @@ A.Update(b1, 0, 1); eq(b1.fs.text, "13" .. ICON, "priced, coin icon"); eq(b1.fs.
 eq(b1.fs.rgb[1], 1, "default orange r"); eq(b1.fs.rgb[2], 0.6, "default orange g"); eq(b1.fs.rgb[3], 0.2, "default orange b"); eq(b1.fs.point[1], "TOPLEFT", "top-left"); eq(b1.fs.just, "LEFT", "left aligned")
 eq(A.IsOldDefault({ 0.4, 0.8, 1 }), true, "old default recognised"); eq(A.IsOldDefault({ 1, 0.6, 0.2 }), false, "new default is not the old one"); eq(A.IsOldDefault({ 0.4, 0.8, 0.9 }), false, "a custom colour is kept"); eq(A.IsOldDefault(nil), false, "nil")
 A.Update(b2, 0, 2); eq(b2.fs, nil, "nil price: nothing")
-A.Update(b3, 0, 3); eq(b3.fs.text, "2|TInterface\\MoneyFrame\\UI-SilverIcon:14:14:1:0|t", "old price text")
+A.Update(b3, 0, 3); eq(b3.fs.text, "2|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:1:0|t", "old price text")
 local st = A.Stale(A.DEFAULT_COLOR)
 eq(b3.fs.rgb[1], st[1], "old -> derived stale colour"); eq(st[2] < 0.8 and st[3] < 1, true, "stale is darker")
 A.GetColor = function() return { 1, 0, 0 } end

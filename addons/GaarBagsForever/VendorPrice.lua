@@ -31,25 +31,32 @@ function Vendor.SanitizeColor(c, default)
     if type(c) == "table" and ok(c[1]) and ok(c[2]) and ok(c[3]) then return { c[1], c[2], c[3] } end
     return { default[1], default[2], default[3] }
 end
--- Font size (since 1.21): ONE automatic size per button for every label, the same in normal and hover
--- mode: the largest from 14 down to 8 at which all rows fit (see Vendor.Finish). The outline is always
+-- Font size: the player's chosen size (8-16, default 12) is the MAXIMUM; every button uses ONE size for all
+-- its labels, the same in normal and hover mode: the largest up to that at which the rows fit (see Vendor.Finish). The outline is always
 -- THICKOUTLINE. The main file binds Vendor.BackgroundOn / CountRowOn / CoinText to the saved settings.
 local FONT_FLAGS = "THICKOUTLINE"
-Vendor.AUTO_MIN, Vendor.AUTO_MAX = 8, 14
+Vendor.FONT_MIN, Vendor.FONT_MAX, Vendor.FONT_DEFAULT = 8, 16, 12
+Vendor.GetFontSize = function() return Vendor.FONT_DEFAULT end   -- the chosen MAXIMUM; the main file binds the setting
+
+-- A whole-number size clamped to FONT_MIN..FONT_MAX; the default when it is not a number.
+function Vendor.ClampSize(v)
+    if type(v) ~= "number" or v ~= v then return Vendor.FONT_DEFAULT end
+    return math.max(Vendor.FONT_MIN, math.min(Vendor.FONT_MAX, math.floor(v + 0.5)))
+end
 Vendor.BackgroundOn = function() return true end
 Vendor.CoinText = function() return true end      -- coins as letters (g/s/c) rather than the coin icons
 local BACKDROP_ALPHA, HOVER_ALPHA, LEFT_INSET = 0.5, 0.65, 2
 local ROW_GAP = 1                     -- px between the three rows when checking they fit the button's height
 -- The stack count row between the two prices (since 1.21): plain number; "x%d" would give "x20".
 Vendor.COUNT_FORMAT = "%d"
-Vendor.CountRowOn = function() return true end   -- replaced by the main file (setting countRow)
+Vendor.CountRowOn = function() return false end  -- replaced by the main file (setting countRow, default off)
 local COIN_HEX = { g = "ffd700", s = "c7c7cf", c = "eda55f" }
 
 -- "13g" + "g": with letters (the default) the number keeps the label colour and the letter takes the
 -- coin's colour (inline escape); with icons the number is followed by the coin's inline texture, as
 -- high as the font. size: the font height in px.
 function Vendor.Format(text, key, size)
-    size = size or Vendor.AUTO_MAX
+    size = size or Vendor.ClampSize(Vendor.GetFontSize())
     if Vendor.CoinText() then
         return text:sub(1, -2) .. "|cff" .. COIN_HEX[key] .. text:sub(-1) .. "|r"
     end
@@ -100,7 +107,7 @@ local stacked
 -- Outlined copies of the number font, one per size (9 for the normal labels, 12/11/10 on hover).
 local fonts = {}
 function Vendor.PriceFont(size)
-    size = size or Vendor.AUTO_MAX
+    size = size or Vendor.ClampSize(Vendor.GetFontSize())
     if fonts[size] ~= nil then return fonts[size] or nil end
     fonts[size] = false
     if type(_G.CreateFont) == "function" then
@@ -273,6 +280,16 @@ function Vendor.Finish(button)
         counts[button] = cfs
     end
     if cfs then cfs.wanted = rowOn end
+    -- The vendor price: bottom-left with the count row on (three rows), the middle row without it (Blizzard's
+    -- own count is then shown bottom-right and nothing is at the bottom-left).
+    if v and type(v.SetPoint) == "function" then
+        local want = Vendor.CountRowOn() and "BOTTOMLEFT" or "LEFT"
+        if v.anchor ~= want then
+            if type(v.ClearAllPoints) == "function" then v:ClearAllPoints() end
+            v:SetPoint(want, button, want, LEFT_INSET, want == "LEFT" and 0 or 2)
+            v.anchor = want
+        end
+    end
     -- One size for all rows and both modes: measured on the longer of each label's per-unit and stack
     -- strings, so hovering only switches values and never needs a smaller font. Cached per button until
     -- the strings, the button's size or the coin format change.
@@ -281,7 +298,9 @@ function Vendor.Finish(button)
         if fs and fs.wanted and fs.unitT then live[#live + 1] = fs end
     end
     local countText = rowOn and string.format(Vendor.COUNT_FORMAT, n) or ""
-    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", countText }
+    local layout3 = Vendor.CountRowOn() and true or false
+    local maxSize = Vendor.ClampSize(Vendor.GetFontSize())
+    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", countText, layout3 and "3" or "2", maxSize }
     for _, fs in ipairs(live) do
         sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
     end
@@ -289,8 +308,8 @@ function Vendor.Finish(button)
     local cached = sizeCache[button]
     local size = cached and cached.sig == sig and cached.size or nil
     if not size then
-        size = Vendor.AUTO_MIN
-        for sz = Vendor.AUTO_MAX, Vendor.AUTO_MIN, -1 do
+        size = Vendor.FONT_MIN
+        for sz = Vendor.ClampSize(Vendor.GetFontSize()), Vendor.FONT_MIN, -1 do
             local widest, tallest = 0, 0
             local font = Vendor.PriceFont(sz)
             for _, fs in ipairs(live) do
@@ -308,7 +327,11 @@ function Vendor.Finish(button)
                 widest = math.max(widest, TextWidth(cfs)); tallest = math.max(tallest, TextHeight(cfs, sz))
             end
             local fitsW = bw <= 0 or widest <= bw - 4
-            local fitsH = bh <= 0 or tallest * 3 + ROW_GAP * 2 <= bh - 4
+            -- Three rows (count row on): they fill the height minus 4. Two rows (Blizzard's count): the band from
+            -- the top to the middle row, so the text stays clear of the count at the bottom-right.
+            local fitsH
+            if layout3 then fitsH = bh <= 0 or tallest * 3 + ROW_GAP * 2 <= bh - 4
+            else fitsH = bh <= 0 or tallest * 1.5 + 2 + ROW_GAP <= bh / 2 end
             if fitsW and fitsH then size = sz; break end
         end
         sizeCache[button] = { sig = sig, size = size }

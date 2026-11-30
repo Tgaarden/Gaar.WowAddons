@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.21.0"
+local VERSION = "1.22.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -92,7 +92,8 @@ local DEFAULTS = {
     vendorPrice = true,
     auctionPrice = true,
     priceBackground = true,
-    countRow = true,
+    countRow = false,
+    priceFontSize = 12,
     coinText = true,
     bagScale = 1,
     vendorColor = { 1, 1, 1 },
@@ -103,7 +104,7 @@ local DEFAULTS = {
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
-                     priceBackground = true, countRow = true, coinText = true,
+                     priceBackground = true, countRow = true, countRowMigrated = true, priceFontSize = true, coinText = true,
                      vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -2140,7 +2141,7 @@ function ns.SetBackground(on)
 end
 
 function ns.CountRowOn()
-    return db ~= nil and db.countRow ~= false
+    return db ~= nil and db.countRow == true
 end
 
 function ns.SetCountRow(on)
@@ -2150,6 +2151,26 @@ function ns.SetCountRow(on)
     Print("count in the middle row of the price labels: " .. OnOff(db.countRow)
         .. (db.countRow and " (Blizzard's own count is hidden on those buttons)" or " (Blizzard's own count is shown)"))
     if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
+end
+
+function ns.FontSize()
+    local V = ns.Vendor
+    if not V then return 12 end
+    return V.ClampSize(db and db.priceFontSize)
+end
+
+function ns.SetFontSize(value)
+    local V = ns.Vendor
+    if not db or not V then return end
+    local n = tonumber(type(value) == "string" and value:match("^%s*(%d+)%s*$") or value)
+    if not n or n < V.FONT_MIN or n > V.FONT_MAX then
+        Print(string.format("font must be between %d and %d.", V.FONT_MIN, V.FONT_MAX))
+        return
+    end
+    db.priceFontSize = math.floor(n + 0.5)
+    Print("price font size: up to " .. db.priceFontSize .. " (smaller where the rows need it)")
+    pcall(V.ClearSizeCache)
+    pcall(V.QueueRefresh)
 end
 
 function ns.CoinTextOn()
@@ -4130,6 +4151,7 @@ local function PrintHelp()
     Print("/gbf scale <50-200> - scale of the bags window in percent (now: " .. (ns.BagScale and ns.BagScale.ToPercent(db and db.bagScale) or 100) .. "%)")
     Print("/gbf bg on | off - dark background behind the price labels: left half normally, the whole item on hover (now: " .. OnOff(ns.BackgroundOn()) .. ")")
     Print("/gbf count on | off - the stack count in a middle row between the prices; Blizzard's own count is hidden meanwhile (now: " .. OnOff(ns.CountRowOn()) .. ")")
+    Print("/gbf font <8-16> - price font size, the maximum: smaller where the rows need it, the same in normal and hover (now: " .. ns.FontSize() .. ")")
     Print("/gbf coins text | icon - coins as coloured letters (2s) or as coin icons; /gbf coins toggles (now: " .. (ns.CoinTextOn() and "letters" or "icons") .. ")")
     Print("/gbf stop - stop a running reversal")
     Print("/gbf counts on | off - item counts of this account's characters in item tooltips (now: " .. OnOff(CountsOn()) .. ")")
@@ -4218,6 +4240,8 @@ local function OnSlash(msg)
         ns.SetCountRow(nil)
     elseif msg == "count on" or msg == "count off" then
         ns.SetCountRow(msg == "count on")
+    elseif msg:match("^font%s") then
+        ns.SetFontSize(msg:match("^font%s+(.-)$"))
     elseif msg == "coins" then
         ns.SetCoinText(nil)
     elseif msg == "coins text" or msg == "coins icon" or msg == "coins icons" then
@@ -4272,6 +4296,7 @@ local function StatusLine()
         .. " \194\183 scale " .. (ns.BagScale and ns.BagScale.ToPercent(db.bagScale) or 100) .. "%"
         .. " \194\183 price background " .. OnOff(ns.BackgroundOn())
         .. " \194\183 count row " .. OnOff(ns.CountRowOn())
+        .. " \194\183 price font " .. ns.FontSize()
         .. " \194\183 coins " .. (ns.CoinTextOn() and "letters" or "icons")
         .. " \194\183 auction price " .. OnOff(ns.AuctionOn())
         .. (ns.Auction and ns.Auction.Available() and " (Auctionator found)" or " (Auctionator not found)")
@@ -4306,6 +4331,10 @@ local function MenuEntries()
           func = function() ns.SetBackground(not ns.BackgroundOn()) end },
         { text = "Count in the middle row (hides Blizzard's)", checkbox = true, checked = ns.CountRowOn,
           func = function() ns.SetCountRow(not ns.CountRowOn()) end },
+        { text = "Price font size", slider = true, min = 8, max = 16, step = 1,
+          value = function() return ns.FontSize() end,
+          set = function(v) ns.SetFontSize(v) end,
+          format = function(v) return tostring(v) end },
         { text = "Coin letters instead of icons", checkbox = true, checked = ns.CoinTextOn,
           func = function() ns.SetCoinText(not ns.CoinTextOn()) end },
         BF.ColorEntry and BF.ColorEntry(BF.ColoredText("Vendor price colour...", ns.LabelColor("vendor")),
@@ -4355,7 +4384,10 @@ local function BindSavedVariables()
     if type(db.vendorPrice) ~= "boolean" then db.vendorPrice = true end
     if type(db.auctionPrice) ~= "boolean" then db.auctionPrice = true end
     if type(db.priceBackground) ~= "boolean" then db.priceBackground = true end
-    if type(db.countRow) ~= "boolean" then db.countRow = true end
+    -- 1.21.0 (count row on by default) was never released: Blizzard's own count is the default, set once.
+    if not db.countRowMigrated then db.countRow = false; db.countRowMigrated = true end
+    if type(db.countRow) ~= "boolean" then db.countRow = false end
+    if ns.Vendor then db.priceFontSize = ns.Vendor.ClampSize(db.priceFontSize) end
     if type(db.coinText) ~= "boolean" then db.coinText = true end
     if ns.Vendor and ns.Auction then
         db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
@@ -4399,6 +4431,7 @@ if ns.Vendor then
     ns.Vendor.BackgroundOn = ns.BackgroundOn
     ns.Vendor.CountRowOn = ns.CountRowOn
     ns.Vendor.CoinText = ns.CoinTextOn
+    ns.Vendor.GetFontSize = function() return ns.FontSize() end
 end
 if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
 if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end

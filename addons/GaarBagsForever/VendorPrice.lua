@@ -58,7 +58,7 @@ function Vendor.Format(text, key, size)
     if Vendor.CoinText() then
         return text   -- one colour for the whole label, the letter included (1.22.1)
     end
-    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":1:0|t"
+    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":" .. (Vendor.Side() == "right" and 0 or 1) .. ":0|t"
 end
 
 -- Compact format: copper -> "1g" / "35s" / "8c" and the colour key; nil for nothing to show.
@@ -200,6 +200,7 @@ function Vendor.NewLabel(button, point, y, justify)
     if type(fs.SetDrawLayer) == "function" then fs:SetDrawLayer("OVERLAY", 7) end
     fs:SetPoint(point, button, point, LEFT_INSET, y)
     fs:SetJustifyH(justify)
+    fs.justifyWant = justify
     if type(fs.SetWordWrap) == "function" then fs:SetWordWrap(false) end
     fs:Hide()
     return fs
@@ -316,7 +317,8 @@ function Vendor.Finish(button)
         if fs.anchor == key then return end
         if type(fs.ClearAllPoints) == "function" then fs:ClearAllPoints() end
         fs:SetPoint(point, button, point, right and -LEFT_INSET or LEFT_INSET, base == "" and 0 or base == "TOP" and -2 or 2)
-        if type(fs.SetJustifyH) == "function" then fs:SetJustifyH(right and "RIGHT" or "LEFT") end
+        fs.justifyWant = right and "RIGHT" or "LEFT"
+        if type(fs.SetJustifyH) == "function" then fs:SetJustifyH(fs.justifyWant) end
         fs.anchor = key
     end
     if v then
@@ -400,6 +402,9 @@ function Vendor.Finish(button)
                 -- colour goes on AFTER it (1.22.1: the saved colours never showed).
                 local col = fs ~= cfs and fs.color
                 if col then fs:SetTextColor(col[1], col[2], col[3]) end
+                -- SetFontObject also takes the font object's justification: the side's own goes on again
+                -- (1.25.1: right alignment was lost on every refresh).
+                if fs.justifyWant and type(fs.SetJustifyH) == "function" then fs:SetJustifyH(fs.justifyWant) end
                 if fs == cfs then
                     fs:SetTextColor(1, 1, 1)
                     fs:SetText(countText)
@@ -411,7 +416,7 @@ function Vendor.Finish(button)
     end
     if bw > 0 then
         for _, fs in ipairs({ v or false, a or false, cfs or false }) do
-            if fs and type(fs.SetWidth) == "function" then fs:SetWidth(bw - 4) end
+            if fs and type(fs.SetWidth) == "function" then fs:SetWidth(fs.justifyWant == "RIGHT" and 0 or bw - 4) end
         end
     end
     if v then if vOn then v:Show() else v:Hide() end end

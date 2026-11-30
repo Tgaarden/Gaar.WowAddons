@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.126"] = "notes for GaarBuffsForever 1.12.0: self-buff strip sizes itself to its widest row; red fishing pole warning in combat (click re-equips your weapons, /gbuff pole); Cooking check fixed (no more 'no Cooking' with Cooking)",
         ["3.2.125"] = "notes for GaarBagsForever 1.26.3: coin-letter prices on the right side sit flush against the edge",
         ["3.2.124"] = "notes for GaarFishingForever 1.9.0: /gfish rate, catches per skill-up per zone and 25-point skill bracket",
         ["3.2.123"] = "notes for GaarBagsForever 1.26.2: the coin letters g/s/c are gold/silver/copper coloured again (only the letter; the number keeps the price colour)",
@@ -262,6 +263,7 @@ local CHANGES = {
         ["1.2.2"] = "uses the GaarForever shared library",
     },
     GaarBuffsForever = {
+        ["1.12.0"] = "Self-buff strip sizes itself to its widest row; red fishing pole warning row in combat (click puts your weapons back, /gbuff pole on|off); Cooking check fixed: Basic Campfire, Cooking rank spells, GetProfessions and the skill list all count, so 'no Cooking' no longer shows for a character with Cooking.",
         ["1.11.2"] = "Self-buff strip: a row shows only while its buff is missing or expiring soon (time left in brackets, same window as /gbuff expire); both buffs up hides the strip.",
         ["1.11.1"] = "Detects WoW Forever's 'Camp Benefits' campfire buff (campfire keywords: camp benefit, camp bonus).",
         ["1.11.0"] = "Self buffs, every class: a strip next to the buff box shows your XP food buff and campfire buff with time left (red when missing); click eats an XP food from your bags (largest stack) or casts Basic Campfire, greyed out with no food / without Cooking. Found by keyword; learned IDs in /gbuff status. /gbuff self [on|off], /gbuff self food|fire [on|off]",

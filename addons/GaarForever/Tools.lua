@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.114"] = "notes for GaarBagsForever 1.21.0: price labels in three rows (auction, stack count, vendor) over a whole-item backdrop, one automatic font size, coin letters or icons, option to hide Blizzard's count; the font-size sliders are gone",
         ["3.2.113"] = "notes for GaarBagsForever 1.20.0: hovering a stack fills the whole item with the dark background again; new settings for the price background (on/off) and the price font sizes (normal 11, hover 14 by default)",
         ["3.2.111"] = "notes for GaarFishingForever 1.8.0 and GaarMapsForever 1.9.0: the hub now knows the Fishing skill each classic zone needs (GaarForever.FishingRequirement) and learns it per zone; the map shows it next to the zone level range, and /gfish zone says if you need more skill",
         ["3.2.112"] = "notes for GaarBagsForever 1.19.0: price labels on the left of the item (auction on top, vendor at the bottom) over a half-width dark backdrop; default colours white (vendor) and orange (auction)",

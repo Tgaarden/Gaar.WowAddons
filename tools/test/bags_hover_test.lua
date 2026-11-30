@@ -15,15 +15,18 @@ local inCombat = false
 _G.InCombatLockdown = function() return inCombat end
 local blocked = 0          -- protected-frame calls made in combat (ADDON_ACTION_BLOCKED in the client)
 
+_G.NumberFontNormalSmall = { GetFont = function() return "p" end }
+_G.CreateFont = function() return { SetFont = function(self, _, size) self.size = size end } end
+
 local function Region(kind)
     local r = { kind = kind, shown = false }
     function r:SetDrawLayer() end function r:SetJustifyH() end function r:SetWordWrap() end
     function r:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function r:ClearAllPoints() end function r:SetAllPoints() self.full = true end
     function r:Show() self.shown = true end function r:Hide() self.shown = false end
-    function r:SetTextColor() end function r:SetFontObject() end function r:SetWidth(w) self.w = w end function r:SetHeight(h) self.h = h end
+    function r:SetTextColor() end function r:SetFontObject(font) self.fsize = font and font.size end function r:SetWidth(w) self.w = w end function r:SetHeight(h) self.h = h end
     function r:SetColorTexture(_, _, _, a) self.alpha = a end
     function r:SetText(t) self.text = t; self.size = tonumber(tostring(t):match(":(%d+):%d+:1:0")) end
-    function r:GetStringWidth() return (self.size or 9) * 1.5 end
+    function r:GetStringWidth() return (self.fsize or 9) * 1.5 end
     return r
 end
 
@@ -133,10 +136,10 @@ eq(o1.level, 7, "overlay 2 levels above the button")
 eq(o1.mouse, false, "overlay takes no mouse"); eq(o1.propMotion, true, "overlay passes motion on"); eq(o1.propClicks, true, "overlay passes clicks on")
 MoveMouse(b1)
 eq(focus, b1, "mouse focus is the button, not the overlay above it")
-eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).size, 12, "stack mode: 12px label"); eq(o1.tex.full, true, "stack mode: backdrop fills the whole button")
+eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).fsize, 10, "stack mode: the automatic size (10 on a 37px button), the same as in normal mode"); eq(o1.tex.full, true, "stack mode: backdrop fills the whole button")
 eq(V.diag.tipEnters >= 1 and V.diag.enters >= 1, true, "both sources saw the enter")
 MoveMouse(nil)
-eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).size, 9, "leave: 9px again"); eq(o1.tex.w, 18.5, "leave: half backdrop again"); eq(VendorLabel(b1).at[1], "BOTTOMLEFT", "vendor label bottom-left")
+eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).fsize, 10, "leave: same size"); eq(o1.tex.full, true, "leave: whole-button backdrop"); eq(o1.tex.alpha, 0.5, "leave: normal alpha"); eq(VendorLabel(b1).at[1], "BOTTOMLEFT", "vendor label bottom-left")
 
 -- Something turns the overlay's mouse on (another addon, a template): the next redraw turns it off,
 -- and even before that the motion propagates to the button.
@@ -151,10 +154,10 @@ V.Update(b2, 0, 1)
 b2.scripts.OnEnter = { b2.scripts.OnEnter[1] }; b2.scripts.OnLeave = { b2.scripts.OnLeave[1] }   -- hooks lost
 local enters = V.diag.enters
 MoveMouse(b2)
-eq(V.hovered, b2, "no hook: hovered via the tooltip owner"); eq(VendorLabel(b2).size, 12, "no hook: stack mode on")
+eq(V.hovered, b2, "no hook: hovered via the tooltip owner"); eq(VendorLabel(b2).fsize, 10, "no hook: stack mode on")
 eq(V.diag.enters, enters, "no hook: nothing came through the button")
 MoveMouse(nil)
-eq(V.hovered, nil, "no hook: tooltip hide clears"); eq(VendorLabel(b2).size, 9, "no hook: back to 9px")
+eq(V.hovered, nil, "no hook: tooltip hide clears"); eq(VendorLabel(b2).fsize, 10, "no hook: same size")
 -- The tooltip hides while the mouse is still on the button: the hover stays.
 MoveMouse(b2); tip.shown = true; cursorOver = b2; tip:Hide()
 eq(V.hovered, b2, "tooltip hidden under the mouse: still hovered")
@@ -172,7 +175,7 @@ eq(#(b3.scripts.OnEnter or {}), 2, "auction only: OnEnter hooked on the button")
 local hooked = V.diag.hooked
 V.Update(b3, 0, 1); ns.Auction.Update(b3, 0, 1)
 eq(V.diag.hooked, hooked, "hooked once per button")
-MoveMouse(b3); eq(ns.Vendor.auctionFS[b3].size, 12, "auction only: stack mode on hover"); MoveMouse(nil)
+MoveMouse(b3); eq(ns.Vendor.auctionFS[b3].fsize, 10, "auction only: stack mode on hover"); MoveMouse(nil)
 V.IsOn = function() return true end
 _G.Auctionator = nil
 
@@ -209,7 +212,7 @@ eq(#b7.kids, 1, "after combat: overlay made"); eq(VendorLabel(b7) and VendorLabe
 -- ---- 6. count 1 and the report ------------------------------------------------------------------
 local b6 = ItemButton(0, 2)
 V.Update(b6, 0, 2); MoveMouse(b6)
-eq(VendorLabel(b6).size, 9, "count 1: no stack mode"); eq(V.diag.lastBig, false, "report: count 1")
+eq(VendorLabel(b6).fsize, 10, "count 1: no stack mode"); eq(V.diag.lastBig, false, "report: count 1")
 MoveMouse(nil)
 V.lastError = nil
 local line = V.HoverReport()

@@ -5,10 +5,12 @@ local function eq(a, b, msg) if a ~= b then fails = fails + 1; print("FAIL " .. 
 
 local ns = {}
 _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
--- The layout tests pin the sizes to 9 (normal) and 12 (hover); the defaults (11 / 14) are tested separately.
+_G.NumberFontNormalSmall = { GetFont = function() return "p" end }
+_G.CreateFont = function() return { SetFont = function(self, _, size) self.size = size end } end
+-- Most tests use the coin ICON format (the default is letters; both are tested in the format block).
 local function PinnedVendor()
     local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
-    return function(name, nsx) chunk(name, nsx); nsx.Vendor.GetFontSize = function() return 9 end; nsx.Vendor.GetHoverFontSize = function() return 12 end end
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.CoinText = function() return false end end
 end
 local chunk = PinnedVendor()
 chunk("GaarBagsForever", ns)
@@ -35,7 +37,7 @@ local function FS() local f = { shown = false }
     function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH() end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t; self.size = tonumber(tostring(t):match(":(%d+):%d+:1:0")) end
-    function f:SetWidth() end function f:GetStringWidth() if self.wfn then return self.wfn(self.size or 9) end return self.w or 0 end function f:SetFontObject() end
+    function f:SetWidth() end function f:GetStringWidth() if self.wfn then return self.wfn(self.fsize or 9, self.text) end return self.w or 0 end function f:SetFontObject(font) self.fsize = font and font.size end
     return f end
 local function Button(w) local b = { w = w }
     function b:CreateFontString() b.fs = FS(); b.all = b.all or {}; b.all[#b.all + 1] = b.fs; return b.fs end
@@ -58,7 +60,7 @@ _G.C_Item.GetItemInfo = function(id)
     return nil
 end
 local b1, b2, b3 = Button(), Button(), Button()
-V.Update(b1, 0, 1); eq(b1.fs.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "priced item text with coin icon"); eq(b1.fs.rgb[1], 1, "default colour white"); eq(b1.strip.shown, true, "strip shown with a label"); eq(b1.fs.shown, true, "priced item shown")
+V.Update(b1, 0, 1); eq(b1.fs.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "priced item text with coin icon (no size limits known: the cap, 14)"); eq(b1.fs.rgb[1], 1, "default colour white"); eq(b1.strip.shown, true, "strip shown with a label"); eq(b1.fs.shown, true, "priced item shown")
 V.Update(b2, 0, 2); eq(b2.fs, nil, "no-value item: nothing created")
 V.Update(b3, 0, 3); eq(b3.fs, nil, "uncached item: nothing yet")
 V.IsOn = function() return false end
@@ -75,27 +77,29 @@ local nb = Button(37); local vfs = FS(); vfs.w, vfs.wanted = 18, true
 local ab = FS(); ab.w, ab.wanted = 18, true
 nb.fs = nil
 V.auctionFS[nb] = ab
-do -- both labels wanted: separate rows on the left, one left-half backdrop, widened for a wide label
+do -- both labels wanted: separate rows on the left, one whole-button backdrop
     slots[1] = { itemID = 10, hyperlink = "item:10" }
     V.Update(nb, 0, 1); nb.fs.w = 18
     V.auctionFS[nb] = ab
     V.Finish(nb)
     eq(nb.fs.shown, true, "vendor shown"); eq(ab.shown, true, "auction shown"); eq(nb.strip.shown, true, "backdrop on")
     eq(nb.fs.at[1], "BOTTOMLEFT", "vendor bottom-left"); eq(nb.fs.at[2], 2, "vendor inset x"); eq(nb.fs.at[3], 2, "vendor inset y")
-    eq(nb.strip.pts.TOPLEFT and nb.strip.pts.BOTTOMLEFT, true, "backdrop from the top-left to the bottom-left")
-    eq(nb.strip.w, 23, "label 18 wide: backdrop widened to 18 + 2 inset + 3")
-    nb.fs.w = 10; ab.w = 10; V.Finish(nb); eq(nb.strip.w, 18.5, "narrow labels: exactly the left half of a 37px button")
-    ab.wanted = false; V.Finish(nb); eq(nb.strip.shown, true, "one label: backdrop stays"); eq(nb.strip.w, 18.5, "one label: same half")
+    eq(nb.strip.full, true, "backdrop covers the WHOLE button (SetAllPoints), no half/widening"); eq(nb.strip.alpha, 0.5, "normal backdrop alpha 0.5")
+    nb.fs.w = 10; ab.w = 10; V.Finish(nb); eq(nb.strip.full, true, "narrow labels: still the whole button")
+    ab.wanted = false; V.Finish(nb); eq(nb.strip.shown, true, "one label: backdrop stays")
     nb.fs.wanted = true; V.Finish(nb)
     eq(nb.fs.shown, true, "vendor alone shows")
     nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: backdrop hidden")
 end
 
--- Hover (stack mode): full backdrop, big font stepping down 12/11/10 to fit, restore on leave.
+-- Hover (stack mode) with three rows: whole backdrop (0.65), hover font stepping down to fit width and height,
+-- the count row in the middle, Blizzard's count at alpha 0 and restored, restore on leave.
 do
     local hooks = {}
     local hb = Button(37)
     function hb:HookScript(ev, fn) hooks[ev] = fn end
+    local blizz = { alpha = 1 }; function blizz:SetAlpha(a) self.alpha = a end
+    hb.Count = blizz
     slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 10 }
     local nsH = {}
     PinnedVendor()("GaarBagsForever", nsH)
@@ -104,19 +108,45 @@ do
     _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 100 end } } }
     local function W(sz) return sz * 1.5 end            -- label width at a font size
     VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
-    local vfs = hb.all[1]; vfs.wfn = W; VH.auctionFS[hb].wfn = W; VH.Finish(hb)
+    local vfs, cfs = hb.all[1], hb.all[2]   -- created in this order: vendor, count row (in its Finish), then the auction label
     local afs = VH.auctionFS[hb]
+    local function Widths() vfs.wfn = W; afs.wfn = W; cfs.wfn = W; VH.ClearSizeCache() end
+    Widths(); VH.Finish(hb)
     eq(afs.at[1], "TOPLEFT", "auction top-left"); eq(afs.at[3], -2, "auction y -2"); eq(vfs.at[1], "BOTTOMLEFT", "vendor bottom-left")
-    eq(hb.strip.w, 18.5, "normal: left-half backdrop"); eq(vfs.size, 9, "normal: 9px labels"); eq(hb.strip.alpha, 0.6, "backdrop alpha 0.6")
+    eq(cfs.at[1], "LEFT", "count row vertically centred, left"); eq(cfs.at[2], 2, "count row x 2"); eq(cfs.at[3], 0, "count row y 0")
+    eq(cfs.text, "10", "count row: the plain number"); eq(cfs.shown, true, "count row shown for a stack"); eq(cfs.rgb[1], 1, "count row white")
+    eq(blizz.alpha, 0, "Blizzard's count at alpha 0 while our labels are on")
+    eq(hb.strip.full, true, "normal: whole-button backdrop"); eq(vfs.fsize, 10, "normal: automatic size 10 (3 rows of 10 fit 37px, of 11 do not)"); eq(hb.strip.alpha, 0.5, "normal alpha 0.5")
     hooks.OnEnter()
-    eq(hb.strip.full, true, "hover: backdrop fills the whole button (SetAllPoints)"); eq(hb.strip.alpha, 0.65, "hover: alpha 0.65")
-    eq(vfs.size, 12, "hover: 12px labels"); eq(afs.size, 12, "hover: auction 12px")
-    afs.wfn = function(sz) return sz * 4 end; vfs.wfn = function(sz) return sz * 4 end   -- 48 at 12 > 33
-    VH.Finish(hb); eq(vfs.size, 9, "too wide: steps down to the normal size (9)")
-    vfs.wfn = W; afs.wfn = W
+    eq(hb.strip.full, true, "hover: whole-button backdrop"); eq(hb.strip.alpha, 0.65, "hover: alpha 0.65")
+    eq(vfs.fsize, 10, "hover: the SAME size as normal"); eq(afs.fsize, 10, "hover: auction the same size"); eq(cfs.text, "10", "hover: count row still the plain count")
+    afs.wfn = function(sz) return sz * 4 end; vfs.wfn = afs.wfn; cfs.wfn = afs.wfn   -- 40 at 10 > 33: width steps down to 8
+    VH.ClearSizeCache(); VH.Finish(hb); eq(vfs.fsize, 8, "too wide: steps down (min 8)")
+    Widths()
     hooks.OnLeave()
-    eq(hb.strip.full, false, "leave: half backdrop again"); eq(hb.strip.w, 18.5, "leave: half width"); eq(vfs.size, 9, "leave: 9px labels again")
-    slots[1].stackCount = 1; hooks.OnEnter(); eq(vfs.size, 9, "count 1: hover changes nothing"); hooks.OnLeave()
+    eq(hb.strip.alpha, 0.5, "leave: normal alpha"); eq(vfs.fsize, 10, "leave: same size")
+    slots[1].stackCount = 1; hooks.OnEnter(); eq(cfs.shown, false, "count 1: no count row"); eq(vfs.fsize, 10, "count 1: hover changes nothing"); hooks.OnLeave()
+    slots[1].stackCount = 10; VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
+    VH.CountRowOn = function() return false end
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
+    eq(cfs.shown, false, "count row off: no middle row"); eq(blizz.alpha, 1, "count row off: Blizzard's count restored"); eq(afs.at[3], -2, "count row off: auction still on top"); eq(vfs.at[3], 2, "count row off: vendor still at the bottom")
+    VH.CountRowOn = function() return true end
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
+    eq(cfs.shown, true, "count row on again"); eq(blizz.alpha, 0, "count row on again: Blizzard's count hidden")
+    VH.IsOn = function() return false end; nsH.Auction.IsOn = function() return false end
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
+    eq(blizz.alpha, 1, "both price toggles off: Blizzard's count restored"); eq(cfs.shown, false, "both off: no count row")
+    VH.IsOn = function() return true end; nsH.Auction.IsOn = function() return true end
+    VH.BackgroundOn = function() return false end
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1); eq(hb.strip.shown, false, "background off: no backdrop")
+    -- combat on a protected button: Blizzard's count waits
+    VH.BackgroundOn = function() return true end
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1); eq(blizz.alpha, 0, "hidden again")
+    _G.InCombatLockdown = function() return true end; hb.IsProtected = function() return true end
+    VH.IsOn = function() return false end; nsH.Auction.IsOn = function() return false end
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1); eq(blizz.alpha, 0, "in combat on a protected button: left alone")
+    _G.InCombatLockdown = nil
+    VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1); eq(blizz.alpha, 1, "after combat: restored")
     _G.Auctionator = nil
 end
 
@@ -147,9 +177,9 @@ do
     eq(made.click, false, "overlay: clicks off"); eq(made.motion, false, "overlay: mouse motion off")
     obHooks.OnEnter()
     eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.full, true, "hover via OnEnter: full backdrop")
-    eq(ob.all[1].size, 12, "hover via OnEnter: big labels"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
+    eq(ob.all[1].fsize, 10, "hover via OnEnter: same automatic size"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
     eq(nsO.Vendor.lastError, nil, "no error in the hover path")
-    obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.w, 18.5, "leave: half backdrop")
+    obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.full, true, "leave: whole-button backdrop")
     slots[1].stackCount = 1; eq(made.all, ob, "overlay covers the button"); eq(made.level, 7, "overlay 2 levels above the button")
     eq(made.mouse, false, "overlay takes no mouse"); eq(made.shown, true, "overlay shown with a label")
     nsO.Vendor.IsOn = function() return false end
@@ -169,44 +199,51 @@ do
     local V4 = ns4.Vendor
     V4.Update(hb, 0, 1)
     eq(type(hooks.OnEnter), "function", "OnEnter hooked"); eq(type(hooks.OnLeave), "function", "OnLeave hooked")
-    local per = hb.fs.text
-    eq(per, "13|TInterface\\MoneyFrame\\UI-GoldIcon:9:9:1:0|t", "per unit before hover")
-    hooks.OnEnter(); eq(hb.fs.text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "stack value on hover (big font) (13.5g x 7 = 94g)")
-    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.fs.text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "item changed while hovered: new count")
-    slots[1].stackCount = 1; V4.Update(hb, 0, 1); eq(hb.fs.text, per, "count 1: unchanged")
+    local per = hb.all[1].text
+    eq(per, "13|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "per unit before hover")
+    hooks.OnEnter(); eq(hb.all[1].text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "stack value on hover (big font) (13.5g x 7 = 94g)")
+    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.all[1].text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "item changed while hovered: new count")
+    slots[1].stackCount = 1; V4.Update(hb, 0, 1); eq(hb.all[1].text, per, "count 1: unchanged")
     slots[1].stackCount = 7; V4.Update(hb, 0, 1)
-    hooks.OnLeave(); eq(hb.fs.text, per, "leave: per unit again")
+    hooks.OnLeave(); eq(hb.all[1].text, per, "leave: per unit again")
     local hooks2 = 0; local b2 = Button(60); function b2:HookScript() hooks2 = hooks2 + 1 end
     V4.Update(b2, 0, 1); V4.Update(b2, 0, 1); eq(hooks2, 2, "hooked once (2 scripts, not 4)")
 end
 
--- Defaults, clamping, step-down, background toggle, hover full cover (unpinned module = real defaults).
+-- Defaults, coin format (letters / icons), automatic size, the removed font settings, background toggle.
 do
     local nsD = {}
     assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsD)
     local VD = nsD.Vendor
-    eq(VD.GetFontSize(), 11, "default font size 11"); eq(VD.GetHoverFontSize(), 14, "default hover font size 14")
-    eq(VD.BackgroundOn(), true, "background on by default")
-    eq(VD.ClampSize(3, 8, 16, 11), 8, "clamped up to 8"); eq(VD.ClampSize(99, 8, 16, 11), 16, "clamped down to 16"); eq(VD.ClampSize("x", 8, 16, 11), 11, "junk -> default")
-    eq(VD.ClampSize(12.4, 8, 16, 11), 12, "rounded")
-    local steps = VD.SizeSteps(false); eq(steps[1], 11, "normal steps start at the font size"); eq(steps[#steps], 8, "normal steps end at 8")
-    local hs = VD.SizeSteps(true); eq(hs[1], 14, "hover steps start at the hover size"); eq(hs[#hs], 11, "hover steps end at the normal size")
-    VD.GetFontSize = function() return 16 end; VD.GetHoverFontSize = function() return 10 end
-    local h2 = VD.SizeSteps(true); eq(#h2, 1, "hover size not bigger than normal: just that size"); eq(h2[1], 10, "hover only 10")
-    VD.GetFontSize = function() return 11 end; VD.GetHoverFontSize = function() return 14 end
-    -- format: the coin icon follows the font size
-    eq(VD.Format("5s", "s", 14), "5|TInterface\\MoneyFrame\\UI-SilverIcon:14:14:1:0|t", "icon size follows the font")
-    -- a label too wide at the chosen size steps down until it fits (min 8)
-    local bb = Button(37); local fsx = nil
-    _G.C_Container = { GetContainerItemInfo = function() return { itemID = 10, hyperlink = "item:10" } end }
+    eq(VD.BackgroundOn(), true, "background on by default"); eq(VD.CoinText(), true, "coin letters by default"); eq(VD.CountRowOn(), true, "count row on by default")
+    eq(VD.AUTO_MIN, 8, "auto size min 8"); eq(VD.AUTO_MAX, 14, "auto size cap 14")
+    eq(VD.GetFontSize, nil, "no user font size any more"); eq(VD.GetHoverFontSize, nil, "no user hover font size any more"); eq(VD.ClampSize, nil, "no font clamping any more")
+    eq(VD.Format("5s", "s", 14), "5|cffc7c7cfs|r", "letters: number plain, the letter in the silver colour")
+    eq(VD.Format("1g", "g", 14), "1|cffffd700g|r", "gold letter"); eq(VD.Format("69c", "c", 14), "69|cffeda55fc|r", "copper letter")
+    VD.CoinText = function() return false end
+    eq(VD.Format("5s", "s", 14), "5|TInterface\\MoneyFrame\\UI-SilverIcon:14:14:1:0|t", "icons: the icon follows the font size")
+    eq(VD.Format("5s", "s", 9), "5|TInterface\\MoneyFrame\\UI-SilverIcon:9:9:1:0|t", "icon size 9")
+    VD.CoinText = function() return true end
+    -- automatic size: the stack string (longer than per unit) decides, in both modes; rows fit height and width
+    _G.C_Container = { GetContainerItemInfo = function() return { itemID = 10, hyperlink = "item:10", stackCount = 10 } end }
+    local bb = Button(37)
+    local hooks = {}; function bb:HookScript(ev, fn) hooks[ev] = fn end
     VD.Update(bb, 0, 1)
-    bb.fs.wfn = function(sz) return sz * 4 end        -- 44 at 11, 32 at 8; fits (<= 33) from 8 only
-    VD.Finish(bb); eq(bb.fs.size, 8, "too wide: stepped down to 8 (min)")
-    bb.fs.wfn = function(sz) return sz * 3 end        -- 33 at 11 fits
-    VD.Finish(bb); eq(bb.fs.size, 11, "fits at the chosen size: no step down")
+    local vl = bb.all[1]; local cl = bb.all[2]
+    local function TW(sz, text) return #(tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * sz * 0.9 end
+    vl.wfn = TW; cl.wfn = TW; VD.ClearSizeCache(); VD.Finish(bb)
+    eq(vl.fsize, 9, "auto size 9: the stack string '135g' (4 chars) needs it, '13g' alone would allow 10"); eq(vl.text, "13|cffffd700g|r", "per-unit string shown")
+    hooks.OnEnter()
+    eq(vl.fsize, 9, "hover: the SAME size, nothing jumps"); eq(vl.text, "135|cffffd700g|r", "hover: stack total (135040 x 10 = 135g)")
+    hooks.OnLeave(); eq(vl.fsize, 9, "leave: same size"); eq(vl.text, "13|cffffd700g|r", "leave: per unit again")
+    -- too tall for three rows: a short button steps down (30px: 3 x sz + 2 <= 26 -> 8)
+    local sb = Button(30); sb.hgt = 30; VD.Update(sb, 0, 1); VD.Finish(sb); eq(sb.all[1].fsize, 8, "a 30px button: three rows only fit at 8")
+    -- the coin format change re-measures
+    VD.CoinText = function() return false end; vl.wfn = nil; VD.Finish(bb); eq(vl.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:" .. vl.fsize .. ":" .. vl.fsize .. ":1:0|t", "icon mode: icons at the chosen size")
+    VD.CoinText = function() return true end
     -- background off: no backdrop in either mode, labels stay
     VD.BackgroundOn = function() return false end
-    VD.Finish(bb); eq(bb.strip.shown, false, "background off: no backdrop"); eq(bb.fs.shown, true, "background off: label still shown")
+    VD.Finish(bb); eq(bb.strip.shown, false, "background off: no backdrop"); eq(vl.shown, true, "background off: label still shown")
     VD.BackgroundOn = function() return true end
     VD.Finish(bb); eq(bb.strip.shown, true, "background on again: backdrop back")
 end

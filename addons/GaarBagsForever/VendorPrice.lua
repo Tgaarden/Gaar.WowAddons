@@ -101,6 +101,7 @@ local function ClearSizes() for k in pairs(sizeCache) do sizeCache[k] = nil end 
 Vendor.ClearSizeCache = ClearSizes
 local blizzHidden = setmetatable({}, { __mode = "k" })  -- button -> Blizzard's own count is at alpha 0 now
 local stacked
+local hoverBig = setmetatable({}, { __mode = "k" })   -- button -> hovered stack (the darker backdrop)
 
 -- Outlined copies of the number font, one per size (9 for the normal labels, 12/11/10 on hover).
 local fonts = {}
@@ -287,7 +288,7 @@ function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
     local bw, bh = Width(button), Height(button)
-    local big = stacked[button] and true or false
+    local big = hoverBig[button] and true or false
     local n = countOf[button]
     local rowOn = (vOn or aOn) and Vendor.CountRowOn() and n and n > 1 and true or false
     local cfs = counts[button]
@@ -316,7 +317,8 @@ function Vendor.Finish(button)
     local countText = rowOn and string.format(Vendor.COUNT_FORMAT, n) or ""
     local layout3 = Vendor.CountRowOn() and true or false
     local maxSize = Vendor.ClampSize(Vendor.GetFontSize())
-    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", countText, layout3 and "3" or "2", maxSize,
+    local stackOn = Vendor.StackPrice() and true or false
+    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", stackOn and "s" or "u", countText, layout3 and "3" or "2", maxSize,
         layout3 and "" or tostring(n or 0) }
     for _, fs in ipairs(live) do
         sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
@@ -331,7 +333,10 @@ function Vendor.Finish(button)
             local font = Vendor.PriceFont(sz)
             for _, fs in ipairs(live) do
                 if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
-                for _, variant in ipairs({ { fs.unitT, fs.unitK }, { fs.stackT, fs.stackK } }) do
+                -- Stack price on: only the stack strings are ever shown (a count-1 item has just its unit string).
+                local variants = stackOn and { { fs.stackT or fs.unitT, fs.stackT and fs.stackK or fs.unitK } }
+                    or { { fs.unitT, fs.unitK }, { fs.stackT, fs.stackK } }
+                for _, variant in ipairs(variants) do
                     if variant[1] then
                         fs:SetText(Vendor.Format(variant[1], variant[2], sz))
                         widest = math.max(widest, TextWidth(fs)); tallest = math.max(tallest, TextHeight(fs, sz))
@@ -490,7 +495,7 @@ function Vendor.SetHover(button, on, via)
         else Vendor.diag.enters = Vendor.diag.enters + 1 end
         if prev and prev ~= button then Redraw(prev) end
         Redraw(button)
-        Vendor.diag.lastBig = stacked[button] and true or false
+        Vendor.diag.lastBig = hoverBig[button] and true or false
     else
         Vendor.diag.leaves = Vendor.diag.leaves + 1
         if Vendor.hovered == button then Vendor.hovered = nil end
@@ -572,11 +577,16 @@ end
 -- 1 normally; the stack count (more than 1) for the hovered button. The count is read like every
 -- other value here: never a secret, always a plain number.
 stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack value right now
+-- Since 1.23.0 (setting stackPrice, default on) a stack shows its stack total always; off = per item, the
+-- stack total only while hovered. hoverBig: the darker backdrop, only for a hovered stack either way.
+Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)
 function Vendor.Multiplier(button, info)
-    stacked[button] = false
-    if Vendor.hovered ~= button then return 1 end
+    stacked[button], hoverBig[button] = false, false
     local n = PlainNumber(info and info.stackCount)
-    if n and n > 1 then stacked[button] = true; return n end
+    if not n or n <= 1 then return 1 end
+    local hov = Vendor.hovered == button
+    hoverBig[button] = hov
+    if hov or Vendor.StackPrice() then stacked[button] = true; return n end
     return 1
 end
 

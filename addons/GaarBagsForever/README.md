@@ -103,7 +103,10 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   stack). By default Blizzard's own stack count stays at the bottom-right and the vendor price sits in the MIDDLE row
   (nothing at the bottom-left). **Count in the middle row (hides Blizzard's)** (`/gbf count on|off`, default OFF) switches to
   three rows: auction on top, our own count in the middle (only for a stack; Blizzard's count is set to alpha 0) and the
-  vendor price at the bottom. Hovering a stack only switches the two prices to the value of the whole stack.
+  vendor price at the bottom. **Show stack price** (`/gbf stack on|off`, since 1.23.0, default ON): both prices show the value of the
+  whole stack (per item x count; a single item just its price) and hovering only darkens the backdrop. OFF = the price of one item,
+  and hovering a stack switches the two prices to the value of the whole stack. With it ON only the stack strings are measured for
+  the font size; OFF measures the longer of per-unit and stack, so the size is the same in normal and hover mode.
   **Price font size** (8-16, `/gbf font <8-16>`, default 12) is the MAXIMUM: each button uses one size for all its
   labels, the same in normal and hover mode: the largest up to your choice at which the longer of the per-unit and
   stack strings fits the button's width minus 4 and the rows fit (three rows: the height minus 4; two rows: the band from
@@ -257,6 +260,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf unlockall`, `/gbf unlockall yes` | Unlock every locked item; the plain form only says how many and asks for `yes` |
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
+| `/gbf stack`, `/gbf stack on`, `/gbf stack off` | (since 1.23.0) Toggle or set showing the stack's total price on the labels (default on; off = per item, the stack on hover) |
 | `/gbf hover` | (since 1.18.6) What hovering a stack did last: how many buttons are hooked and overlays made, how many enters came via the button's own mouse-over and how many via the item tooltip, leaves, redraws, whether the last hover was a stack (count above 1), and the last error in the hover redraw |
 | `/gbf status` | Which of the frames and functions this client has, whether combined bags are in use, Reverse and what the next clean-up will do, how many slots it finds in the Combined Backpack, whether the bags are locked, and the saved position. Since 1.7 also one inventory line: characters on this realm, counts on/off, when the bank and the mail were last read, and how many money frames have the gold tooltip. Since 1.9 also one item lock line: how many items are locked, which padlock art is used, whether left clicks pass the merchant guard, and whether `BuybackItem` is there. Since 1.11 also one mail line: how many locked attachments were taken off this session, whether `ClickSendMailItemButton` and `GetSendMailItem` are there, whether `SendMailFrame_Update` is hooked, and mail glow on/off with how many rings are shown. Since 1.12 also one blocks line: how many destroys, auctions and trades were blocked this session, whether `StaticPopup_Show` is hooked, which auction UI this client has, and whether `ClickTradeButton` is there. Since 1.13.2 also the gold diagnosis lines of `/gbf gold` |
 

@@ -10,7 +10,7 @@ _G.CreateFont = function() return { SetFont = function(self, _, size) self.size 
 -- Most tests use the coin ICON format (the default is letters; both are tested in the format block).
 local function PinnedVendor()
     local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
-    return function(name, nsx) chunk(name, nsx); nsx.Vendor.CoinText = function() return false end end
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.CoinText = function() return false end; nsx.Vendor.StackPrice = function() return false end end
 end
 local chunk = PinnedVendor()
 chunk("GaarBagsForever", ns)
@@ -228,6 +228,7 @@ end
 do
     local nsD = {}
     assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsD)
+    nsD.Vendor.StackPrice = function() return false end   -- the pre-1.23 behaviour; the stack-price default is tested below
     local VD = nsD.Vendor
     eq(VD.BackgroundOn(), true, "background on by default"); eq(VD.CoinText(), true, "coin letters by default"); eq(VD.CountRowOn(), false, "count row off by default (Blizzard's count)")
     eq(VD.FONT_MIN, 8, "font min 8"); eq(VD.FONT_MAX, 16, "font max 16"); eq(VD.FONT_DEFAULT, 12, "font default 12"); eq(VD.GetFontSize(), 12, "default size 12")
@@ -287,6 +288,39 @@ do
     VD.Finish(bb); eq(bb.strip.shown, false, "background off: no backdrop"); eq(vl.shown, true, "background off: label still shown")
     VD.BackgroundOn = function() return true end
     VD.Finish(bb); eq(bb.strip.shown, true, "background on again: backdrop back")
+end
+
+-- Stack price (1.23.0, default ON): the labels always show the stack total; hover only darkens the backdrop.
+do
+    local nsS = {}
+    PinnedVendor()("GaarBagsForever", nsS)
+    local VS = nsS.Vendor
+    VS.CountRowOn = function() return false end
+    eq(VS.StackPrice(), false, "pinned off for the old tests")
+    local fresh = {}
+    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", fresh)
+    eq(fresh.Vendor.StackPrice(), true, "stack price on by default")
+    _G.C_Container = { GetContainerItemInfo = function(_, slot) return { itemID = 10, hyperlink = "item:10", stackCount = slot == 2 and 1 or 10 } end }
+    local sb = Button(37); local hooks = {}; function sb:HookScript(ev, fn) hooks[ev] = fn end
+    local one = Button(37)
+    VS.StackPrice = function() return true end
+    VS.Update(sb, 0, 1); VS.Update(one, 0, 2)
+    local l = sb.all[1]
+    eq(l.text, "135|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "ON: stack total without hover (135040 x 10)")
+    eq(sb.strip.alpha, 0.5, "ON: normal backdrop alpha")
+    eq(one.all[1].text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "ON: count 1 shows the per-unit value")
+    hooks.OnEnter(); eq(l.text, "135|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "ON: hover keeps the same value"); eq(sb.strip.alpha, 0.65, "ON: hover darkens the backdrop")
+    hooks.OnLeave(); eq(sb.strip.alpha, 0.5, "ON: leave: normal alpha")
+    -- size: ON measures only the stack string; per-unit '13g' (width 3 chars) must not be what decides
+    VS.CoinText = function() return true end
+    local TW = function(sz, text) return #(tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * sz * 0.9 end
+    l.wfn = TW; VS.ClearSizeCache(); VS.Update(sb, 0, 1)
+    eq(l.fsize, 9, "ON: '135g' (4 chars) decides the size: 9 (33 px wide)")
+    VS.StackPrice = function() return false end; VS.ClearSizeCache(); VS.Update(sb, 0, 1)
+    eq(l.text, "13g", "OFF: per item again"); eq(l.fsize, 9, "OFF: the larger of per-unit/stack decides: same 9")
+    hooks.OnEnter(); eq(l.text, "135g", "OFF: stack total on hover"); eq(l.fsize, 9, "OFF: same size on hover"); hooks.OnLeave()
+    -- a count-1 item and ON: a wide per-unit '1234g' does not matter for a stack, but is measured for the count-1 item itself
+    VS.StackPrice = function() return true end; VS.CoinText = function() return false end
 end
 
 if fails == 0 then print("bags_vendor_test: ok") else os.exit(1) end

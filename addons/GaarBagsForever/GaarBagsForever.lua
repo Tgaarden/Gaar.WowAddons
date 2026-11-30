@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.22.1"
+local VERSION = "1.23.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -93,6 +93,7 @@ local DEFAULTS = {
     auctionPrice = true,
     priceBackground = true,
     countRow = false,
+    stackPrice = true,
     priceFontSize = 12,
     coinText = true,
     bagScale = 1,
@@ -104,7 +105,7 @@ local DEFAULTS = {
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
-                     priceBackground = true, countRow = true, countRowMigrated = true, priceFontSize = true, coinText = true,
+                     priceBackground = true, countRow = true, stackPrice = true, countRowMigrated = true, priceFontSize = true, coinText = true,
                      vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -2153,6 +2154,19 @@ function ns.SetCountRow(on)
     if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
 end
 
+function ns.StackPriceOn()
+    return db == nil or db.stackPrice ~= false
+end
+
+function ns.SetStackPrice(on)
+    if not db then return end
+    if on == nil then on = not ns.StackPriceOn() end
+    db.stackPrice = on and true or false
+    Print("stack price on the labels: " .. OnOff(db.stackPrice)
+        .. (db.stackPrice and " (the whole stack's value; hover only darkens)" or " (per item, the stack's value on hover)"))
+    if ns.Vendor then pcall(ns.Vendor.ClearSizeCache); pcall(ns.Vendor.QueueRefresh) end
+end
+
 function ns.FontSize()
     local V = ns.Vendor
     if not V then return 12 end
@@ -4151,6 +4165,7 @@ local function PrintHelp()
     Print("/gbf scale <50-200> - scale of the bags window in percent (now: " .. (ns.BagScale and ns.BagScale.ToPercent(db and db.bagScale) or 100) .. "%)")
     Print("/gbf bg on | off - dark background behind the price labels: left half normally, the whole item on hover (now: " .. OnOff(ns.BackgroundOn()) .. ")")
     Print("/gbf count on | off - the stack count in a middle row between the prices; Blizzard's own count is hidden meanwhile (now: " .. OnOff(ns.CountRowOn()) .. ")")
+    Print("/gbf stack on | off - show the stack's total price (off = per item, the stack's value on hover; /gbf stack toggles) (now: " .. OnOff(ns.StackPriceOn()) .. ")")
     Print("/gbf font <8-16> - price font size, the maximum: smaller where the rows need it, the same in normal and hover (now: " .. ns.FontSize() .. ")")
     Print("/gbf coins text | icon - coins as coloured letters (2s) or as coin icons; /gbf coins toggles (now: " .. (ns.CoinTextOn() and "letters" or "icons") .. ")")
     Print("/gbf stop - stop a running reversal")
@@ -4240,6 +4255,10 @@ local function OnSlash(msg)
         ns.SetCountRow(nil)
     elseif msg == "count on" or msg == "count off" then
         ns.SetCountRow(msg == "count on")
+    elseif msg == "stack" then
+        ns.SetStackPrice(nil)
+    elseif msg == "stack on" or msg == "stack off" then
+        ns.SetStackPrice(msg == "stack on")
     elseif msg:match("^font%s") then
         ns.SetFontSize(msg:match("^font%s+(.-)$"))
     elseif msg == "coins" then
@@ -4296,6 +4315,7 @@ local function StatusLine()
         .. " \194\183 scale " .. (ns.BagScale and ns.BagScale.ToPercent(db.bagScale) or 100) .. "%"
         .. " \194\183 price background " .. OnOff(ns.BackgroundOn())
         .. " \194\183 count row " .. OnOff(ns.CountRowOn())
+        .. " \194\183 stack price " .. OnOff(ns.StackPriceOn())
         .. " \194\183 price font " .. ns.FontSize()
         .. " \194\183 coins " .. (ns.CoinTextOn() and "letters" or "icons")
         .. " \194\183 auction price " .. OnOff(ns.AuctionOn())
@@ -4331,6 +4351,8 @@ local function MenuEntries()
           func = function() ns.SetBackground(not ns.BackgroundOn()) end },
         { text = "Count in the middle row (hides Blizzard's)", checkbox = true, checked = ns.CountRowOn,
           func = function() ns.SetCountRow(not ns.CountRowOn()) end },
+        { text = "Show stack price (off = per item, stack on hover)", checkbox = true, checked = ns.StackPriceOn,
+          func = function() ns.SetStackPrice(not ns.StackPriceOn()) end },
         { text = "Price font size", slider = true, min = 8, max = 16, step = 1,
           value = function() return ns.FontSize() end,
           set = function(v) ns.SetFontSize(v) end,
@@ -4389,6 +4411,7 @@ local function BindSavedVariables()
     if type(db.countRow) ~= "boolean" then db.countRow = false end
     if ns.Vendor then db.priceFontSize = ns.Vendor.ClampSize(db.priceFontSize) end
     if type(db.coinText) ~= "boolean" then db.coinText = true end
+    if type(db.stackPrice) ~= "boolean" then db.stackPrice = true end
     if ns.Vendor and ns.Auction then
         db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
         if ns.Auction.IsOldDefault(db.auctionColor) then db.auctionColor = nil end   -- the pre-1.19 default (light blue)
@@ -4430,6 +4453,7 @@ if ns.Auction then ns.Auction.IsOn = ns.AuctionOn end
 if ns.Vendor then
     ns.Vendor.BackgroundOn = ns.BackgroundOn
     ns.Vendor.CountRowOn = ns.CountRowOn
+    ns.Vendor.StackPrice = ns.StackPriceOn
     ns.Vendor.CoinText = ns.CoinTextOn
     ns.Vendor.GetFontSize = function() return ns.FontSize() end
 end

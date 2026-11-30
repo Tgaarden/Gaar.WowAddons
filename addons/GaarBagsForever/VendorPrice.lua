@@ -35,6 +35,8 @@ end
 -- its labels, the same in normal and hover mode: the largest up to that at which the rows fit (see Vendor.Finish). The outline is always
 -- THICKOUTLINE. The main file binds Vendor.BackgroundOn / CountRowOn / CoinText to the saved settings.
 local FONT_FLAGS = "THICKOUTLINE"
+local SMALL_FLAGS = "OUTLINE"          -- at 11 and below THICKOUTLINE eats the glyph fill (1.26.0)
+Vendor.SMALL_SIZE = 11
 Vendor.FONT_MIN, Vendor.FONT_MAX, Vendor.FONT_DEFAULT = 8, 16, 12
 Vendor.GetFontSize = function() return Vendor.FONT_DEFAULT end   -- the chosen MAXIMUM; the main file binds the setting
 
@@ -114,7 +116,7 @@ function Vendor.PriceFont(size)
         local base = _G.NumberFontNormalSmall
         if ok and type(font) == "table" and type(base) == "table" and type(base.GetFont) == "function" then
             local ok2, path = pcall(base.GetFont, base)
-            if ok2 and path and pcall(font.SetFont, font, path, size, FONT_FLAGS) then fonts[size] = font end
+            if ok2 and path and pcall(font.SetFont, font, path, size, size <= Vendor.SMALL_SIZE and SMALL_FLAGS or FONT_FLAGS) then fonts[size] = font end
         end
     end
     return fonts[size] or nil
@@ -177,6 +179,9 @@ function Vendor.Overlay(button)
             if type(f[call[1]]) == "function" then pcall(f[call[1]], f, call[2]) end
         end
         if type(f.SetAllPoints) == "function" then pcall(f.SetAllPoints, f, button) end
+        -- The prices stay at full opacity when the button fades (search filter, locked/greyed items); the
+        -- icon below may still fade. Visibility still follows the button (1.26.0).
+        if type(f.SetIgnoreParentAlpha) == "function" then pcall(f.SetIgnoreParentAlpha, f, true) end
         if type(f.SetFrameLevel) == "function" and type(button.GetFrameLevel) == "function" then
             local ok, bl = pcall(button.GetFrameLevel, button)
             pcall(f.SetFrameLevel, f, (ok and PlainNumber(bl) or 0) + 2)
@@ -406,7 +411,7 @@ function Vendor.Finish(button)
                 -- (1.25.1: right alignment was lost on every refresh).
                 if fs.justifyWant and type(fs.SetJustifyH) == "function" then fs:SetJustifyH(fs.justifyWant) end
                 if fs == cfs then
-                    fs:SetTextColor(1, 1, 1)
+                    fs:SetTextColor(Vendor.Tint(1, 1, 1))
                     fs:SetText(countText)
                 elseif fs.raw then
                     fs:SetText(Vendor.Format(fs.raw, fs.key, size))
@@ -609,6 +614,18 @@ stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack valu
 -- stack total only while hovered. hoverBig: the darker backdrop, only for a hovered stack either way.
 Vendor.HighestOnly = function() return false end  -- replaced by the main file (setting highestOnly)
 Vendor.Side = function() return "left" end   -- replaced by the main file (setting priceSide)
+Vendor.Brightness = function() return 1 end   -- replaced by the main file (setting priceBrightness, 0.5-1.5)
+-- A label colour at the chosen brightness: below 1 the RGB is multiplied, above 1 it moves toward white by
+-- (factor - 1); always clamped to 0..1. Returns r, g, b.
+function Vendor.Tint(r, g, b, f)
+    f = f or Vendor.Brightness()
+    if type(f) ~= "number" or f ~= f then f = 1 end
+    local function one(c)
+        if f < 1 then c = c * f elseif f > 1 then c = c + (1 - c) * (f - 1) end
+        return math.max(0, math.min(1, c))
+    end
+    return one(r), one(g), one(b)
+end
 Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)
 function Vendor.Multiplier(button, info)
     stacked[button], hoverBig[button] = false, false
@@ -659,8 +676,8 @@ function Vendor.Update(button, bag, slot)
         return HideText(button)
     end
     local rgb = Vendor.GetColor()
-    fs.color = { rgb[1], rgb[2], rgb[3] }
-    fs:SetTextColor(rgb[1], rgb[2], rgb[3])
+    fs.color = { Vendor.Tint(rgb[1], rgb[2], rgb[3]) }
+    fs:SetTextColor(fs.color[1], fs.color[2], fs.color[3])
     Vendor.Finish(button)
 end
 

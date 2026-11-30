@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.18.6"
+local VERSION = "1.19.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -93,7 +93,7 @@ local DEFAULTS = {
     auctionPrice = true,
     bagScale = 1,
     vendorColor = { 1, 1, 1 },
-    auctionColor = { 0.4, 0.8, 1 },
+    auctionColor = { 1, 0.6, 0.2 },
 }
 
 -- Every key GaarBagsForeverDB may hold; anything else is cleared on load.
@@ -4044,7 +4044,7 @@ function ns.ResetLabelColors()
     if not db or not ns.Vendor or not ns.Auction then return end
     db.vendorColor = ns.Vendor.SanitizeColor(nil, ns.Vendor.DEFAULT_COLOR)
     db.auctionColor = ns.Vendor.SanitizeColor(nil, ns.Auction.DEFAULT_COLOR)
-    Print("price colours reset (vendor white, auction light blue).")
+    Print("price colours reset (vendor white, auction orange).")
     if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
 end
 
@@ -4290,6 +4290,7 @@ local function BindSavedVariables()
     if type(db.auctionPrice) ~= "boolean" then db.auctionPrice = true end
     if ns.Vendor and ns.Auction then
         db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
+        if ns.Auction.IsOldDefault(db.auctionColor) then db.auctionColor = nil end   -- the pre-1.19 default (light blue)
         db.auctionColor = ns.Vendor.SanitizeColor(db.auctionColor, ns.Auction.DEFAULT_COLOR)
     end
     db.bagScale = ns.BagScale and ns.BagScale.Sanitize(db.bagScale) or 1

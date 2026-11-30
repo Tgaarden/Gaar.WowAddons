@@ -1,9 +1,9 @@
 -- GaarBagsForever: auction price on every bag item button (since 1.15.0).
 --
 -- The lowest buyout per ONE item, as the optional third-party addon Auctionator has recorded it,
--- in the top-right corner of each item button: largest coin only, floored, in the coin's colour
--- ("1g", "35s", "8c" - the same format as the vendor price, top-left). A price Auctionator has not
--- seen for more than 3 days is drawn dim grey-blue. Without Auctionator, or without a price (or for a
+-- in the top-left corner of each item button: largest coin only, floored, in the coin's colour
+-- ("1g", "35s", "8c" - the same format as the vendor price, bottom-left). A price Auctionator has not
+-- seen for more than 3 days is drawn dimmed. Without Auctionator, or without a price (or for a
 -- soulbound item), nothing is shown.
 --
 -- Only Auctionator's PUBLIC API (Auctionator.API.v1) is used, every call inside pcall: Auctionator
@@ -20,10 +20,21 @@ ns.Auction = Auction
 
 local CALLER = "GaarBagsForever"
 local STALE_DAYS = 3
--- The number: light blue (66ccff) by default, the player can change it (the main file binds
+-- The number: orange (ff9933) by default, the player can change it (the main file binds
 -- Auction.GetColor to the saved setting). A price older than 3 days is drawn in the same colour
--- desaturated 50% toward its own brightness and dimmed to 70% (Auction.Stale).
-Auction.DEFAULT_COLOR = { 0.40, 0.80, 1.00 }
+-- desaturated 50% toward its own brightness and dimmed to 70% (Auction.Stale). Until 1.18 the
+-- default was light blue (66ccff): a saved colour equal to that is the old default, not a choice
+-- (Auction.IsOldDefault), and moves to the new one.
+Auction.DEFAULT_COLOR = { 1.00, 0.60, 0.20 }
+Auction.OLD_DEFAULT = { 0.40, 0.80, 1.00 }
+
+function Auction.IsOldDefault(c)
+    if type(c) ~= "table" then return false end
+    for i = 1, 3 do
+        if type(c[i]) ~= "number" or math.abs(c[i] - Auction.OLD_DEFAULT[i]) > 0.005 then return false end
+    end
+    return true
+end
 Auction.GetColor = function() return Auction.DEFAULT_COLOR end
 
 function Auction.Stale(c)
@@ -85,8 +96,8 @@ end
 local function GetFontString(button)
     local fs = fontStrings[button]
     if fs then return fs end
-    -- Top-right, right-aligned, same layer and font as the vendor label (top-left).
-    fs = ns.Vendor and ns.Vendor.NewLabel(button, "TOPRIGHT", -2, "RIGHT")
+    -- Top-left, left-aligned, same layer and font as the vendor label (bottom-left).
+    fs = ns.Vendor and ns.Vendor.NewLabel(button, "TOPLEFT", -2, "LEFT")
     if not fs then return nil end
     fontStrings[button] = fs
     ns.Vendor.auctionFS[button] = fs

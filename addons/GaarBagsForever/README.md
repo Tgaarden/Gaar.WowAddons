@@ -85,29 +85,30 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   item, or when the one character has it in more than one place. Turn it off with `/gbf counts off`
   or the **Item counts in tooltip** checkbox in the GaarForever hub.
 - **Vendor price on the item buttons (since 1.14, on by default).** Every bag, bank and Combined
-  Backpack item with a sell value shows the price of ONE item in the top-left corner of its
+  Backpack item with a sell value shows the price of ONE item in the bottom-left corner of its
   button: the largest coin only, rounded down, followed by its coin icon (`1g`, `35s`, `8c`). Items
   without a sell price show nothing; an item that is not cached yet gets its price as soon as the
   client delivers it. Hover a stack and both price labels on that button show the value of the whole stack (per-unit price times the count) until the mouse leaves. The game's own tooltip already shows the stack total, so Bags adds no tooltip line. Turn it off with `/gbf vendor off` or the
-  **Vendor price on bag items** checkbox in the bags menu. The labels and the strip live on a mouse-transparent overlay frame on each item button. Lives in `VendorPrice.lua`.
-- **Auction price on the item buttons (since 1.15, on by default).** The top-right corner of every item
+  **Vendor price on bag items** checkbox in the bags menu. The labels and the backdrop live on a mouse-transparent overlay frame on each item button. Lives in `VendorPrice.lua`.
+- **Auction price on the item buttons (since 1.15, on by default).** The top-left corner of every item
   button shows the lowest buyout per item (largest coin only, same format and colours as the vendor
-  price), read from the **Auctionator** addon's public API. It is grey when Auctionator has not seen the
+  price), read from the **Auctionator** addon's public API. It is drawn dimmed when Auctionator has not seen the
   item in the auction house for more than 3 days, and nothing is shown for items without a price or for
   soulbound items. **Auctionator is an optional dependency**: without it the feature silently shows
   nothing. The display refreshes when Auctionator's data updates and when the auction house closes. Turn it
   off with `/gbf ah off` or the **Auction price on bag items (Auctionator)** checkbox in the bags menu.
   Lives in `AuctionPrice.lua`.
-- **Readable price labels (since 1.17).** Both labels sit on a dark strip across the top of the item button
-  and use a smaller (9px) outlined font. The coin is an inline coin icon after the number. The vendor
-  price is white and the auction price light blue by default; change either with **Vendor price colour...** /
-  **Auction price colour...** in the bags menu or in the hub settings (**Reset price colours** puts them back).
-  A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed. If both
-  labels do not fit side by side on a button (for example a stack value while hovering), the vendor
-  price moves to a second row under the auction price and the strip grows to cover both rows; nothing is hidden.
-  While you hover a stack, the strip becomes a dark backdrop over the whole button (the count and the padlock are dimmed
-  beneath it) and the labels grow to 12px (stepping down to 11 and 10 if they still do not fit); leaving the button restores
-  the 9px labels and the top strip.
+- **Readable price labels (since 1.17, layout since 1.19).** The auction price is at the top-left of the item
+  button and the vendor price at the bottom-left (both left-aligned; the stack count stays bottom-right), so the two
+  never compete for room. Both sit on one dark backdrop that covers the left half of the button, full height; a
+  label wider than that widens the backdrop to the label plus its 2px inset and 3px. The font is a smaller (9px)
+  outlined one and the coin is an inline coin icon after the number. The vendor price is white and the auction price
+  orange (ff9933) by default; change either with **Vendor price colour...** / **Auction price colour...** in the bags
+  menu or in the hub settings (**Reset price colours** puts them back; a saved light-blue 66ccff from 1.18 and older
+  counts as the old default and moves to the orange). A stale auction price (older than 3 days) uses your auction
+  colour, desaturated and dimmed. While you hover a stack the labels grow to 12px (stepping down to 11 and 10 until
+  each fits the button's width) on the same backdrop; the count and the padlock are dimmed beneath it. Leaving the
+  button restores the 9px labels.
   Since 1.18.6 the hover is switched on two ways: by the item button's own mouse-over (HookScript
   OnEnter/OnLeave) and by the item tooltip (when GameTooltip shows a bag item and its owner is that button;
   it ends when the tooltip hides and the mouse has left the button). The overlay is checked on every redraw:

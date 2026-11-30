@@ -234,8 +234,8 @@ do
     eq(VD.FONT_MIN, 8, "font min 8"); eq(VD.FONT_MAX, 16, "font max 16"); eq(VD.FONT_DEFAULT, 12, "font default 12"); eq(VD.GetFontSize(), 12, "default size 12")
     eq(VD.GetHoverFontSize, nil, "no separate hover font size")
     eq(VD.ClampSize(3), 8, "clamped up to 8"); eq(VD.ClampSize(99), 16, "clamped down to 16"); eq(VD.ClampSize("x"), 12, "junk -> default 12"); eq(VD.ClampSize(11.6), 12, "rounded")
-    eq(VD.Format("5s", "s", 14), "5s", "letters: the whole label is one colour (no coin colours)")
-    eq(VD.Format("1g", "g", 14), "1g", "gold letter plain"); eq(VD.Format("69c", "c", 14), "69c", "copper letter plain")
+    eq(VD.Format("5s", "s", 14), "5|cffc7c7cfs|r", "letters: number plain, the letter in the silver colour")
+    eq(VD.Format("1g", "g", 14), "1|cffffd700g|r", "gold letter"); eq(VD.Format("69c", "c", 14), "69|cffeda55fc|r", "copper letter")
     VD.CoinText = function() return false end
     eq(VD.Format("5s", "s", 14), "5|TInterface\\MoneyFrame\\UI-SilverIcon:14:14:1:0|t", "icons: the icon follows the font size")
     eq(VD.Format("5s", "s", 9), "5|TInterface\\MoneyFrame\\UI-SilverIcon:9:9:1:0|t", "icon size 9")
@@ -249,10 +249,10 @@ do
     local vl = bb.all[1]; local cl = bb.all[2]
     local function TW(sz, text) return #(tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * sz * 0.9 end
     vl.wfn = TW; cl.wfn = TW; VD.ClearSizeCache(); VD.Finish(bb)
-    eq(vl.fsize, 9, "size 9: the stack string '135g' (4 chars) needs it, '13g' alone would allow 10"); eq(vl.text, "13g", "per-unit string shown")
+    eq(vl.fsize, 9, "size 9: the stack string '135g' (4 chars) needs it, '13g' alone would allow 10"); eq(vl.text, "13|cffffd700g|r", "per-unit string shown")
     hooks.OnEnter()
-    eq(vl.fsize, 9, "hover: the SAME size, nothing jumps"); eq(vl.text, "135g", "hover: stack total (135040 x 10 = 135g)")
-    hooks.OnLeave(); eq(vl.fsize, 9, "leave: same size"); eq(vl.text, "13g", "leave: per unit again")
+    eq(vl.fsize, 9, "hover: the SAME size, nothing jumps"); eq(vl.text, "135|cffffd700g|r", "hover: stack total (135040 x 10 = 135g)")
+    hooks.OnLeave(); eq(vl.fsize, 9, "leave: same size"); eq(vl.text, "13|cffffd700g|r", "leave: per unit again")
     VD.GetFontSize = function() return 8 end; VD.ClearSizeCache(); VD.Finish(bb); eq(vl.fsize, 8, "the chosen size is the cap: 8 even though 9 fits")
     VD.GetFontSize = function() return 16 end; vl.wfn = nil; cl.wfn = nil; VD.ClearSizeCache(); VD.Finish(bb); eq(vl.fsize, 10, "chosen 16: capped by what fits (3 rows of 10 in 37px)")
     VD.GetFontSize = function() return 12 end
@@ -317,8 +317,8 @@ do
     l.wfn = TW; VS.ClearSizeCache(); VS.Update(sb, 0, 1)
     eq(l.fsize, 9, "ON: '135g' (4 chars) decides the size: 9 (33 px wide)")
     VS.StackPrice = function() return false end; VS.ClearSizeCache(); VS.Update(sb, 0, 1)
-    eq(l.text, "13g", "OFF: per item again"); eq(l.fsize, 9, "OFF: the larger of per-unit/stack decides: same 9")
-    hooks.OnEnter(); eq(l.text, "135g", "OFF: stack total on hover"); eq(l.fsize, 9, "OFF: same size on hover"); hooks.OnLeave()
+    eq(l.text, "13|cffffd700g|r", "OFF: per item again"); eq(l.fsize, 9, "OFF: the larger of per-unit/stack decides: same 9")
+    hooks.OnEnter(); eq(l.text, "135|cffffd700g|r", "OFF: stack total on hover"); eq(l.fsize, 9, "OFF: same size on hover"); hooks.OnLeave()
     -- a count-1 item and ON: a wide per-unit '1234g' does not matter for a stack, but is measured for the count-1 item itself
     VS.StackPrice = function() return true end; VS.CoinText = function() return false end
 end

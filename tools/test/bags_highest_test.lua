@@ -64,7 +64,7 @@ eq(shown(al), true, "vendor 0: auction shown"); eq(vl, nil, "vendor 0: no vendor
 vendorPrice[6], auctionPrice[6], count[6] = 10, 5, 20   -- stack mode: both multiplied alike
 V.StackPrice = function() return true end
 vl, al = Draw(6)
-eq(shown(vl), true, "stack mode: vendor higher still shown"); eq(vl.text, "2s", "stack mode: the stack total is shown (10c x 20 = 200c = 2s)")
+eq(shown(vl), true, "stack mode: vendor higher still shown"); eq(vl.text, "2|cffc7c7cfs|r", "stack mode: the stack total is shown (10c x 20 = 200c = 2s)")
 eq(shown(al), false, "stack mode: auction hidden")
 auctionPrice[6] = 50
 vl, al = Draw(6); eq(shown(al), true, "stack mode: auction higher shown"); eq(shown(vl), false, "stack mode: vendor hidden")

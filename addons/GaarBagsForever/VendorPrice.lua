@@ -60,12 +60,15 @@ Vendor.CountRowOn = function() return false end  -- replaced by the main file (s
 Vendor.RIGHT_X_TEXT, Vendor.RIGHT_X_ICON = 0, -1
 Vendor.ICON_OFFSET_LEFT, Vendor.ICON_OFFSET_RIGHT = 1, -2
 
--- "13g" + "g": with letters (the default) the whole label, letter included, is the label colour (one colour); with icons the number is followed by the coin's inline texture, as
+local COIN_HEX = { g = "ffd700", s = "c7c7cf", c = "eda55f" }
+
+-- "13g" + "g": with letters (the default) the number keeps the label colour and only the letter takes the coin's colour; with icons the number is followed by the coin's inline texture, as
 -- high as the font. size: the font height in px.
 function Vendor.Format(text, key, size)
     size = size or Vendor.ClampSize(Vendor.GetFontSize())
     if Vendor.CoinText() then
-        return text   -- one colour for the whole label, the letter included (1.22.1)
+        -- Only the letter takes the coin's colour (inline escape, survives SetFontObject); the number keeps the label colour.
+        return text:sub(1, -2) .. "|cff" .. COIN_HEX[key] .. text:sub(-1) .. "|r"
     end
     return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":" .. (Vendor.Side() == "right" and Vendor.ICON_OFFSET_RIGHT or Vendor.ICON_OFFSET_LEFT) .. ":0|t"
 end

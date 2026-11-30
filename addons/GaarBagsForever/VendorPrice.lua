@@ -114,6 +114,9 @@ Vendor.ClearSizeCache = ClearSizes
 local blizzHidden = setmetatable({}, { __mode = "k" })  -- button -> Blizzard's own count is at alpha 0 now
 local stacked
 local hoverBig = setmetatable({}, { __mode = "k" })   -- button -> hovered stack (the darker backdrop)
+local totalCache = {}                                    -- itemID -> count in the bags (false: unknown)
+local totalOf = setmetatable({}, { __mode = "k" })       -- button -> all in the bags, when more than this stack
+local hoverTotal = setmetatable({}, { __mode = "k" })    -- button -> hovered and totalOf set: show the total now
 
 -- Outlined copies of the number font, one per size (9 for the normal labels, 12/11/10 on hover).
 local fonts = {}
@@ -314,7 +317,9 @@ function Vendor.Finish(button)
     local bw, bh = Width(button), Height(button)
     local big = hoverBig[button] and true or false
     local n = countOf[button]
-    local rowOn = (vOn or aOn) and Vendor.CountRowOn() and n and n > 1 and true or false
+    local total = totalOf[button]
+    local shownN = hoverTotal[button] and total or n       -- the count row shows the total while hovered
+    local rowOn = (vOn or aOn) and Vendor.CountRowOn() and shownN and shownN > 1 and true or false
     local cfs = counts[button]
     if rowOn and not cfs then
         cfs = Vendor.NewLabel(button, "LEFT", 0, "LEFT")
@@ -351,14 +356,16 @@ function Vendor.Finish(button)
     for _, fs in ipairs({ v or false, a or false }) do
         if fs and fs.wanted and not fs.suppressed and fs.unitT then live[#live + 1] = fs end
     end
-    local countText = rowOn and string.format(Vendor.COUNT_FORMAT, n) or ""
+    local countText = rowOn and string.format(Vendor.COUNT_FORMAT, shownN) or ""
+    -- measured: the longer of the normal and the hover count, so the size is the same in both modes
+    local countMeasure = rowOn and string.format(Vendor.COUNT_FORMAT, math.max(n or 0, total or 0)) or ""
     local layout3 = Vendor.CountRowOn() and true or false
     local maxSize = Vendor.ClampSize(Vendor.GetFontSize())
     local stackOn = Vendor.StackPrice() and true or false
     local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", stackOn and "s" or "u", countText, layout3 and "3" or "2", maxSize,
-        layout3 and "" or tostring(n or 0), highest and "h" or "b", right and "r" or "l" }
+        layout3 and "" or tostring(n or 0), highest and "h" or "b", right and "r" or "l", countMeasure }
     for _, fs in ipairs(live) do
-        sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
+        sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "") .. "/" .. (fs.totalT or "-") .. (fs.totalK or "")
     end
     local sig = table.concat(sigParts, "|")
     local cached = sizeCache[button]
@@ -373,6 +380,7 @@ function Vendor.Finish(button)
                 -- Stack price on: only the stack strings are ever shown (a count-1 item has just its unit string).
                 local variants = stackOn and { { fs.stackT or fs.unitT, fs.stackT and fs.stackK or fs.unitK } }
                     or { { fs.unitT, fs.unitK }, { fs.stackT, fs.stackK } }
+                if fs.totalT then variants[#variants + 1] = { fs.totalT, fs.totalK } end   -- the hover total
                 for _, variant in ipairs(variants) do
                     if variant[1] then
                         fs:SetText(Vendor.Format(variant[1], variant[2], sz))
@@ -382,7 +390,7 @@ function Vendor.Finish(button)
             end
             if rowOn then
                 if font and type(cfs.SetFontObject) == "function" then pcall(cfs.SetFontObject, cfs, font) end
-                cfs:SetText(countText)
+                cfs:SetText(countMeasure)
                 widest = math.max(widest, TextWidth(cfs)); tallest = math.max(tallest, TextHeight(cfs, sz))
             end
             local fitsW = bw <= 0 or widest <= bw - 4
@@ -626,19 +634,45 @@ stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack valu
 Vendor.HighestOnly = function() return false end  -- replaced by the main file (setting highestOnly)
 Vendor.Side = function() return "left" end   -- replaced by the main file (setting priceSide)
 Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)
+-- Hover total (since 1.27.0): hovering a BAG button shows the value of ALL the item's count in the bags
+-- (C_Item.GetItemCount(id, false): no bank, the reagent bag counts as bags). Bank buttons keep the stack
+-- multiplier (the simpler choice). Counts are plain numbers, cached per itemID until BAG_UPDATE_DELAYED.
+function Vendor.ClearTotals() for k in pairs(totalCache) do totalCache[k] = nil end end
+
+local function BagTotal(id)
+    local cached = totalCache[id]
+    if cached ~= nil then return cached or nil end
+    local f = (type(_G.C_Item) == "table" and _G.C_Item.GetItemCount) or _G.GetItemCount
+    local n
+    if type(f) == "function" then
+        local ok, r = pcall(f, id, false)
+        if ok then n = PlainNumber(r) end
+    end
+    totalCache[id] = n or false
+    return n
+end
+
 function Vendor.Multiplier(button, info)
-    stacked[button], hoverBig[button] = false, false
+    stacked[button], hoverBig[button], totalOf[button], hoverTotal[button] = false, false, nil, false
     local n = PlainNumber(info and info.stackCount)
-    if not n or n <= 1 then return 1 end
     local hov = Vendor.hovered == button
-    hoverBig[button] = hov
+    local id = PlainNumber(info and info.itemID)
+    local at = slotOf[button]
+    local bag = at and at[1]
+    if id and n and type(bag) == "number" and bag >= 0 and bag <= 5 then
+        local total = BagTotal(id)
+        if total and total > n then totalOf[button] = total end
+    end
+    hoverBig[button] = hov and ((n and n > 1) or totalOf[button] ~= nil) and true or false
+    if hov and totalOf[button] then hoverTotal[button] = true; return totalOf[button] end
+    if not n or n <= 1 then return 1 end
     if hov or Vendor.StackPrice() then stacked[button] = true; return n end
     return 1
 end
 
 -- Gives a label its two strings (per unit, and for the whole stack when there is one) and says which one
 -- it shows now (stackMode). False when there is no price to show.
-function Vendor.Stage(fs, price, info, stackMode)
+function Vendor.Stage(fs, price, info, stackMode, button)
     if not fs then return false end
     local ut, uk = Vendor.Compact(price)
     if not ut then return false end
@@ -646,7 +680,11 @@ function Vendor.Stage(fs, price, info, stackMode)
     local st, sk
     if n and n > 1 then st, sk = Vendor.Compact(price * n) end
     fs.unitT, fs.unitK, fs.stackT, fs.stackK = ut, uk, st, sk
-    if stackMode and st then fs.raw, fs.key = st, sk else fs.raw, fs.key = ut, uk end
+    local total = button and totalOf[button]
+    fs.totalT, fs.totalK = nil, nil
+    if total then fs.totalT, fs.totalK = Vendor.Compact(price * total) end
+    if button and hoverTotal[button] and fs.totalT then fs.raw, fs.key = fs.totalT, fs.totalK
+    elseif stackMode and st then fs.raw, fs.key = st, sk else fs.raw, fs.key = ut, uk end
     fs.price = PlainNumber(price)
     fs.wanted = true
     return true
@@ -670,7 +708,7 @@ function Vendor.Update(button, bag, slot)
     Vendor.Multiplier(button, info)
     if not Vendor.Compact(price) then return HideText(button) end
     local fs = GetFontString(button)
-    if not Vendor.Stage(fs, price, info, stacked[button]) then
+    if not Vendor.Stage(fs, price, info, stacked[button], button) then
         if fs then fs.wanted = false end
         return HideText(button)
     end
@@ -685,7 +723,9 @@ local frame = type(_G.CreateFrame) == "function" and _G.CreateFrame("Frame") or 
 if frame then
     local scheduled = false
     pcall(frame.RegisterEvent, frame, "GET_ITEM_INFO_RECEIVED")
-    frame:SetScript("OnEvent", function(_, _, itemID)
+    pcall(frame.RegisterEvent, frame, "BAG_UPDATE_DELAYED")
+    frame:SetScript("OnEvent", function(_, event, itemID)
+        if event == "BAG_UPDATE_DELAYED" then Vendor.ClearTotals(); return end
         itemID = PlainNumber(itemID)
         if not itemID or not pending[itemID] or scheduled then return end
         scheduled = true

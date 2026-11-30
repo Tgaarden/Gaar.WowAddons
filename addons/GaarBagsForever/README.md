@@ -116,6 +116,10 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   rows must fit above it. The backdrop is unchanged.
   The price labels ignore the button's own alpha (since 1.26.0: the search filter and the like fade the icon, not the prices), and the font
   uses OUTLINE instead of THICKOUTLINE at size 11 and below so small glyphs keep their fill.
+  **Hover total (since 1.27.0):** while you hover a bag item (bags and reagent bag, not the bank), its labels show the price times the TOTAL count of
+  that item in your bags (`C_Item.GetItemCount(id, false)`, e.g. a stack of 20 worth 16s with 55 in the bags shows 44s), in both stack-price modes;
+  with the count row on, the middle row shows the total (`55`). Bank buttons keep the stack value. The counts are cached per item until
+  `BAG_UPDATE_DELAYED`, and the font size is measured on the larger hover strings so it is the same in normal and hover mode.
   **Price font size** (8-16, `/gbf font <8-16>`, default 12) is the MAXIMUM: each button uses one size for all its
   labels, the same in normal and hover mode: the largest up to your choice at which the longer of the per-unit and
   stack strings fits the button's width minus 4 and the rows fit (three rows: the height minus 4; two rows: the band from

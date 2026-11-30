@@ -129,7 +129,7 @@ function Auction.Update(button, bag, slot)
     ns.Vendor.Multiplier(button, info)
     if not ns.Vendor.Compact(price) then return HideText(button) end
     local fs = GetFontString(button)
-    if not ns.Vendor.Stage(fs, price, info, ns.Vendor.IsStacked(button)) then
+    if not ns.Vendor.Stage(fs, price, info, ns.Vendor.IsStacked(button), button) then
         if fs then fs.wanted = false end
         return HideText(button)
     end

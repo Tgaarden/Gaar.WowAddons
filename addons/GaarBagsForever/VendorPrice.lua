@@ -57,7 +57,7 @@ Vendor.CountRowOn = function() return false end  -- replaced by the main file (s
 -- by about 1px, so text sits at 0 for its last glyph to end about 1px from the edge; the icon ends at -1.
 -- The inline coin icon's own x-offset (the 4th value of |T...|t): 1 on the left as always; on the right -2 closes the
 -- gap the icon's transparent left margin leaves after the digits (1.26.1).
-Vendor.RIGHT_X_TEXT, Vendor.RIGHT_X_ICON = 0, -1
+Vendor.RIGHT_X_TEXT, Vendor.RIGHT_X_ICON = 3, -1
 Vendor.ICON_OFFSET_LEFT, Vendor.ICON_OFFSET_RIGHT = 1, -2
 
 local COIN_HEX = { g = "ffd700", s = "c7c7cf", c = "eda55f" }

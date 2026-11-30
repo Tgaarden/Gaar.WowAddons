@@ -162,7 +162,7 @@ do
         for i, l in ipairs(b.all) do eq(#l.pts, 1, "right again/" .. mode .. ": label " .. i .. " one point") end
     end
     -- the constants: text ends nearer the edge than the icon inset, per mode
-    eq(V.RIGHT_X_TEXT, 0, "RIGHT_X_TEXT"); eq(V.RIGHT_X_ICON, -1, "RIGHT_X_ICON"); eq(V.ICON_OFFSET_RIGHT, -2, "ICON_OFFSET_RIGHT")
+    eq(V.RIGHT_X_TEXT, 3, "RIGHT_X_TEXT"); eq(V.RIGHT_X_ICON, -1, "RIGHT_X_ICON"); eq(V.ICON_OFFSET_RIGHT, -2, "ICON_OFFSET_RIGHT")
     V.Side = function() return "left" end; V.CoinText = function() return true end
 end
 

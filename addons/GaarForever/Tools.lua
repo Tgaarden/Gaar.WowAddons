@@ -49,6 +49,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.111"] = "notes for GaarFishingForever 1.8.0 and GaarMapsForever 1.9.0: the hub now knows the Fishing skill each classic zone needs (GaarForever.FishingRequirement) and learns it per zone; the map shows it next to the zone level range, and /gfish zone says if you need more skill",
+        ["3.2.112"] = "notes for GaarBagsForever 1.19.0: price labels on the left of the item (auction on top, vendor at the bottom) over a half-width dark backdrop; default colours white (vendor) and orange (auction)",
         ["3.2.110"] = "notes for GaarBagsForever 1.18.6: hovering a stack no longer depends on the item button's own mouse script alone; the item tooltip switches the stack price on too, the overlay is kept mouse-free and above the button on every redraw, and /gbf hover tells what the hover did last",
         ["3.2.109"] = "notes for GaarBagsForever 1.18.5: the price overlay frame now explicitly takes neither mouse clicks nor mouse motion, so hover (tooltip and the stack price) stays on the item button; hover errors are kept for diagnosis",
         ["3.2.108"] = "notes for GaarBagsForever 1.18.4: price labels and backdrop now sit on their own overlay frame, so the hover backdrop covers the whole item and the stack count is dimmed under it",

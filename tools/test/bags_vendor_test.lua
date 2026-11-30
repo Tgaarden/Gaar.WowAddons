@@ -37,8 +37,8 @@ local function Button(w) local b = { w = w }
     function b:GetWidth() return self.w or 0 end
     function b:GetHeight() return self.hgt or self.w or 0 end
     function b:CreateTexture() local t = { shown = false }
-        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint() self.full = false end function t:SetHeight(h) self.h = h end
-        function t:ClearAllPoints() end function t:SetAllPoints(o) self.full = true; self.allOf = o end
+        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint(p) self.pts = self.pts or {}; self.pts[p] = true end function t:SetWidth(w) self.w = w end
+        function t:ClearAllPoints() end function t:SetAllPoints(o) self.full = true end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         b.strip = t; return t end
     return b end
@@ -61,29 +61,29 @@ V.Update(b1, 0, 1); eq(b1.fs.shown, false, "off hides"); eq(b1.strip.shown, fals
 V.IsOn = function() return true end
 V.Update(b1, nil, nil); eq(b1.fs.shown, false, "off-screen button hides")
 
--- Colours: sanitize and defaults; the fit rule (two rows when side by side does not fit).
+-- Colours: sanitize and defaults.
 local d = { 1, 1, 1 }
 eq(V.SanitizeColor(nil, d)[1], 1, "nil -> default"); eq(V.SanitizeColor({ 2, 0, 0 }, { 0.4, 0.8, 1 })[1], 0.4, "out of range -> default")
 eq(V.SanitizeColor({ 0.1, 0.2, 0.3 }, d)[3], 0.3, "valid kept"); eq(V.SanitizeColor("x", d)[2], 1, "junk -> default")
-eq(V.Fits(15, 15, 37), true, "3+3 chars fit 37px"); eq(V.Fits(18, 18, 37), false, "wider labels do not fit")
+eq(V.Fits, nil, "no fit rule any more: the labels sit on separate rows")
 local nb = Button(37); local vfs = FS(); vfs.w, vfs.wanted = 18, true
 local ab = FS(); ab.w, ab.wanted = 18, true
 nb.fs = nil
 V.auctionFS[nb] = ab
-do -- both wanted, too wide: two rows, nothing hidden
+do -- both labels wanted: separate rows on the left, one left-half backdrop, widened for a wide label
     slots[1] = { itemID = 10, hyperlink = "item:10" }
     V.Update(nb, 0, 1); nb.fs.w = 18
     V.auctionFS[nb] = ab
     V.Finish(nb)
-    eq(nb.fs.shown, true, "vendor still shown when both do not fit"); eq(ab.shown, true, "auction shown"); eq(nb.strip.shown, true, "strip on")
-    eq(nb.fs.at[1], "TOPLEFT", "vendor top-left"); eq(nb.fs.at[3], -14, "vendor on row 2"); eq(nb.strip.h, 26, "strip covers two rows")
-    nb.fs.w = 15; ab.w = 15; V.Finish(nb)
-    eq(nb.fs.at[3], -2, "fits again: back on row 1"); eq(nb.strip.h, 13, "single-height strip again"); eq(nb.fs.shown and ab.shown, true, "both shown on one row")
-    nb.fs.w = 18; ab.w = 18; V.Finish(nb); eq(nb.fs.at[3], -14, "too wide again: row 2")
-    ab.wanted = false; V.Finish(nb); eq(nb.fs.at[3], -2, "auction gone: vendor on row 1"); eq(nb.strip.h, 13, "single strip with one label")
+    eq(nb.fs.shown, true, "vendor shown"); eq(ab.shown, true, "auction shown"); eq(nb.strip.shown, true, "backdrop on")
+    eq(nb.fs.at[1], "BOTTOMLEFT", "vendor bottom-left"); eq(nb.fs.at[2], 2, "vendor inset x"); eq(nb.fs.at[3], 2, "vendor inset y")
+    eq(nb.strip.pts.TOPLEFT and nb.strip.pts.BOTTOMLEFT, true, "backdrop from the top-left to the bottom-left")
+    eq(nb.strip.w, 23, "label 18 wide: backdrop widened to 18 + 2 inset + 3")
+    nb.fs.w = 10; ab.w = 10; V.Finish(nb); eq(nb.strip.w, 18.5, "narrow labels: exactly the left half of a 37px button")
+    ab.wanted = false; V.Finish(nb); eq(nb.strip.shown, true, "one label: backdrop stays"); eq(nb.strip.w, 18.5, "one label: same half")
     nb.fs.wanted = true; V.Finish(nb)
     eq(nb.fs.shown, true, "vendor alone shows")
-    nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: strip hidden")
+    nb.fs.wanted = false; V.Finish(nb); eq(nb.strip.shown, false, "both empty: backdrop hidden")
 end
 
 -- Hover (stack mode): full backdrop, big font stepping down 12/11/10 to fit, restore on leave.
@@ -100,18 +100,18 @@ do
     local function W(sz) return sz * 1.5 end            -- label width at a font size
     VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
     local vfs = hb.all[1]; vfs.wfn = W; VH.auctionFS[hb].wfn = W; VH.Finish(hb)
-    eq(hb.strip.h, 13, "normal: top strip 13px"); eq(vfs.size, 9, "normal: 9px labels"); eq(hb.strip.alpha, 0.6, "normal strip alpha")
+    local afs = VH.auctionFS[hb]
+    eq(afs.at[1], "TOPLEFT", "auction top-left"); eq(afs.at[3], -2, "auction y -2"); eq(vfs.at[1], "BOTTOMLEFT", "vendor bottom-left")
+    eq(hb.strip.w, 18.5, "normal: left-half backdrop"); eq(vfs.size, 9, "normal: 9px labels"); eq(hb.strip.alpha, 0.6, "backdrop alpha 0.6")
     hooks.OnEnter()
-    eq(hb.strip.full, true, "hover: backdrop covers the whole button (SetAllPoints)"); eq(hb.strip.alpha, 0.65, "hover backdrop alpha")
-    eq(vfs.size, 12, "hover: 12px labels"); eq(VH.auctionFS[hb].size, 12, "hover: auction 12px")
-    eq(vfs.at[3], -2 - 15, "hover: two rows at 12px (stack widths do not fit side by side), row height 15")
-    VH.auctionFS[hb].wfn = function(sz) return sz * 4 end; vfs.wfn = function(sz) return sz * 4 end   -- 48 at 12 > 33
-    VH.Finish(hb); eq(vfs.size, 10, "too wide even on two rows: steps down to 10")
-    vfs.wfn = W; VH.auctionFS[hb].wfn = W
+    eq(hb.strip.w, 23, "hover: same half backdrop, widened to the 12px labels (18 + 5)"); eq(hb.strip.alpha, 0.6, "hover: same alpha")
+    eq(vfs.size, 12, "hover: 12px labels"); eq(afs.size, 12, "hover: auction 12px")
+    afs.wfn = function(sz) return sz * 4 end; vfs.wfn = function(sz) return sz * 4 end   -- 48 at 12 > 33
+    VH.Finish(hb); eq(vfs.size, 10, "too wide: steps down to 10"); eq(hb.strip.w, 45, "backdrop follows the widest label (40 + 5)")
+    vfs.wfn = W; afs.wfn = W
     hooks.OnLeave()
-    eq(hb.strip.full, false, "leave: top strip again"); eq(hb.strip.h, 13, "leave: 13px strip again"); eq(vfs.size, 9, "leave: 9px labels again"); eq(hb.strip.alpha, 0.6, "leave: strip alpha restored")
-    eq(vfs.at[3], -2, "leave: back on one row")
-    slots[1].stackCount = 1; hooks.OnEnter(); eq(hb.strip.h, 13, "count 1: hover changes nothing"); hooks.OnLeave()
+    eq(hb.strip.w, 18.5, "leave: half backdrop again"); eq(vfs.size, 9, "leave: 9px labels again")
+    slots[1].stackCount = 1; hooks.OnEnter(); eq(vfs.size, 9, "count 1: hover changes nothing"); hooks.OnLeave()
     _G.Auctionator = nil
 end
 
@@ -141,10 +141,10 @@ do
     eq(type(obHooks.OnEnter), "function", "OnEnter hooked on the button"); eq(made.hooked, nil, "nothing hooked on the overlay"); eq(made.scripted, nil, "no scripts set on the overlay")
     eq(made.click, false, "overlay: clicks off"); eq(made.motion, false, "overlay: mouse motion off")
     obHooks.OnEnter()
-    eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.full, true, "hover via OnEnter: full backdrop")
+    eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.w, 18.5, "hover via OnEnter: half backdrop")
     eq(ob.all[1].size, 12, "hover via OnEnter: big labels"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
     eq(nsO.Vendor.lastError, nil, "no error in the hover path")
-    obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.full, false, "leave: top strip")
+    obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.w, 18.5, "leave: half backdrop")
     slots[1].stackCount = 1; eq(made.all, ob, "overlay covers the button"); eq(made.level, 7, "overlay 2 levels above the button")
     eq(made.mouse, false, "overlay takes no mouse"); eq(made.shown, true, "overlay shown with a label")
     nsO.Vendor.IsOn = function() return false end

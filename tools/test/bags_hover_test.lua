@@ -18,9 +18,9 @@ local blocked = 0          -- protected-frame calls made in combat (ADDON_ACTION
 local function Region(kind)
     local r = { kind = kind, shown = false }
     function r:SetDrawLayer() end function r:SetJustifyH() end function r:SetWordWrap() end
-    function r:SetPoint() self.full = false end function r:ClearAllPoints() end function r:SetAllPoints() self.full = true end
+    function r:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function r:ClearAllPoints() end function r:SetAllPoints() self.full = true end
     function r:Show() self.shown = true end function r:Hide() self.shown = false end
-    function r:SetTextColor() end function r:SetFontObject() end function r:SetWidth() end function r:SetHeight(h) self.h = h end
+    function r:SetTextColor() end function r:SetFontObject() end function r:SetWidth(w) self.w = w end function r:SetHeight(h) self.h = h end
     function r:SetColorTexture(_, _, _, a) self.alpha = a end
     function r:SetText(t) self.text = t; self.size = tonumber(tostring(t):match(":(%d+):%d+:1:0")) end
     function r:GetStringWidth() return (self.size or 9) * 1.5 end
@@ -128,10 +128,10 @@ eq(o1.level, 7, "overlay 2 levels above the button")
 eq(o1.mouse, false, "overlay takes no mouse"); eq(o1.propMotion, true, "overlay passes motion on"); eq(o1.propClicks, true, "overlay passes clicks on")
 MoveMouse(b1)
 eq(focus, b1, "mouse focus is the button, not the overlay above it")
-eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).size, 12, "stack mode: 12px label"); eq(o1.tex.full, true, "stack mode: full backdrop")
+eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).size, 12, "stack mode: 12px label"); eq(o1.tex.w, 23, "stack mode: half backdrop widened to the 12px label")
 eq(V.diag.tipEnters >= 1 and V.diag.enters >= 1, true, "both sources saw the enter")
 MoveMouse(nil)
-eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).size, 9, "leave: 9px again"); eq(o1.tex.full, false, "leave: top strip")
+eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).size, 9, "leave: 9px again"); eq(o1.tex.w, 18.5, "leave: half backdrop again"); eq(VendorLabel(b1).at[1], "BOTTOMLEFT", "vendor label bottom-left")
 
 -- Something turns the overlay's mouse on (another addon, a template): the next redraw turns it off,
 -- and even before that the motion propagates to the button.

@@ -1,8 +1,8 @@
 -- GaarBagsForever: vendor sell price on every bag item button (since 1.14.0).
 --
--- A small coin amount in the top-left corner of each item button that has a sell value: the
+-- A small coin amount in the bottom-left corner of each item button that has a sell value: the
 -- price of ONE item (not the stack), the largest coin only, floored - "1g", "35s", "8c" - in the
--- coin's colour (top-right is the auction price). Items without a sell price (or not cached yet) show nothing.
+-- coin's colour (the auction price is above it, top-left). Items without a sell price (or not cached yet) show nothing.
 --
 -- Lives in its own file because GaarBagsForever.lua is close to Lua's limit of 200 locals. The
 -- main file calls ns.Vendor.Update(button, bag, slot) from its existing button refresh (the one
@@ -34,7 +34,7 @@ end
 local FONT_SIZE, FONT_FLAGS = 9, "THICKOUTLINE"
 local HOVER_SIZES = { 12, 11, 10 }   -- stack mode on hover: the biggest that fits, in this order
 Vendor.HOVER_SIZES = HOVER_SIZES
-local STRIP_ALPHA, BACKDROP_ALPHA, STRIP_HEIGHT, GAP = 0.6, 0.65, 13, 2
+local BACKDROP_ALPHA, LEFT_INSET, BACKDROP_PAD = 0.6, 2, 3
 Vendor.FONT_SIZE = FONT_SIZE
 
 -- "13g" + "g" -> "13" followed by the gold coin icon (inline texture, font height).
@@ -42,11 +42,6 @@ Vendor.FONT_SIZE = FONT_SIZE
 function Vendor.Format(text, key, size)
     size = size or FONT_SIZE
     return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":1:0|t"
-end
-
--- Do both labels fit side by side on a button bw wide? (2px margin each side and a 2px gap.)
-function Vendor.Fits(vw, aw, bw)
-    return (vw or 0) + (aw or 0) + GAP <= (bw or 0) - 4
 end
 
 -- Compact format: copper -> "1g" / "35s" / "8c" and the colour key; nil for nothing to show.
@@ -102,7 +97,7 @@ function Vendor.PriceFont(size)
 end
 
 -- A fontstring for one label (shared by the vendor and auction price): own font, top layer.
--- The labels and the dark strip live on one overlay child frame per button (since 1.18.4): it covers
+-- The labels and the dark backdrop live on one overlay child frame per button (since 1.18.4): it covers
 -- the button, sits a couple of frame levels above it (so everything on it draws above every region of
 -- the button, the stack count and the padlock included) and takes no mouse input, so clicks, drags and
 -- tooltips go straight to the button. A child frame, so it follows the button's visibility and scale.
@@ -169,7 +164,9 @@ function Vendor.Overlay(button)
     return o
 end
 
-function Vendor.NewLabel(button, point, x, justify)
+-- Both labels are left-justified on the left of the button (since 1.19): the auction price at the
+-- top (TOPLEFT 2,-2), the vendor price at the bottom (BOTTOMLEFT 2,2). point/y say which.
+function Vendor.NewLabel(button, point, y, justify)
     local parent = Vendor.Overlay(button)
     if not parent or type(parent.CreateFontString) ~= "function" then return nil end
     local ok, fs = pcall(parent.CreateFontString, parent, nil, "OVERLAY", "NumberFontNormalSmall")
@@ -177,7 +174,7 @@ function Vendor.NewLabel(button, point, x, justify)
     local font = Vendor.PriceFont()
     if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
     if type(fs.SetDrawLayer) == "function" then fs:SetDrawLayer("OVERLAY", 7) end
-    fs:SetPoint(point, button, point, x, -2)
+    fs:SetPoint(point, button, point, LEFT_INSET, y)
     fs:SetJustifyH(justify)
     if type(fs.SetWordWrap) == "function" then fs:SetWordWrap(false) end
     fs:Hide()
@@ -197,22 +194,20 @@ local function TextWidth(fs)
     return ok and PlainNumber(w) or 0
 end
 
--- Decides what is drawn on a button once both labels have said what they want (fs.wanted): the
--- two labels share the top row when they fit side by side; when they do not, the auction label stays
--- top-right on row 1 and the vendor label moves to row 2 (top-left, right under it) and the strip
--- grows to cover both rows, so nothing is hidden for lack of room. The strip shows only when
--- something is drawn. Called from both Update functions; harmless to call twice.
+-- Decides what is drawn on a button once both labels have said what they want (fs.wanted). The two
+-- labels sit on separate rows (auction top-left, vendor bottom-left), so they never compete. One
+-- black backdrop covers the LEFT HALF of the button, full height, in normal and hover mode; a label
+-- wider than that widens it to the widest label plus its inset and 3px. Hovering a stack makes the
+-- labels bigger (the largest of 12/11/10 at which each fits the button's width minus 4). The backdrop
+-- shows only when a label does. Called from both Update functions; harmless to call twice.
 function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
     local bw = Width(button)
-    local big = stacked[button] and true or false     -- hovering a stack: big labels on a full backdrop
-    -- The biggest font size at which each label fits the button's width (two rows when they do not
-    -- fit side by side); the normal 9px labels have one size only.
+    local big = stacked[button] and true or false
     local sizes = big and HOVER_SIZES or { FONT_SIZE }
-    local rows, size = 1, sizes[1]
+    local widest
     for _, sz in ipairs(sizes) do
-        size = sz
         for _, fs in ipairs({ v or false, a or false }) do
             if fs and fs.wanted and fs.raw then
                 local font = Vendor.PriceFont(sz)
@@ -220,18 +215,8 @@ function Vendor.Finish(button)
                 fs:SetText(Vendor.Format(fs.raw, fs.key, sz))
             end
         end
-        local vw, aw = vOn and TextWidth(v) or 0, aOn and TextWidth(a) or 0
-        rows = (vOn and aOn and bw > 0 and not Vendor.Fits(vw, aw, bw)) and 2 or 1
-        if bw <= 0 or math.max(vw, aw) <= bw - 4 then break end
-    end
-    local rowH = size + 3
-    if v then
-        local key = rows .. ":" .. size
-        if v.rowKey ~= key and type(v.SetPoint) == "function" then
-            if type(v.ClearAllPoints) == "function" then v:ClearAllPoints() end
-            v:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2 - (rows - 1) * rowH)
-            v.rowKey = key
-        end
+        widest = math.max(vOn and TextWidth(v) or 0, aOn and TextWidth(a) or 0)
+        if bw <= 0 or widest <= bw - 4 then break end
     end
     if bw > 0 then
         if v and type(v.SetWidth) == "function" then v:SetWidth(bw - 4) end
@@ -246,27 +231,16 @@ function Vendor.Finish(button)
         if ok and t then
             strip = t
             strips[button] = t
+            if type(t.SetColorTexture) == "function" then t:SetColorTexture(0, 0, 0, BACKDROP_ALPHA) end
+            t:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+            t:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
         end
     end
     if strip then
         if vOn or aOn then
-            -- Stack mode: a backdrop over the whole button, the count and padlock dimmed beneath it;
-            -- otherwise the strip of one or two rows across the top. Anchors change only on a switch.
-            local mode = big and "full" or "top"
-            if strip.mode ~= mode then
-                strip.mode = mode
-                if type(strip.ClearAllPoints) == "function" then strip:ClearAllPoints() end
-                if big and type(strip.SetAllPoints) == "function" then
-                    strip:SetAllPoints(overlay)
-                else
-                    strip:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-                    strip:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
-                end
+            if bw > 0 and type(strip.SetWidth) == "function" then
+                strip:SetWidth(math.max(bw / 2, (widest or 0) + LEFT_INSET + BACKDROP_PAD))
             end
-            if type(strip.SetColorTexture) == "function" then
-                strip:SetColorTexture(0, 0, 0, big and BACKDROP_ALPHA or STRIP_ALPHA)
-            end
-            if not big and type(strip.SetHeight) == "function" then strip:SetHeight(STRIP_HEIGHT * rows) end
             strip:Show()
         else strip:Hide() end
     end
@@ -304,7 +278,7 @@ end
 local function GetFontString(button)
     local fs = fontStrings[button]
     if fs then return fs end
-    fs = Vendor.NewLabel(button, "TOPLEFT", 2, "LEFT")
+    fs = Vendor.NewLabel(button, "BOTTOMLEFT", 2, "LEFT")
     fontStrings[button] = fs
     return fs
 end

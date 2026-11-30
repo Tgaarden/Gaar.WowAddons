@@ -118,7 +118,7 @@ local ns = {}
 -- The layout tests pin the sizes to 9 (normal) and 12 (hover); the defaults (11 / 14) are tested separately.
 local function PinnedVendor()
     local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
-    return function(name, nsx) chunk(name, nsx); nsx.Vendor.GetFontSize = function() return 9 end; nsx.Vendor.GetHoverFontSize = function() return 12 end end
+    return function(name, nsx) chunk(name, nsx);  end
 end
 PinnedVendor()("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", ns)
@@ -139,7 +139,7 @@ eq(focus, b1, "mouse focus is the button, not the overlay above it")
 eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).fsize, 10, "stack mode: the automatic size (10 on a 37px button), the same as in normal mode"); eq(o1.tex.full, true, "stack mode: backdrop fills the whole button")
 eq(V.diag.tipEnters >= 1 and V.diag.enters >= 1, true, "both sources saw the enter")
 MoveMouse(nil)
-eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).fsize, 10, "leave: same size"); eq(o1.tex.full, true, "leave: whole-button backdrop"); eq(o1.tex.alpha, 0.5, "leave: normal alpha"); eq(VendorLabel(b1).at[1], "BOTTOMLEFT", "vendor label bottom-left")
+eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).fsize, 10, "leave: same size"); eq(o1.tex.full, true, "leave: whole-button backdrop"); eq(o1.tex.alpha, 0.5, "leave: normal alpha"); eq(VendorLabel(b1).at[1], "LEFT", "vendor label in the middle row (count row off by default)")
 
 -- Something turns the overlay's mouse on (another addon, a template): the next redraw turns it off,
 -- and even before that the motion propagates to the button.

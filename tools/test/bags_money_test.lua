@@ -422,4 +422,22 @@ do
     ok(not all:find("other realm", 1, true), "gold: no other-realm section")
 end
 
+-- ---- 12. 1.22: Blizzard's count is the default (countRow off); the 1.21.0 default is migrated once --------
+do
+    local G, T = Load({ fullName = "Dru Tics", db = { countRow = true } })      -- as saved by the unreleased 1.21.0
+    T.Bind()
+    local db = G.GaarBagsForeverDB
+    ok(db.countRow == false, "countRow migrated to off once")
+    ok(db.countRowMigrated == true, "the migration is remembered")
+    db.countRow = true                                                           -- an explicit /gbf count on
+    T.Bind()
+    ok(db.countRow == true, "an explicit choice sticks after the migration")
+    local G2, T2 = Load({ fullName = "Dru Tics", db = {} })
+    T2.Bind()
+    ok(G2.GaarBagsForeverDB.countRow == false, "fresh install: Blizzard's count is the default")
+    local G3, T3 = Load({ fullName = "Dru Tics", db = { priceFontSize = 99, priceHoverFontSize = 14 } })
+    T3.Bind()
+    ok(G3.GaarBagsForeverDB.priceHoverFontSize == nil, "the old hover font size is dropped")
+end
+
 if fails == 0 then print("bags_money_test: ok") else os.exit(1) end

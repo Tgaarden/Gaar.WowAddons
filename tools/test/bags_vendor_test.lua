@@ -60,7 +60,7 @@ _G.C_Item.GetItemInfo = function(id)
     return nil
 end
 local b1, b2, b3 = Button(), Button(), Button()
-V.Update(b1, 0, 1); eq(b1.fs.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "priced item text with coin icon (no size limits known: the cap, 14)"); eq(b1.fs.rgb[1], 1, "default colour white"); eq(b1.strip.shown, true, "strip shown with a label"); eq(b1.fs.shown, true, "priced item shown")
+V.Update(b1, 0, 1); eq(b1.fs.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "priced item text with coin icon (no size limits known: the chosen maximum, 12)"); eq(b1.fs.rgb[1], 1, "default colour white"); eq(b1.strip.shown, true, "strip shown with a label"); eq(b1.fs.shown, true, "priced item shown")
 V.Update(b2, 0, 2); eq(b2.fs, nil, "no-value item: nothing created")
 V.Update(b3, 0, 3); eq(b3.fs, nil, "uncached item: nothing yet")
 V.IsOn = function() return false end
@@ -83,7 +83,7 @@ do -- both labels wanted: separate rows on the left, one whole-button backdrop
     V.auctionFS[nb] = ab
     V.Finish(nb)
     eq(nb.fs.shown, true, "vendor shown"); eq(ab.shown, true, "auction shown"); eq(nb.strip.shown, true, "backdrop on")
-    eq(nb.fs.at[1], "BOTTOMLEFT", "vendor bottom-left"); eq(nb.fs.at[2], 2, "vendor inset x"); eq(nb.fs.at[3], 2, "vendor inset y")
+    eq(nb.fs.at[1], "LEFT", "vendor in the middle row (count row off by default)"); eq(nb.fs.at[2], 2, "vendor inset x"); eq(nb.fs.at[3], 0, "vendor y 0")
     eq(nb.strip.full, true, "backdrop covers the WHOLE button (SetAllPoints), no half/widening"); eq(nb.strip.alpha, 0.5, "normal backdrop alpha 0.5")
     nb.fs.w = 10; ab.w = 10; V.Finish(nb); eq(nb.strip.full, true, "narrow labels: still the whole button")
     ab.wanted = false; V.Finish(nb); eq(nb.strip.shown, true, "one label: backdrop stays")
@@ -105,6 +105,7 @@ do
     PinnedVendor()("GaarBagsForever", nsH)
     assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", nsH)
     local VH = nsH.Vendor
+    VH.CountRowOn = function() return true end       -- the three-row layout
     _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 100 end } } }
     local function W(sz) return sz * 1.5 end            -- label width at a font size
     VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
@@ -112,7 +113,7 @@ do
     local afs = VH.auctionFS[hb]
     local function Widths() vfs.wfn = W; afs.wfn = W; cfs.wfn = W; VH.ClearSizeCache() end
     Widths(); VH.Finish(hb)
-    eq(afs.at[1], "TOPLEFT", "auction top-left"); eq(afs.at[3], -2, "auction y -2"); eq(vfs.at[1], "BOTTOMLEFT", "vendor bottom-left")
+    eq(afs.at[1], "TOPLEFT", "auction top-left"); eq(afs.at[3], -2, "auction y -2"); eq(vfs.at[1], "BOTTOMLEFT", "count row on: vendor bottom-left")
     eq(cfs.at[1], "LEFT", "count row vertically centred, left"); eq(cfs.at[2], 2, "count row x 2"); eq(cfs.at[3], 0, "count row y 0")
     eq(cfs.text, "10", "count row: the plain number"); eq(cfs.shown, true, "count row shown for a stack"); eq(cfs.rgb[1], 1, "count row white")
     eq(blizz.alpha, 0, "Blizzard's count at alpha 0 while our labels are on")
@@ -129,7 +130,7 @@ do
     slots[1].stackCount = 10; VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
     VH.CountRowOn = function() return false end
     VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
-    eq(cfs.shown, false, "count row off: no middle row"); eq(blizz.alpha, 1, "count row off: Blizzard's count restored"); eq(afs.at[3], -2, "count row off: auction still on top"); eq(vfs.at[3], 2, "count row off: vendor still at the bottom")
+    eq(cfs.shown, false, "count row off: no middle row"); eq(blizz.alpha, 1, "count row off: Blizzard's count restored"); eq(afs.at[3], -2, "count row off: auction still on top"); eq(vfs.at[1], "LEFT", "count row off: vendor moves to the middle row"); eq(vfs.at[3], 0, "count row off: vendor y 0")
     VH.CountRowOn = function() return true end
     VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1)
     eq(cfs.shown, true, "count row on again"); eq(blizz.alpha, 0, "count row on again: Blizzard's count hidden")
@@ -148,6 +149,19 @@ do
     _G.InCombatLockdown = nil
     VH.Update(hb, 0, 1); nsH.Auction.Update(hb, 0, 1); eq(blizz.alpha, 1, "after combat: restored")
     _G.Auctionator = nil
+end
+
+-- Count row off (default): Blizzard's own count is never touched.
+do
+    local nsB = {}
+    PinnedVendor()("GaarBagsForever", nsB)
+    local VB = nsB.Vendor
+    local calls = 0
+    local bb2 = Button(37); bb2.Count = { SetAlpha = function() calls = calls + 1 end }
+    _G.C_Container = { GetContainerItemInfo = function() return { itemID = 10, hyperlink = "item:10", stackCount = 5 } end }
+    VB.Update(bb2, 0, 1); VB.IsOn = function() return false end; VB.Update(bb2, 0, 1)
+    eq(calls, 0, "count row off: Blizzard's count alpha never touched")
+    _G.C_Container = { GetContainerItemInfo = function(_, slot) return slots[slot] end }
 end
 
 -- Overlay child frame: labels and strip are parented to it, it covers the button, sits above it and takes no mouse.
@@ -200,9 +214,9 @@ do
     V4.Update(hb, 0, 1)
     eq(type(hooks.OnEnter), "function", "OnEnter hooked"); eq(type(hooks.OnLeave), "function", "OnLeave hooked")
     local per = hb.all[1].text
-    eq(per, "13|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "per unit before hover")
-    hooks.OnEnter(); eq(hb.all[1].text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "stack value on hover (big font) (13.5g x 7 = 94g)")
-    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.all[1].text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:14:14:1:0|t", "item changed while hovered: new count")
+    eq(per, "13|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "per unit before hover")
+    hooks.OnEnter(); eq(hb.all[1].text, "94|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "stack value on hover (big font) (13.5g x 7 = 94g)")
+    slots[1].stackCount = 2; V4.Update(hb, 0, 1); eq(hb.all[1].text, "27|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", "item changed while hovered: new count")
     slots[1].stackCount = 1; V4.Update(hb, 0, 1); eq(hb.all[1].text, per, "count 1: unchanged")
     slots[1].stackCount = 7; V4.Update(hb, 0, 1)
     hooks.OnLeave(); eq(hb.all[1].text, per, "leave: per unit again")
@@ -210,34 +224,46 @@ do
     V4.Update(b2, 0, 1); V4.Update(b2, 0, 1); eq(hooks2, 2, "hooked once (2 scripts, not 4)")
 end
 
--- Defaults, coin format (letters / icons), automatic size, the removed font settings, background toggle.
+-- Defaults, coin format (letters / icons), the chosen maximum font size and the automatic fit, background toggle, layouts.
 do
     local nsD = {}
     assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsD)
     local VD = nsD.Vendor
-    eq(VD.BackgroundOn(), true, "background on by default"); eq(VD.CoinText(), true, "coin letters by default"); eq(VD.CountRowOn(), true, "count row on by default")
-    eq(VD.AUTO_MIN, 8, "auto size min 8"); eq(VD.AUTO_MAX, 14, "auto size cap 14")
-    eq(VD.GetFontSize, nil, "no user font size any more"); eq(VD.GetHoverFontSize, nil, "no user hover font size any more"); eq(VD.ClampSize, nil, "no font clamping any more")
+    eq(VD.BackgroundOn(), true, "background on by default"); eq(VD.CoinText(), true, "coin letters by default"); eq(VD.CountRowOn(), false, "count row off by default (Blizzard's count)")
+    eq(VD.FONT_MIN, 8, "font min 8"); eq(VD.FONT_MAX, 16, "font max 16"); eq(VD.FONT_DEFAULT, 12, "font default 12"); eq(VD.GetFontSize(), 12, "default size 12")
+    eq(VD.GetHoverFontSize, nil, "no separate hover font size")
+    eq(VD.ClampSize(3), 8, "clamped up to 8"); eq(VD.ClampSize(99), 16, "clamped down to 16"); eq(VD.ClampSize("x"), 12, "junk -> default 12"); eq(VD.ClampSize(11.6), 12, "rounded")
     eq(VD.Format("5s", "s", 14), "5|cffc7c7cfs|r", "letters: number plain, the letter in the silver colour")
     eq(VD.Format("1g", "g", 14), "1|cffffd700g|r", "gold letter"); eq(VD.Format("69c", "c", 14), "69|cffeda55fc|r", "copper letter")
     VD.CoinText = function() return false end
     eq(VD.Format("5s", "s", 14), "5|TInterface\\MoneyFrame\\UI-SilverIcon:14:14:1:0|t", "icons: the icon follows the font size")
     eq(VD.Format("5s", "s", 9), "5|TInterface\\MoneyFrame\\UI-SilverIcon:9:9:1:0|t", "icon size 9")
     VD.CoinText = function() return true end
-    -- automatic size: the stack string (longer than per unit) decides, in both modes; rows fit height and width
+    -- the size: min(chosen, what fits), the stack string (longer than per unit) decides, in both modes
     _G.C_Container = { GetContainerItemInfo = function() return { itemID = 10, hyperlink = "item:10", stackCount = 10 } end }
+    VD.CountRowOn = function() return true end
     local bb = Button(37)
     local hooks = {}; function bb:HookScript(ev, fn) hooks[ev] = fn end
     VD.Update(bb, 0, 1)
     local vl = bb.all[1]; local cl = bb.all[2]
     local function TW(sz, text) return #(tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * sz * 0.9 end
     vl.wfn = TW; cl.wfn = TW; VD.ClearSizeCache(); VD.Finish(bb)
-    eq(vl.fsize, 9, "auto size 9: the stack string '135g' (4 chars) needs it, '13g' alone would allow 10"); eq(vl.text, "13|cffffd700g|r", "per-unit string shown")
+    eq(vl.fsize, 9, "size 9: the stack string '135g' (4 chars) needs it, '13g' alone would allow 10"); eq(vl.text, "13|cffffd700g|r", "per-unit string shown")
     hooks.OnEnter()
     eq(vl.fsize, 9, "hover: the SAME size, nothing jumps"); eq(vl.text, "135|cffffd700g|r", "hover: stack total (135040 x 10 = 135g)")
     hooks.OnLeave(); eq(vl.fsize, 9, "leave: same size"); eq(vl.text, "13|cffffd700g|r", "leave: per unit again")
-    -- too tall for three rows: a short button steps down (30px: 3 x sz + 2 <= 26 -> 8)
+    VD.GetFontSize = function() return 8 end; VD.ClearSizeCache(); VD.Finish(bb); eq(vl.fsize, 8, "the chosen size is the cap: 8 even though 9 fits")
+    VD.GetFontSize = function() return 16 end; vl.wfn = nil; cl.wfn = nil; VD.ClearSizeCache(); VD.Finish(bb); eq(vl.fsize, 10, "chosen 16: capped by what fits (3 rows of 10 in 37px)")
+    VD.GetFontSize = function() return 12 end
+    -- a short button: three rows only fit at 8
     local sb = Button(30); sb.hgt = 30; VD.Update(sb, 0, 1); VD.Finish(sb); eq(sb.all[1].fsize, 8, "a 30px button: three rows only fit at 8")
+    -- two-row layout (Blizzard's count): the vendor price in the MIDDLE row, nothing at the bottom-left, a bigger size fits
+    VD.CountRowOn = function() return false end
+    local tb = Button(37); VD.Update(tb, 0, 1); VD.Finish(tb)
+    eq(tb.all[1].at[1], "LEFT", "count row off: vendor in the middle row"); eq(tb.all[1].at[3], 0, "count row off: vendor y 0")
+    eq(tb.all[2], nil, "count row off: no count label made"); eq(tb.all[1].fsize, 10, "count row off: two rows measured against the band to the middle (10 on 37px)")
+    VD.CountRowOn = function() return true end
+    VD.Finish(tb); eq(tb.all[1].at[1], "BOTTOMLEFT", "count row on: vendor back at the bottom-left"); eq(tb.all[1].at[3], 2, "count row on: vendor y 2")
     -- the coin format change re-measures
     VD.CoinText = function() return false end; vl.wfn = nil; VD.Finish(bb); eq(vl.text, "13|TInterface\\MoneyFrame\\UI-GoldIcon:" .. vl.fsize .. ":" .. vl.fsize .. ":1:0|t", "icon mode: icons at the chosen size")
     VD.CoinText = function() return true end

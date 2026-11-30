@@ -6,7 +6,12 @@ local function eq(a, b, msg) if a ~= b then fails = fails + 1; print("FAIL " .. 
 local registeredCb
 _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
 local ns = {}
-assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", ns)
+-- The layout tests pin the sizes to 9 (normal) and 12 (hover); the defaults (11 / 14) are tested separately.
+local function PinnedVendor()
+    local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.GetFontSize = function() return 9 end; nsx.Vendor.GetHoverFontSize = function() return 12 end end
+end
+PinnedVendor()("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", ns)
 local A = ns.Auction
 

@@ -112,7 +112,12 @@ _G.C_Container = { GetContainerItemInfo = function(_, slot) return slots[slot] e
 _G.C_Item = { GetItemInfo = function() return "n", "l", 1, 1, 1, "t", "s", 20, "", 0, 135040 end }
 
 local ns = {}
-assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", ns)
+-- The layout tests pin the sizes to 9 (normal) and 12 (hover); the defaults (11 / 14) are tested separately.
+local function PinnedVendor()
+    local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.GetFontSize = function() return 9 end; nsx.Vendor.GetHoverFontSize = function() return 12 end end
+end
+PinnedVendor()("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", ns)
 local V = ns.Vendor
 eq(V.tooltipHooked, true, "GameTooltip hooked at load")
@@ -128,7 +133,7 @@ eq(o1.level, 7, "overlay 2 levels above the button")
 eq(o1.mouse, false, "overlay takes no mouse"); eq(o1.propMotion, true, "overlay passes motion on"); eq(o1.propClicks, true, "overlay passes clicks on")
 MoveMouse(b1)
 eq(focus, b1, "mouse focus is the button, not the overlay above it")
-eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).size, 12, "stack mode: 12px label"); eq(o1.tex.w, 23, "stack mode: half backdrop widened to the 12px label")
+eq(V.hovered, b1, "hovered"); eq(VendorLabel(b1).size, 12, "stack mode: 12px label"); eq(o1.tex.full, true, "stack mode: backdrop fills the whole button")
 eq(V.diag.tipEnters >= 1 and V.diag.enters >= 1, true, "both sources saw the enter")
 MoveMouse(nil)
 eq(V.hovered, nil, "leave clears"); eq(VendorLabel(b1).size, 9, "leave: 9px again"); eq(o1.tex.w, 18.5, "leave: half backdrop again"); eq(VendorLabel(b1).at[1], "BOTTOMLEFT", "vendor label bottom-left")

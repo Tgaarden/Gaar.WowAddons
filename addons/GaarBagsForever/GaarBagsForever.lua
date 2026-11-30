@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.19.0"
+local VERSION = "1.20.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -91,6 +91,9 @@ local DEFAULTS = {
     mailGlow = true,
     vendorPrice = true,
     auctionPrice = true,
+    priceBackground = true,
+    priceFontSize = 11,
+    priceHoverFontSize = 14,
     bagScale = 1,
     vendorColor = { 1, 1, 1 },
     auctionColor = { 1, 0.6, 0.2 },
@@ -100,6 +103,7 @@ local DEFAULTS = {
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
+                     priceBackground = true, priceFontSize = true, priceHoverFontSize = true,
                      vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -2122,6 +2126,42 @@ function ns.SetAuction(on)
     if ns.Auction then pcall(ns.Auction.QueueRefresh) end
 end
 
+-- Price label background and font sizes (since 1.20).
+function ns.BackgroundOn()
+    return db ~= nil and db.priceBackground ~= false
+end
+
+function ns.SetBackground(on)
+    if not db then return end
+    if on == nil then on = not ns.BackgroundOn() end
+    db.priceBackground = on and true or false
+    Print("price background on bag items: " .. OnOff(db.priceBackground))
+    if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
+end
+
+function ns.FontSize(hover)
+    local V = ns.Vendor
+    if not V then return hover and 14 or 11 end
+    if hover then return V.ClampSize(db and db.priceHoverFontSize, V.HOVER_MIN, V.HOVER_MAX, V.HOVER_DEFAULT) end
+    return V.ClampSize(db and db.priceFontSize, V.FONT_MIN, V.FONT_MAX, V.FONT_DEFAULT)
+end
+
+function ns.SetFontSize(value, hover)
+    local V = ns.Vendor
+    if not db or not V then return end
+    local lo, hi = V.FONT_MIN, V.FONT_MAX
+    if hover then lo, hi = V.HOVER_MIN, V.HOVER_MAX end
+    local n = tonumber(type(value) == "string" and value:match("^%s*(%d+)%s*$") or value)
+    if not n or n < lo or n > hi then
+        Print(string.format("%s must be between %d and %d.", hover and "hoverfont" or "font", lo, hi))
+        return
+    end
+    n = math.floor(n + 0.5)
+    db[hover and "priceHoverFontSize" or "priceFontSize"] = n
+    Print((hover and "price font size on hover: " or "price font size: ") .. n)
+    pcall(V.QueueRefresh)
+end
+
 local function SetAutoSort(on)
     if not db then return end
     if on == nil then on = not db.autoSort end
@@ -4083,9 +4123,11 @@ local function PrintHelp()
     Print("/gbf reverse - toggle Reverse; /gbf reverse on | off to set it (now: " .. OnOff(ReverseOn()) .. "). With Reverse on, the whole Combined Backpack order is mirrored after Blizzard's clean-up.")
     Print("/gbf autosort on | off - clean up the bags automatically when they open (now: " .. OnOff(db and db.autoSort) .. ")")
     Print("/gbf vendor on | off - vendor sell price (one item, largest coin) on bag item buttons (now: " .. OnOff(ns.VendorOn()) .. ")")
-    Print("/gbf ah on | off - auction price (Auctionator, lowest buyout per item, grey when older than 3 days) on bag item buttons, top-right (now: " .. OnOff(ns.AuctionOn()) .. ")")
+    Print("/gbf ah on | off - auction price (Auctionator, lowest buyout per item, dimmed when older than 3 days) on bag item buttons, top-left (now: " .. OnOff(ns.AuctionOn()) .. ")")
     Print("/gbf hover - what hovering a stack did last (hooked buttons, enters via the button or the tooltip, last error)")
     Print("/gbf scale <50-200> - scale of the bags window in percent (now: " .. (ns.BagScale and ns.BagScale.ToPercent(db and db.bagScale) or 100) .. "%)")
+    Print("/gbf bg on | off - dark background behind the price labels: left half normally, the whole item on hover (now: " .. OnOff(ns.BackgroundOn()) .. ")")
+    Print("/gbf font <8-16> - price font size (now: " .. ns.FontSize(false) .. "); /gbf hoverfont <10-20> - size while hovering a stack (now: " .. ns.FontSize(true) .. ")")
     Print("/gbf stop - stop a running reversal")
     Print("/gbf counts on | off - item counts of this account's characters in item tooltips (now: " .. OnOff(CountsOn()) .. ")")
     Print("/gbf gold - gold of this account's characters (also: hover the gold in the bag window), and what the gold hover found and did last")
@@ -4165,6 +4207,14 @@ local function OnSlash(msg)
         ns.SetVendor(msg == "vendor on")
     elseif msg:match("^scale%s") then
         ns.SetBagScale(msg:match("^scale%s+(.-)$"))
+    elseif msg == "bg" then
+        ns.SetBackground(nil)
+    elseif msg == "bg on" or msg == "bg off" then
+        ns.SetBackground(msg == "bg on")
+    elseif msg:match("^font%s") then
+        ns.SetFontSize(msg:match("^font%s+(.-)$"), false)
+    elseif msg:match("^hoverfont%s") then
+        ns.SetFontSize(msg:match("^hoverfont%s+(.-)$"), true)
     elseif msg == "ah" then
         ns.SetAuction(nil)
     elseif msg == "ah on" or msg == "ah off" then
@@ -4213,6 +4263,8 @@ local function StatusLine()
         .. " \194\183 counts " .. OnOff(CountsOn())
         .. " \194\183 vendor price " .. OnOff(ns.VendorOn())
         .. " \194\183 scale " .. (ns.BagScale and ns.BagScale.ToPercent(db.bagScale) or 100) .. "%"
+        .. " \194\183 price background " .. OnOff(ns.BackgroundOn())
+        .. " \194\183 price font " .. ns.FontSize(false) .. "/" .. ns.FontSize(true) .. " (hover)"
         .. " \194\183 auction price " .. OnOff(ns.AuctionOn())
         .. (ns.Auction and ns.Auction.Available() and " (Auctionator found)" or " (Auctionator not found)")
         .. " \194\183 auto-sort " .. OnOff(db.autoSort)
@@ -4242,6 +4294,16 @@ local function MenuEntries()
           func = function() ns.SetVendor(not ns.VendorOn()) end },
         { text = "Auction price on bag items (Auctionator)", checkbox = true, checked = ns.AuctionOn,
           func = function() ns.SetAuction(not ns.AuctionOn()) end },
+        { text = "Price background", checkbox = true, checked = ns.BackgroundOn,
+          func = function() ns.SetBackground(not ns.BackgroundOn()) end },
+        { text = "Price font size", slider = true, min = 8, max = 16, step = 1,
+          value = function() return ns.FontSize(false) end,
+          set = function(v) ns.SetFontSize(v, false) end,
+          format = function(v) return tostring(v) end },
+        { text = "Price font size (hover)", slider = true, min = 10, max = 20, step = 1,
+          value = function() return ns.FontSize(true) end,
+          set = function(v) ns.SetFontSize(v, true) end,
+          format = function(v) return tostring(v) end },
         BF.ColorEntry and BF.ColorEntry(BF.ColoredText("Vendor price colour...", ns.LabelColor("vendor")),
             function() return ns.LabelColor("vendor") end,
             function(r, g, b) ns.SetLabelColor("vendor", r, g, b) end) or false,
@@ -4288,6 +4350,11 @@ local function BindSavedVariables()
     if type(db.autoSort) ~= "boolean" then db.autoSort = true end
     if type(db.vendorPrice) ~= "boolean" then db.vendorPrice = true end
     if type(db.auctionPrice) ~= "boolean" then db.auctionPrice = true end
+    if type(db.priceBackground) ~= "boolean" then db.priceBackground = true end
+    if ns.Vendor then
+        db.priceFontSize = ns.Vendor.ClampSize(db.priceFontSize, ns.Vendor.FONT_MIN, ns.Vendor.FONT_MAX, ns.Vendor.FONT_DEFAULT)
+        db.priceHoverFontSize = ns.Vendor.ClampSize(db.priceHoverFontSize, ns.Vendor.HOVER_MIN, ns.Vendor.HOVER_MAX, ns.Vendor.HOVER_DEFAULT)
+    end
     if ns.Vendor and ns.Auction then
         db.vendorColor = ns.Vendor.SanitizeColor(db.vendorColor, ns.Vendor.DEFAULT_COLOR)
         if ns.Auction.IsOldDefault(db.auctionColor) then db.auctionColor = nil end   -- the pre-1.19 default (light blue)
@@ -4326,6 +4393,11 @@ end
 local events = CreateFrame("Frame")
 if ns.Vendor then ns.Vendor.IsOn = ns.VendorOn end
 if ns.Auction then ns.Auction.IsOn = ns.AuctionOn end
+if ns.Vendor then
+    ns.Vendor.BackgroundOn = ns.BackgroundOn
+    ns.Vendor.GetFontSize = function() return ns.FontSize(false) end
+    ns.Vendor.GetHoverFontSize = function() return ns.FontSize(true) end
+end
 if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
 if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end
 events:RegisterEvent("ADDON_LOADED")

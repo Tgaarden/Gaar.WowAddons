@@ -440,4 +440,17 @@ do
     ok(G3.GaarBagsForeverDB.priceHoverFontSize == nil, "the old hover font size is dropped")
 end
 
+-- ---- 13. 1.23: stack price setting (default on) ----------------------------------------------
+do
+    local G, T = Load({ fullName = "Dru Tics", db = {} })
+    T.Bind()
+    ok(G.GaarBagsForeverDB.stackPrice == true, "stack price on by default")
+    local G2, T2 = Load({ fullName = "Dru Tics", db = { stackPrice = false } })
+    T2.Bind()
+    ok(G2.GaarBagsForeverDB.stackPrice == false, "an explicit off sticks")
+    local G3, T3 = Load({ fullName = "Dru Tics", db = { stackPrice = "x" } })
+    T3.Bind()
+    ok(G3.GaarBagsForeverDB.stackPrice == true, "junk -> on")
+end
+
 if fails == 0 then print("bags_money_test: ok") else os.exit(1) end

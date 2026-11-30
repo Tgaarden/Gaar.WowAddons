@@ -8,7 +8,7 @@ _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript =
 local ns = {}
 local function PinnedVendor()   -- icon format for these tests (the default is letters: tested at the end)
     local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
-    return function(name, nsx) chunk(name, nsx); nsx.Vendor.CoinText = function() return false end end
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.CoinText = function() return false end; nsx.Vendor.StackPrice = function() return false end end
 end
 PinnedVendor()("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", ns)
@@ -81,6 +81,7 @@ do
     _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 135040 end } } }
     local nsT = {}
     assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsT)
+    nsT.Vendor.StackPrice = function() return false end   -- the pre-1.23 behaviour; the stack-price default is tested below
     assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", nsT)
     local bt = Button()
     nsT.Auction.Update(bt, 0, 1)

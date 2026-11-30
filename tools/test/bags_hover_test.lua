@@ -118,7 +118,7 @@ local ns = {}
 -- The layout tests pin the sizes to 9 (normal) and 12 (hover); the defaults (11 / 14) are tested separately.
 local function PinnedVendor()
     local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
-    return function(name, nsx) chunk(name, nsx);  end
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.StackPrice = function() return false end end
 end
 PinnedVendor()("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", ns)

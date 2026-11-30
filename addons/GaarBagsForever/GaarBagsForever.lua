@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.25.1"
+local VERSION = "1.26.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -97,6 +97,7 @@ local DEFAULTS = {
     highestOnly = true,
     priceSide = "left",
     priceFontSize = 12,
+    priceBrightness = 100,
     coinText = true,
     bagScale = 1,
     vendorColor = { 1, 1, 1 },
@@ -107,7 +108,7 @@ local DEFAULTS = {
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
-                     priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, priceSide = true, countRowMigrated = true, priceFontSize = true, coinText = true,
+                     priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, priceSide = true, priceBrightness = true, countRowMigrated = true, priceFontSize = true, coinText = true,
                      vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -2194,6 +2195,25 @@ function ns.SetPriceSide(side)
     if ns.Vendor then pcall(ns.Vendor.ClearSizeCache); pcall(ns.Vendor.QueueRefresh) end
 end
 
+-- Price brightness in percent (50-150, default 100), since 1.26.0.
+function ns.Brightness()
+    local v = db and db.priceBrightness
+    if type(v) ~= "number" or v ~= v then return 100 end
+    return math.max(50, math.min(150, math.floor(v + 0.5)))
+end
+
+function ns.SetBrightness(value)
+    if not db then return end
+    local n = tonumber(type(value) == "string" and value:match("^%s*(%d+)%s*%%?%s*$") or value)
+    if not n or n < 50 or n > 150 then
+        Print("brightness must be between 50 and 150 (percent).")
+        return
+    end
+    db.priceBrightness = math.floor(n + 0.5)
+    Print("price brightness: " .. db.priceBrightness .. "%")
+    if ns.Vendor then pcall(ns.Vendor.QueueRefresh) end
+end
+
 function ns.FontSize()
     local V = ns.Vendor
     if not V then return 12 end
@@ -4195,6 +4215,7 @@ local function PrintHelp()
     Print("/gbf stack on | off - show the stack's total price (off = per item, the stack's value on hover; /gbf stack toggles) (now: " .. OnOff(ns.StackPriceOn()) .. ")")
     Print("/gbf highest on | off - show only the higher of the vendor and auction price, in the top row; /gbf highest toggles (now: " .. OnOff(ns.HighestOnlyOn()) .. ")")
     Print("/gbf side left | right - the price labels (and the count row) on the left or the right side of the item; /gbf side toggles (now: " .. ns.PriceSide() .. ")")
+    Print("/gbf brightness <50-150> - brightness of the price colours in percent: below 100 darker, above 100 toward white (now: " .. ns.Brightness() .. "%)")
     Print("/gbf font <8-16> - price font size, the maximum: smaller where the rows need it, the same in normal and hover (now: " .. ns.FontSize() .. ")")
     Print("/gbf coins text | icon - coins as coloured letters (2s) or as coin icons; /gbf coins toggles (now: " .. (ns.CoinTextOn() and "letters" or "icons") .. ")")
     Print("/gbf stop - stop a running reversal")
@@ -4296,6 +4317,8 @@ local function OnSlash(msg)
         ns.SetStackPrice(nil)
     elseif msg == "stack on" or msg == "stack off" then
         ns.SetStackPrice(msg == "stack on")
+    elseif msg:match("^brightness%s") then
+        ns.SetBrightness(msg:match("^brightness%s+(.-)$"))
     elseif msg:match("^font%s") then
         ns.SetFontSize(msg:match("^font%s+(.-)$"))
     elseif msg == "coins" then
@@ -4356,6 +4379,7 @@ local function StatusLine()
         .. " \194\183 only highest price " .. OnOff(ns.HighestOnlyOn())
         .. " \194\183 price side " .. ns.PriceSide()
         .. " \194\183 price font " .. ns.FontSize()
+        .. " \194\183 price brightness " .. ns.Brightness() .. "%"
         .. " \194\183 coins " .. (ns.CoinTextOn() and "letters" or "icons")
         .. " \194\183 auction price " .. OnOff(ns.AuctionOn())
         .. (ns.Auction and ns.Auction.Available() and " (Auctionator found)" or " (Auctionator not found)")
@@ -4396,6 +4420,10 @@ local function MenuEntries()
           func = function() ns.SetHighestOnly(not ns.HighestOnlyOn()) end },
         { text = "Show stack price (off = per item, stack on hover)", checkbox = true, checked = ns.StackPriceOn,
           func = function() ns.SetStackPrice(not ns.StackPriceOn()) end },
+        { text = "Price brightness", slider = true, min = 50, max = 150, step = 10,
+          value = function() return ns.Brightness() end,
+          set = function(v) ns.SetBrightness(v) end,
+          format = function(v) return v .. "%" end },
         { text = "Price font size", slider = true, min = 8, max = 16, step = 1,
           value = function() return ns.FontSize() end,
           set = function(v) ns.SetFontSize(v) end,
@@ -4453,6 +4481,7 @@ local function BindSavedVariables()
     if not db.countRowMigrated then db.countRow = false; db.countRowMigrated = true end
     if type(db.countRow) ~= "boolean" then db.countRow = false end
     if ns.Vendor then db.priceFontSize = ns.Vendor.ClampSize(db.priceFontSize) end
+    db.priceBrightness = ns.Brightness()
     if type(db.coinText) ~= "boolean" then db.coinText = true end
     if type(db.stackPrice) ~= "boolean" then db.stackPrice = true end
     if type(db.highestOnly) ~= "boolean" then db.highestOnly = true end
@@ -4500,6 +4529,7 @@ if ns.Vendor then
     ns.Vendor.CountRowOn = ns.CountRowOn
     ns.Vendor.StackPrice = ns.StackPriceOn
     ns.Vendor.HighestOnly = ns.HighestOnlyOn
+    ns.Vendor.Brightness = function() return ns.Brightness() / 100 end
     ns.Vendor.Side = ns.PriceSide
     ns.Vendor.CoinText = ns.CoinTextOn
     ns.Vendor.GetFontSize = function() return ns.FontSize() end

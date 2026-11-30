@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.121"] = "notes for GaarBagsForever 1.26.0: Price brightness setting (50-150%, /gbf brightness), prices stay at full opacity when the item button fades, OUTLINE instead of THICKOUTLINE at font size 11 and below",
         ["3.2.120"] = "notes for GaarBagsForever 1.25.1: right-side price labels are now really right-aligned (the font set on every refresh reset the justification; coin icon offset 0 on the right)",
         ["3.2.119"] = "notes for GaarBagsForever 1.25.0: the price labels and count row can sit on the right side of the item (setting Prices on the right side, /gbf side)",
         ["3.2.118"] = "notes for GaarBagsForever 1.24.0: only the higher of the vendor and auction price is shown, in the top row (setting Only the highest price, /gbf highest; off = both)",

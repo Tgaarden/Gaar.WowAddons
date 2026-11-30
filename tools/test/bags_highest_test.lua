@@ -7,7 +7,7 @@ _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript =
 _G.NumberFontNormalSmall = { GetFont = function() return "p" end }
 _G.CreateFont = function() return { SetFont = function(self, _, size) self.size = size end } end
 local function FS() local f = { shown = false }
-    function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH() end
+    function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH(j) self.justify = j end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t end
     function f:SetWidth() end function f:GetStringWidth() return 0 end function f:SetFontObject(font) self.fsize = font and font.size; self.rgb = { 1, 1, 1 } end
@@ -98,5 +98,43 @@ count[9] = nil; vendorPrice[9], auctionPrice[9] = 100, 50
 vl = Draw(9, 37); eq(vl.fsize, 12, "highest only, two-row layout: one row, the chosen 12")
 V.GetFontSize = function() return 16 end; V.ClearSizeCache()
 vl = Draw(9, 20); eq(vl.fsize, 16, "highest only: one row of 16 fits a 20px button (16 <= 16)")
+
+-- Price side (1.25.0): left (default) or mirrored on the right, right-justified.
+do
+    V.GetFontSize = function() return 12 end; V.ClearSizeCache()
+    eq(V.Side(), "left", "side defaults to left")
+    V.HighestOnly = function() return false end; V.CountRowOn = function() return false end
+    vendorPrice[10], auctionPrice[10] = 500, 100
+    local vl, al = Draw(10)
+    eq(vl.at[1], "LEFT", "left: vendor middle-left"); eq(vl.at[2], 2, "left: x +2"); eq(al.at[1], "TOPLEFT", "left: auction top-left"); eq(al.at[2], 2, "left: auction x +2")
+    V.Side = function() return "right" end; V.ClearSizeCache()
+    vl, al = Draw(10)
+    eq(vl.at[1], "RIGHT", "right: vendor middle-right"); eq(vl.at[2], -2, "right: x -2"); eq(vl.at[3], 0, "right: vendor y 0")
+    eq(al.at[1], "TOPRIGHT", "right: auction top-right"); eq(al.at[2], -2, "right: auction x -2"); eq(al.at[3], -2, "right: auction y -2")
+    eq(vl.justify, "RIGHT", "right: right-justified")
+    V.CountRowOn = function() return true end
+    count[11] = 10; vendorPrice[11], auctionPrice[11] = 500, 100
+    vl, al, b = Draw(11)
+    eq(vl.at[1], "BOTTOMRIGHT", "right, count row: vendor bottom-right"); eq(vl.at[3], 2, "right, count row: y 2")
+    eq(b.all[2].at[1], "RIGHT", "right, count row: the count row mid-right")
+    V.CountRowOn = function() return false end
+    -- highest only on the right: the shown label in the top row on the right
+    V.HighestOnly = function() return true end
+    vl, al = Draw(10)
+    eq(vl.at[1], "TOPRIGHT", "highest only, right: vendor in TOPRIGHT"); eq(vl.at[3], -2, "highest only, right: y -2")
+    vendorPrice[12], auctionPrice[12] = 100, 500
+    vl, al = Draw(12); eq(al.at[1], "TOPRIGHT", "highest only, right: auction in TOPRIGHT")
+    -- fit near Blizzard's count: a stack, two rows, 37px, wide-ish label does not meet the count on the left but shares its side on the right
+    V.HighestOnly = function() return false end
+    V.GetFontSize = function() return 16 end
+    count[13] = 10; vendorPrice[13], auctionPrice[13] = 500, 100
+    local function Blizz(b) b.Count = { GetStringHeight = function() return 14 end, GetStringWidth = function() return 14 end, SetAlpha = function() end } end
+    local function DrawB(slot) local b = Button(37); Blizz(b); V.Update(b, 0, slot); A.Update(b, 0, slot); return b.all[1] end
+    V.Side = function() return "left" end; V.ClearSizeCache()
+    eq(DrawB(13).fsize, 16, "left: short label clear of Blizzard's count: 16 (2 rows = 33 <= 33)")
+    V.Side = function() return "right" end; V.ClearSizeCache()
+    eq(DrawB(13).fsize, 9, "right: rows must stay above Blizzard's count (37 - 14 - 4 = 19: 2 rows of 9 + gap = 19)")
+    V.Side = function() return "left" end
+end
 
 if fails == 0 then print("bags_highest_test: ok") else os.exit(1) end

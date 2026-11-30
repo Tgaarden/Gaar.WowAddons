@@ -307,16 +307,25 @@ function Vendor.Finish(button)
     if cfs then cfs.wanted = rowOn end
     -- The vendor price: bottom-left with the count row on (three rows), the middle row without it (Blizzard's
     -- own count is then shown bottom-right and nothing is at the bottom-left).
-    if v and type(v.SetPoint) == "function" then
-        local want = Vendor.CountRowOn() and "BOTTOMLEFT" or "LEFT"
-        -- Only the highest price on: the vendor label alone sits in the top row, where the auction label would be.
-        if highest and not aOn then want = "TOPLEFT" end
-        if v.anchor ~= want then
-            if type(v.ClearAllPoints) == "function" then v:ClearAllPoints() end
-            v:SetPoint(want, button, want, LEFT_INSET, want == "LEFT" and 0 or want == "TOPLEFT" and -2 or 2)
-            v.anchor = want
-        end
+    -- Every label sits on the chosen side (priceSide, since 1.25.0): left, or mirrored on the right.
+    local right = Vendor.Side() == "right"
+    local function Place(fs, base)   -- base: "TOP", "" (middle) or "BOTTOM"
+        if not fs or type(fs.SetPoint) ~= "function" then return end
+        local point = base .. (right and "RIGHT" or "LEFT")
+        local key = point .. ":" .. (right and "right" or "left")
+        if fs.anchor == key then return end
+        if type(fs.ClearAllPoints) == "function" then fs:ClearAllPoints() end
+        fs:SetPoint(point, button, point, right and -LEFT_INSET or LEFT_INSET, base == "" and 0 or base == "TOP" and -2 or 2)
+        if type(fs.SetJustifyH) == "function" then fs:SetJustifyH(right and "RIGHT" or "LEFT") end
+        fs.anchor = key
     end
+    if v then
+        local base = Vendor.CountRowOn() and "BOTTOM" or ""
+        -- Only the highest price on: the vendor label alone sits in the top row, where the auction label would be.
+        if highest and not aOn then base = "TOP" end
+        Place(v, base)
+    end
+    Place(a, "TOP"); Place(cfs, "")
     -- One size for all rows and both modes: measured on the longer of each label's per-unit and stack
     -- strings, so hovering only switches values and never needs a smaller font. Cached per button until
     -- the strings, the button's size or the coin format change.
@@ -329,7 +338,7 @@ function Vendor.Finish(button)
     local maxSize = Vendor.ClampSize(Vendor.GetFontSize())
     local stackOn = Vendor.StackPrice() and true or false
     local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", stackOn and "s" or "u", countText, layout3 and "3" or "2", maxSize,
-        layout3 and "" or tostring(n or 0), highest and "h" or "b" }
+        layout3 and "" or tostring(n or 0), highest and "h" or "b", right and "r" or "l" }
     for _, fs in ipairs(live) do
         sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
     end
@@ -372,7 +381,8 @@ function Vendor.Finish(button)
                 local n2 = countOf[button]
                 if n2 and n2 > 1 and not blizzHidden[button] then
                     local ch, cw = Vendor.BlizzCountSize(button, n2)
-                    if widest + cw + 4 > bw then band = bh - ch - 4 end
+                    -- On the left the labels only meet the count when they are wide; on the right they share its side.
+                    if right or widest + cw + 4 > bw then band = bh - ch - 4 end
                 end
                 fitsH = bh <= 0 or tallest * rows + ROW_GAP * (rows - 1) <= band
             end
@@ -593,6 +603,7 @@ stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack valu
 -- Since 1.23.0 (setting stackPrice, default on) a stack shows its stack total always; off = per item, the
 -- stack total only while hovered. hoverBig: the darker backdrop, only for a hovered stack either way.
 Vendor.HighestOnly = function() return false end  -- replaced by the main file (setting highestOnly)
+Vendor.Side = function() return "left" end   -- replaced by the main file (setting priceSide)
 Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)
 function Vendor.Multiplier(button, info)
     stacked[button], hoverBig[button] = false, false

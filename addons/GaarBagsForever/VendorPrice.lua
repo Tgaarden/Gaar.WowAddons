@@ -53,6 +53,13 @@ local ROW_GAP = 1                     -- px between the three rows when checking
 Vendor.COUNT_FORMAT = "%d"
 Vendor.CountRowOn = function() return false end  -- replaced by the main file (setting countRow, default off)
 
+-- Tunable insets (px). The anchor x of a right-side label depends on the coin mode: the outline pads the string
+-- by about 1px, so text sits at 0 for its last glyph to end about 1px from the edge; the icon ends at -1.
+-- The inline coin icon's own x-offset (the 4th value of |T...|t): 1 on the left as always; on the right -2 closes the
+-- gap the icon's transparent left margin leaves after the digits (1.26.1).
+Vendor.RIGHT_X_TEXT, Vendor.RIGHT_X_ICON = 0, -1
+Vendor.ICON_OFFSET_LEFT, Vendor.ICON_OFFSET_RIGHT = 1, -2
+
 -- "13g" + "g": with letters (the default) the whole label, letter included, is the label colour (one colour); with icons the number is followed by the coin's inline texture, as
 -- high as the font. size: the font height in px.
 function Vendor.Format(text, key, size)
@@ -60,7 +67,7 @@ function Vendor.Format(text, key, size)
     if Vendor.CoinText() then
         return text   -- one colour for the whole label, the letter included (1.22.1)
     end
-    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":" .. (Vendor.Side() == "right" and 0 or 1) .. ":0|t"
+    return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":" .. (Vendor.Side() == "right" and Vendor.ICON_OFFSET_RIGHT or Vendor.ICON_OFFSET_LEFT) .. ":0|t"
 end
 
 -- Compact format: copper -> "1g" / "35s" / "8c" and the colour key; nil for nothing to show.
@@ -318,10 +325,11 @@ function Vendor.Finish(button)
     local function Place(fs, base)   -- base: "TOP", "" (middle) or "BOTTOM"
         if not fs or type(fs.SetPoint) ~= "function" then return end
         local point = base .. (right and "RIGHT" or "LEFT")
-        local key = point .. ":" .. (right and "right" or "left")
+        local rx = Vendor.CoinText() and Vendor.RIGHT_X_TEXT or Vendor.RIGHT_X_ICON
+        local key = point .. ":" .. (right and "right" or "left") .. ":" .. rx
         if fs.anchor == key then return end
         if type(fs.ClearAllPoints) == "function" then fs:ClearAllPoints() end
-        fs:SetPoint(point, button, point, right and -LEFT_INSET or LEFT_INSET, base == "" and 0 or base == "TOP" and -2 or 2)
+        fs:SetPoint(point, button, point, right and rx or LEFT_INSET, base == "" and 0 or base == "TOP" and -2 or 2)
         fs.justifyWant = right and "RIGHT" or "LEFT"
         if type(fs.SetJustifyH) == "function" then fs:SetJustifyH(fs.justifyWant) end
         fs.anchor = key
@@ -411,7 +419,7 @@ function Vendor.Finish(button)
                 -- (1.25.1: right alignment was lost on every refresh).
                 if fs.justifyWant and type(fs.SetJustifyH) == "function" then fs:SetJustifyH(fs.justifyWant) end
                 if fs == cfs then
-                    fs:SetTextColor(Vendor.Tint(1, 1, 1))
+                    fs:SetTextColor(1, 1, 1)
                     fs:SetText(countText)
                 elseif fs.raw then
                     fs:SetText(Vendor.Format(fs.raw, fs.key, size))
@@ -614,18 +622,6 @@ stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack valu
 -- stack total only while hovered. hoverBig: the darker backdrop, only for a hovered stack either way.
 Vendor.HighestOnly = function() return false end  -- replaced by the main file (setting highestOnly)
 Vendor.Side = function() return "left" end   -- replaced by the main file (setting priceSide)
-Vendor.Brightness = function() return 1 end   -- replaced by the main file (setting priceBrightness, 0.5-1.5)
--- A label colour at the chosen brightness: below 1 the RGB is multiplied, above 1 it moves toward white by
--- (factor - 1); always clamped to 0..1. Returns r, g, b.
-function Vendor.Tint(r, g, b, f)
-    f = f or Vendor.Brightness()
-    if type(f) ~= "number" or f ~= f then f = 1 end
-    local function one(c)
-        if f < 1 then c = c * f elseif f > 1 then c = c + (1 - c) * (f - 1) end
-        return math.max(0, math.min(1, c))
-    end
-    return one(r), one(g), one(b)
-end
 Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)
 function Vendor.Multiplier(button, info)
     stacked[button], hoverBig[button] = false, false
@@ -676,7 +672,7 @@ function Vendor.Update(button, bag, slot)
         return HideText(button)
     end
     local rgb = Vendor.GetColor()
-    fs.color = { Vendor.Tint(rgb[1], rgb[2], rgb[3]) }
+    fs.color = { rgb[1], rgb[2], rgb[3] }
     fs:SetTextColor(fs.color[1], fs.color[2], fs.color[3])
     Vendor.Finish(button)
 end

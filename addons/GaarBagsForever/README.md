@@ -111,6 +111,9 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   prices is shown (as displayed: both use the same stack multiplier), in the top row, in its own colour; a tie shows the vendor price;
   an unknown auction price shows the vendor price, a missing vendor price the auction price; if a value is hidden by the client
   both are shown. The font size then counts only the rows actually shown. OFF shows both.
+  **Prices on the right side** (`/gbf side left|right`, since 1.25.0, default left): all price labels and the count row are mirrored to
+  the right edge, right-justified (top, middle and bottom rows as on the left). Blizzard's count is bottom-right, so on the right the
+  rows must fit above it. The backdrop is unchanged.
   **Price font size** (8-16, `/gbf font <8-16>`, default 12) is the MAXIMUM: each button uses one size for all its
   labels, the same in normal and hover mode: the largest up to your choice at which the longer of the per-unit and
   stack strings fits the button's width minus 4 and the rows fit (three rows: the height minus 4; two rows: the band from
@@ -264,6 +267,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf unlockall`, `/gbf unlockall yes` | Unlock every locked item; the plain form only says how many and asks for `yes` |
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
+| `/gbf side`, `/gbf side left`, `/gbf side right` | (since 1.25.0) Toggle or set the side of the item the price labels sit on (default left) |
 | `/gbf highest`, `/gbf highest on`, `/gbf highest off` | (since 1.24.0) Toggle or set showing only the higher of the vendor and auction price (default on) |
 | `/gbf stack`, `/gbf stack on`, `/gbf stack off` | (since 1.23.0) Toggle or set showing the stack's total price on the labels (default on; off = per item, the stack on hover) |
 | `/gbf hover` | (since 1.18.6) What hovering a stack did last: how many buttons are hooked and overlays made, how many enters came via the button's own mouse-over and how many via the item tooltip, leaves, redraws, whether the last hover was a stack (count above 1), and the last error in the hover redraw |

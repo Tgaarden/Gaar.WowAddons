@@ -456,6 +456,11 @@ do
     local G4, T4 = Load({ fullName = "Dru Tics", db = { highestOnly = false } })
     T4.Bind()
     ok(G4.GaarBagsForeverDB.highestOnly == false, "highestOnly explicit off sticks")
+    ok(G.GaarBagsForeverDB.priceSide == "left", "price side left by default")
+    local G5, T5 = Load({ fullName = "Dru Tics", db = { priceSide = "right" } })
+    T5.Bind(); ok(G5.GaarBagsForeverDB.priceSide == "right", "priceSide right sticks")
+    local G6, T6 = Load({ fullName = "Dru Tics", db = { priceSide = "up" } })
+    T6.Bind(); ok(G6.GaarBagsForeverDB.priceSide == "left", "junk priceSide -> left")
 end
 
 if fails == 0 then print("bags_money_test: ok") else os.exit(1) end

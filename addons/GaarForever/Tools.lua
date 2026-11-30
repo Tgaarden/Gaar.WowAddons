@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.119"] = "notes for GaarBagsForever 1.25.0: the price labels and count row can sit on the right side of the item (setting Prices on the right side, /gbf side)",
         ["3.2.118"] = "notes for GaarBagsForever 1.24.0: only the higher of the vendor and auction price is shown, in the top row (setting Only the highest price, /gbf highest; off = both)",
         ["3.2.117"] = "notes for GaarBagsForever 1.23.0: the price labels show the whole stack's value by default (setting Show stack price, /gbf stack; off = per item, the stack on hover)",
         ["3.2.116"] = "notes for GaarBagsForever 1.22.1: coin letters (g/s/c) now take the label colour (no own gold/silver/copper colours); the chosen vendor/auction price colours now show (the client reset them to white); the price font size now reaches 16 on a 37px button where the rows do not meet Blizzard's count",

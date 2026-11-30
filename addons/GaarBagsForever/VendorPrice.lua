@@ -50,15 +50,13 @@ local ROW_GAP = 1                     -- px between the three rows when checking
 -- The stack count row between the two prices (since 1.21): plain number; "x%d" would give "x20".
 Vendor.COUNT_FORMAT = "%d"
 Vendor.CountRowOn = function() return false end  -- replaced by the main file (setting countRow, default off)
-local COIN_HEX = { g = "ffd700", s = "c7c7cf", c = "eda55f" }
 
--- "13g" + "g": with letters (the default) the number keeps the label colour and the letter takes the
--- coin's colour (inline escape); with icons the number is followed by the coin's inline texture, as
+-- "13g" + "g": with letters (the default) the whole label, letter included, is the label colour (one colour); with icons the number is followed by the coin's inline texture, as
 -- high as the font. size: the font height in px.
 function Vendor.Format(text, key, size)
     size = size or Vendor.ClampSize(Vendor.GetFontSize())
     if Vendor.CoinText() then
-        return text:sub(1, -2) .. "|cff" .. COIN_HEX[key] .. text:sub(-1) .. "|r"
+        return text   -- one colour for the whole label, the letter included (1.22.1)
     end
     return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":1:0|t"
 end

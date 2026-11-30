@@ -1,7 +1,7 @@
 -- GaarBagsForever: auction price on every bag item button (since 1.15.0).
 --
 -- The lowest buyout per ONE item, as the optional third-party addon Auctionator has recorded it,
--- in the top-left corner of each item button: largest coin only, floored, in the coin's colour
+-- in the top-left corner of each item button: largest coin only, floored, in the auction colour
 -- ("1g", "35s", "8c" - the same format as the vendor price, bottom-left). A price Auctionator has not
 -- seen for more than 3 days is drawn dimmed. Without Auctionator, or without a price (or for a
 -- soulbound item), nothing is shown.

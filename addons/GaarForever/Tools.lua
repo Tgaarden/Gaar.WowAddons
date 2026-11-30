@@ -48,7 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
-        ["3.2.116"] = "notes for GaarBagsForever 1.22.1: the chosen vendor/auction price colours now show (the client reset them to white); the price font size now reaches 16 on a 37px button where the rows do not meet Blizzard's count",
+        ["3.2.116"] = "notes for GaarBagsForever 1.22.1: coin letters (g/s/c) now take the label colour (no own gold/silver/copper colours); the chosen vendor/auction price colours now show (the client reset them to white); the price font size now reaches 16 on a 37px button where the rows do not meet Blizzard's count",
         ["3.2.115"] = "notes for GaarBagsForever 1.22.0: Blizzard's own stack count is the default again (our count row is an option); with it the vendor price sits in the middle row; price font size is a setting again (the maximum, shrinks to fit)",
         ["3.2.114"] = "notes for GaarBagsForever 1.21.0: price labels in three rows (auction, stack count, vendor) over a whole-item backdrop, one automatic font size, coin letters or icons, option to hide Blizzard's count; the font-size sliders are gone",
         ["3.2.113"] = "notes for GaarBagsForever 1.20.0: hovering a stack fills the whole item with the dark background again; new settings for the price background (on/off) and the price font sizes (normal 11, hover 14 by default)",

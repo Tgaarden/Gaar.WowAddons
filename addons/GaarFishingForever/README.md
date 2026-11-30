@@ -154,6 +154,10 @@ never calls it; it only points a key press at the binding.
 - **Not supported** (no `INTERACTTARGET` binding or no `SoftTargetInteract` CVar): the double
   right-click casts again as before, and the first cast says so once per session.
 
+## Zone fishing skill (1.8)
+
+Each zone needs a minimum Fishing skill. The hub ships the classic zone minimums (tiers 1, 55, 130, 205, 275; `GaarForever/FishingZones.lua`) and this addon learns the rest, account-wide, in the hub's `GaarForeverFishingDB`, per uiMapID: `okMin` (lowest skill a catch worked at, from the loot window of a catch) and `failMax` (highest skill a cast failed at). A failed cast counts as "skill too low" when the player's Fishing cast fails (`UNIT_SPELLCAST_FAILED` / `_QUIET`) and the red error "Skill not high enough" (or the game's own string, if it names a number such as "Requires Fishing 225", that number is stored as exact) arrives within half a second. You get one chat line and one on-screen line, at most once per 5 seconds: `Fishing Durotar: needs 55, you have 40 (+15)`. Learned data wins over the table where it contradicts it; `/gfish zone` shows what it is using. GaarMapsForever shows the number next to the zone level range.
+
 ## Pole swap
 
 **Shift + double right-click** in the world (the second press with Shift held, within the
@@ -329,6 +333,7 @@ with both settings and never takes the first click away from the bobber.
 | `/gfish stats reset` | Start a new session (it also resets after 30 minutes without fishing) |
 | `/gfish splash on`, `/gfish splash off` | Loud splash while the line is out: sound effects up, music and ambience down, put back after; off by default |
 | `/gfish swap` | Swap the fishing pole in or out, the same as Shift + double right-click (out of combat) |
+| `/gfish zone` | This zone's Fishing skill requirement (classic table, or learned), your skill, and a clear "you need N more" or "ok" (1.8.0) |
 | `/gfish route on`, `/gfish route off` | Switch the Fishing 1-300 route (pins and GPS arrow) on or off, per character; off by default |
 | `/gfish route` | Your Fishing skill, the current step with its NPC and note, and the next step |
 | `/gfish route next`, `/gfish route prev` | Move one step by hand; next on an optional vendor or quest step skips it for good |

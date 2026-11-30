@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.111"] = "notes for GaarFishingForever 1.8.0 and GaarMapsForever 1.9.0: the hub now knows the Fishing skill each classic zone needs (GaarForever.FishingRequirement) and learns it per zone; the map shows it next to the zone level range, and /gfish zone says if you need more skill",
         ["3.2.110"] = "notes for GaarBagsForever 1.18.6: hovering a stack no longer depends on the item button's own mouse script alone; the item tooltip switches the stack price on too, the overlay is kept mouse-free and above the button on every redraw, and /gbf hover tells what the hover did last",
         ["3.2.109"] = "notes for GaarBagsForever 1.18.5: the price overlay frame now explicitly takes neither mouse clicks nor mouse motion, so hover (tooltip and the stack price) stays on the item button; hover errors are kept for diagnosis",
         ["3.2.108"] = "notes for GaarBagsForever 1.18.4: price labels and backdrop now sit on their own overlay frame, so the hover backdrop covers the whole item and the stack count is dimmed under it",
@@ -180,6 +181,7 @@ local CHANGES = {
         ["1.10.2"] = "uses the GaarForever shared library",
     },
     GaarMapsForever = {
+        ["1.9.0"] = "the Fishing skill a zone needs is shown next to the zone level range (fishing icon and number, red / yellow / green by your skill, only if you have Fishing); /gmf fishing on|off",
         ["1.8.0"] = "Quest turn-ins on the continent and world maps: Blizzard shows the yellow ? of a finished quest only on the zone map; now every quest that is ready to turn in also gets its ? on the continent (Kalimdor, Eastern Kingdoms, WoW Forever's own) and the world map, at its exact turn-in point. Hover it for the quest, the zone and the turn-in NPC (the log's Return to ... line); quests turned in at the same spot share one ?. Zone maps are unchanged (Blizzard draws them there). /gmf turnins on|off, a menu entry, and a status line in /gmf status with how many are shown and how many finished quests have no position yet. Zone levels: Riverglades 36-44, Shen'dralas 40-45 and Mount Hyjal 55-60; zone names now match regardless of case and apostrophe",
         ["1.7.0"] = "Tracked pins: a read-only built-in seed (Data/TrackedSeed.lua, our own data only, empty for now) merged with what you learn - your learned places always win. New /gmf pins export [<mapID> | here]: your learned places as text in a copyable window (Select all, Ctrl+C), in exactly the seed's format, so places walked in the capitals can be added to the seed",
         ["1.6.0"] = "Tracked NPC pins: on a map that shows one zone (never a continent or the world map), icons for the town NPCs whose types are checked in the minimap tracking menu - Auctioneer, Banker, Battlemaster, Class and Profession Trainers, Flight Master, Innkeeper, Mailbox, Repair, Stable Master, Food & Drink, Reagents, Poisons, Ammunition - with the tracking type's own icon; they follow the menu as you tick types on and off. The places are learned when you open an NPC's window (merchant, bank, auction house, flight master, trainer, mailbox, innkeeper, stable master, battlemaster) and saved account-wide, so every character shares them. Hover an icon for the name and categories. /gmf pins on|off, /gmf pins clear (asks first), a menu entry, and a status line in /gmf status",
@@ -236,6 +238,7 @@ local CHANGES = {
         ["1.0.2"] = "uses the GaarForever shared library",
     },
     GaarFishingForever = {
+        ["1.8.0"] = "zone fishing skill: learns what each zone needs (catches and \"Skill not high enough\" failures), /gfish zone shows it, and a failed cast says how much skill you still need",
         ["1.7.0"] = "test mode: /gfish test or the Test mode menu entry shows the session stats panel with made-up numbers, to place it without fishing",
         ["1.6.0"] = "right-click session stats panel: opens the addon's menu",
         ["1.5.0"] = "Renamed to GaarFishingForever (new folders; settings move over automatically on first login; new /gfish commands, old ones still work)",

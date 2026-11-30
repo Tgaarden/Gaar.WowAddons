@@ -24,7 +24,7 @@
     * Quest turn-in pins (on by default, TurnInPins.lua, 1.8.0): on a continent or the world map, Blizzard's
       yellow "?" at the turn-in point of every quest in the log that is ready to turn in (zone maps are left to
       Blizzard, which draws them there itself). /gmf turnins on|off.
-    * /gmf for help, lock, unlock, reset, status, scale <50-150>, fade on|off, fade <percent>, levels on|off, pins and turnins.
+    * /gmf for help, lock, unlock, reset, status, scale <50-150>, fade on|off, fade <percent>, levels on|off, fishing on|off, pins and turnins.
     * GaarMapsForeverAPI, a small global table for GaarForever's hub menu (version,
       StatusLine, MenuEntries, AddMenuEntries, SetMinimapHidden). The addon runs exactly the same
       without the hub; the API only exposes the settings the slash command already changes.
@@ -55,7 +55,7 @@ local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarMapsForever"
 local DOT = " \194\183 "
 
-local VERSION = "1.8.2"
+local VERSION = "1.9.0"
 
 local MIN_SCALE, MAX_SCALE = 0.5, 1.5
 local MIN_FADE, MAX_FADE = 0.1, 1
@@ -71,6 +71,7 @@ local DEFAULTS = {
     fadeAlpha = DEFAULT_FADE_ALPHA,
     zoneMapScale = 1,
     zoneLevels = true,
+    fishingZone = true,
     trackedPins = true,
     turnInPins = true,
 }
@@ -78,7 +79,7 @@ local DEFAULTS = {
 -- Every key GaarMapsForeverDB may hold; anything else is cleared on load.
 local SAVED_KEYS = { locked = true, scale = true, position = true, fade = true, fadeAlpha = true,
     zoneMapPoint = true, zoneMapScale = true, zoneLevels = true, trackedPins = true,
-    turnInPins = true }
+    turnInPins = true, fishingZone = true }
 
 local db                -- GaarMapsForeverDB, bound at ADDON_LOADED (never at file scope)
 local map               -- WorldMapFrame once found
@@ -1320,6 +1321,7 @@ function ZL.Update()
         return
     end
     local text, r, g, b = ZL.Colored(lo, hi)
+    if ns.fishingLevels then text = text .. ns.fishingLevels.Suffix(shownId, db.fishingZone) end
     ZL.hoverFS:ClearAllPoints()
     if mapType == 3 then
         ZL.hoverFS:SetPoint("TOP", ZL.frame, "TOP", 0, ZL.lineTop or ZL_LINE_TOP)
@@ -1340,6 +1342,12 @@ function ZL.Init()
     if not m then return end
     if not ZL.Create() then return end
     ZL.hooked = true
+end
+
+function ZL.SetFishing(on)
+    if not db then return end
+    db.fishingZone = on and true or false
+    Print("fishing skill next to the zone level range " .. OnOff(db.fishingZone) .. ".")
 end
 
 function ZL.SetEnabled(on)
@@ -1372,6 +1380,7 @@ local function PrintHelp()
     Print("Right-click the round portrait in the world map's top-left corner for this addon's menu (lock, reset, scale, fade).")
     Print("/gmf portrait - state of the portrait right-click button (hover it first)")
     Print("/gmf levels on | /gmf levels off - show the zone's level range, Level 35" .. EN_DASH .. "45, on the world map (now: " .. OnOff(db and db.zoneLevels) .. ")")
+    Print("/gmf fishing on | /gmf fishing off - the Fishing skill the zone needs, next to the level range, if you have Fishing (now: " .. OnOff(db and db.fishingZone) .. ")")
     if ns and ns.trackedPins then for _, l in ipairs(ns.trackedPins.HELP) do Print(l) end end
     if ns and ns.turnInPins then for _, l in ipairs(ns.turnInPins.HELP) do Print(l) end end
     Print("/gmf status - what this client offers and the current settings")
@@ -1391,6 +1400,7 @@ local function PrintStatus()
     end
     PortraitStatus()
     Print("zone levels: " .. OnOff(db and db.zoneLevels) .. " (one line under the hover name; zone view: hovered neighbour, else this map; line top " .. tostring(ZL.lineTop or (ZL_LINE_TOP .. " fallback")) .. "), map id " .. tostring(ZL.mapID or "?") .. ", match: " .. tostring(ZL.matched or "none") .. ", zones in table: " .. tostring(ns and ns.zoneLevels and ns.zoneLevels.count or 0))
+    if ns and ns.fishingLevels then Print(ns.fishingLevels.StatusLine(db and db.fishingZone)) end
     do
         local gaps = {}
         for id, what in pairs(ZL.gaps) do gaps[#gaps + 1] = id .. " " .. what end
@@ -1431,6 +1441,8 @@ local function OnSlash(msg)
         PrintStatus()
     elseif msg == "levels on" or msg == "levels off" then
         ZL.SetEnabled(msg == "levels on")
+    elseif msg == "fishing on" or msg == "fishing off" then
+        ZL.SetFishing(msg == "fishing on")
     elseif (msg == "pins" or msg:match("^pins ")) and ns and ns.trackedPins then
         ns.trackedPins.Slash(msg:match("^pins%s*(.*)$"))
     elseif (msg == "turnins" or msg:match("^turnins ")) and ns and ns.turnInPins then
@@ -1502,6 +1514,8 @@ local function MenuEntries()
         { divider = true },
         { text = "Zone level range on the map", checkbox = true, checked = function() return db.zoneLevels end,
           func = function() ZL.SetEnabled(not db.zoneLevels) end },
+        { text = "Fishing skill next to the level range", checkbox = true, checked = function() return db.fishingZone end,
+          func = function() ZL.SetFishing(not db.fishingZone) end },
         { text = "NPC icons from minimap tracking", checkbox = true, checked = function() return db.trackedPins end,
           func = function() if ns and ns.trackedPins then ns.trackedPins.SetEnabled(not db.trackedPins) end end },
         { text = "Quest turn-ins (?) on continent & world maps", checkbox = true, checked = function() return db.turnInPins end,
@@ -1556,6 +1570,7 @@ local function BindSavedVariables()
     if type(db.locked) ~= "boolean" then db.locked = false end
     if type(db.fade) ~= "boolean" then db.fade = true end
     if type(db.zoneLevels) ~= "boolean" then db.zoneLevels = true end
+    if type(db.fishingZone) ~= "boolean" then db.fishingZone = true end
     if type(db.trackedPins) ~= "boolean" then db.trackedPins = true end
     if type(db.turnInPins) ~= "boolean" then db.turnInPins = true end
     db.scale = Clamp(Num(tonumber(db.scale)) or 1, MIN_SCALE, MAX_SCALE)

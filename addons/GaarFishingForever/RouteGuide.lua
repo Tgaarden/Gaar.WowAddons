@@ -142,7 +142,8 @@ local function SpellName(spell)
     return Str(Call(_G.GetSpellInfo, spell))
 end
 
--- skill, cap, source; nil when Fishing cannot be read on this client.
+-- skill, cap, source, modifier; nil when Fishing cannot be read on this client. modifier is the total
+-- skill bonus the API reports (classic GetSkillLineInfo 6th return, retail GetProfessionInfo 8th).
 local function ReadSkill()
     local name = SpellName(7620) or "Fishing"
     local numLines, lineInfo = _G.GetNumSkillLines, _G.GetSkillLineInfo
@@ -150,13 +151,13 @@ local function ReadSkill()
         local n = Num(Call(numLines)) or 0
         local collapsed = false
         for i = 1, n do
-            local sName, isHeader, isExpanded, rank, _, _, maxRank = Call(lineInfo, i)
+            local sName, isHeader, isExpanded, rank, _, modifier, maxRank = Call(lineInfo, i)
             sName = Str(sName)
             if Bool(isHeader) then
                 if Bool(isExpanded) == false then collapsed = true end
             elseif sName and (sName == name or sName == "Fishing") then
                 rank, maxRank = Num(rank), Num(maxRank)
-                if rank then return rank, maxRank or rank, "skill lines" end
+                if rank then return rank, maxRank or rank, "skill lines", Num(modifier) or 0 end
             end
         end
         -- Skill lines but no Fishing: not learned, unless a collapsed header may hide it.
@@ -168,9 +169,9 @@ local function ReadSkill()
         local _, _, _, fishing = Call(_G.GetProfessions)
         fishing = Num(fishing)
         if fishing then
-            local _, _, level, maxLevel = Call(_G.GetProfessionInfo, fishing)
+            local _, _, level, maxLevel, _, _, _, modifier = Call(_G.GetProfessionInfo, fishing)
             level, maxLevel = Num(level), Num(maxLevel)
-            if level then return level, maxLevel or level, "GetProfessionInfo" end
+            if level then return level, maxLevel or level, "GetProfessionInfo", Num(modifier) or 0 end
         else
             return 0, 0, "GetProfessions (no Fishing)"
         end
@@ -714,10 +715,10 @@ end
 
 function guide.IsOn() return On() end
 
--- skill, cap (nil when Fishing cannot be read); for the session stats (Stats.lua, 1.4).
+-- skill, cap, modifier (nil when Fishing cannot be read); for the session stats (Stats.lua, 1.4).
 function guide.ReadSkill()
-    local sk, cp = ReadSkill()
-    return sk, cp
+    local sk, cp, _, mod = ReadSkill()
+    return sk, cp, mod
 end
 
 function guide.Slash(arg)

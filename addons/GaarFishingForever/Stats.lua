@@ -97,10 +97,10 @@ end
 local function ReadSkill()
     local g = ns.guide
     if type(g) == "table" and type(g.ReadSkill) == "function" then
-        local skill, cap = g.ReadSkill()
-        skill, cap = Num(skill), Num(cap)
+        local skill, cap, mod = g.ReadSkill()
+        skill, cap, mod = Num(skill), Num(cap), Num(mod)
         if skill and skill > 0 then
-            lastSkill = { skill = skill, cap = cap }
+            lastSkill = { skill = skill, cap = cap, mod = mod }
         end
     end
     return lastSkill
@@ -187,6 +187,7 @@ end
 local function SkillText(s)
     local sk = ReadSkill()
     if not sk then return "Skill ?" end
+    if ns.bonus then return ns.bonus.SkillText(sk.skill, sk.mod, sk.cap, s.skill0 and (sk.skill - s.skill0) or nil) end
     local t = "Skill " .. sk.skill .. (sk.cap and sk.cap > 0 and ("/" .. sk.cap) or "")
     if s.skill0 then t = t .. string.format(" (+%d)", math.max(0, sk.skill - s.skill0)) end
     return t
@@ -199,8 +200,10 @@ local function Lines(s)
     lines[2] = "Casts " .. s.casts .. DOT .. "Catches " .. s.catches
         .. (ph and (DOT .. string.format("%.0f/h", ph)) or "")
     lines[3] = SkillText(s)
+    local lure = ns.bonus and ns.bonus.LureText(ns.bonus.LureMs())
+    if lure then lines[#lines + 1] = lure end
     local V = ns.value
-    if V and V.IsOn() then lines[4] = V.Line(s.items) end
+    if V and V.IsOn() then lines[#lines + 1] = V.Line(s.items) end
     return lines
 end
 
@@ -231,6 +234,10 @@ local function ShowTooltip(self)
     tip:SetOwner(self, "ANCHOR_LEFT")
     tip:AddLine("Fishing session")
     for _, l in ipairs(Lines(s)) do tip:AddLine(l, 1, 1, 1) end
+    local sk = ReadSkill()
+    if ns.bonus and sk and sk.mod and sk.mod > 0 then
+        for _, l in ipairs(ns.bonus.Breakdown(sk.mod, ns.bonus.LureMs())) do tip:AddLine("  " .. l, 0.25, 1, 0.25) end
+    end
     local list = Sorted(s)
     if #list > 0 then
         tip:AddLine(" ")
@@ -517,6 +524,10 @@ local events = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_EQUIPMENT_CHANGED", "LOOT_OPENED", "LOOT_SLOT_CLEARED",
     "LOOT_CLOSED", "SKILL_LINES_CHANGED", "CHAT_MSG_SKILL" }) do
     pcall(events.RegisterEvent, events, e)  -- an event this client does not know raises an error
+end
+for _, e in ipairs({ "UNIT_INVENTORY_CHANGED", "UNIT_AURA" }) do
+    if type(events.RegisterUnitEvent) == "function" then pcall(events.RegisterUnitEvent, events, e, "player")
+    else pcall(events.RegisterEvent, events, e) end
 end
 events:SetScript("OnEvent", function(_, event, arg1)
     local ok, err = pcall(function()

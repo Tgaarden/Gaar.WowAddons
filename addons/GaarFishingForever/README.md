@@ -158,6 +158,10 @@ never calls it; it only points a key press at the binding.
 
 Each zone needs a minimum Fishing skill. The hub ships the classic zone minimums (tiers 1, 55, 130, 205, 275; `GaarForever/FishingZones.lua`) and this addon learns the rest, account-wide, in the hub's `GaarForeverFishingDB`, per uiMapID: `okMin` (lowest skill a catch worked at, from the loot window of a catch) and `failMax` (highest skill a cast failed at). A failed cast counts as "skill too low" when the player's Fishing cast fails (`UNIT_SPELLCAST_FAILED` / `_QUIET`) and the red error "Skill not high enough" (or the game's own string, if it names a number such as "Requires Fishing 225", that number is stored as exact) arrives within half a second. You get one chat line and one on-screen line, at most once per 5 seconds: `Fishing Durotar: needs 55, you have 40 (+15)`. Learned data wins over the table where it contradicts it; `/gfish zone` shows what it is using. GaarMapsForever shows the number next to the zone level range.
 
+## Skill-up rate (1.9)
+
+Catches per Fishing skill-up, per zone and 25-point skill bracket (0-24, 25-49, ...), so you can see with your own numbers whether the zone changes the rate on Forever. Stored account-wide in `GaarFishingForeverDB.rate[uiMapID][bracketLow] = { c = catches, u = ups }`. A catch (the fishing loot window) adds one catch for the zone you stand in and the bracket of your skill at that moment. `SKILL_LINES_CHANGED` / `CHAT_MSG_SKILL` re-read the skill; when it is higher than the last known skill, the points gained go to the zone and bracket of the last catch (at most 60 seconds old). The last known skill moves up at once, so one skill-up is counted once; a skill-up that arrives just before the loot window still counts for the bracket it left. Secret values are never compared. `/gfish rate` prints your zone and bracket plus every zone with data in that bracket, fastest first (`Zone: 42 catches / 9 ups = 4.7 per up`, `(few)` under 10 catches); `/gfish rate all` prints every zone and bracket; `/gfish rate reset` clears it. `/gfish zone` ends with `Rate here (bracket X-Y): N catches / M ups`.
+
 ## Pole swap
 
 **Shift + double right-click** in the world (the second press with Shift held, within the
@@ -334,6 +338,8 @@ with both settings and never takes the first click away from the bobber.
 | `/gfish splash on`, `/gfish splash off` | Loud splash while the line is out: sound effects up, music and ambience down, put back after; off by default |
 | `/gfish swap` | Swap the fishing pole in or out, the same as Shift + double right-click (out of combat) |
 | `/gfish zone` | This zone's Fishing skill requirement (classic table, or learned), your skill, and a clear "you need N more" or "ok" (1.8.0) |
+| `/gfish rate` | Catches per skill-up for this zone and your bracket, and every zone in the bracket, fastest first (1.9.0) |
+| `/gfish rate all`, `/gfish rate reset` | Every zone and bracket with data; clear all rate data |
 | `/gfish route on`, `/gfish route off` | Switch the Fishing 1-300 route (pins and GPS arrow) on or off, per character; off by default |
 | `/gfish route` | Your Fishing skill, the current step with its NPC and note, and the next step |
 | `/gfish route next`, `/gfish route prev` | Move one step by hand; next on an optional vendor or quest step skips it for good |

@@ -119,6 +119,7 @@ function ns.OnCatch()
     local mapID = Z.CurrentMap()
     local skill = BF and BF.FishingSkill and BF.FishingSkill()
     if mapID and skill then BF.FishingRecordOk(mapID, skill) end
+    if ns.skillrate then ns.skillrate.OnCatch() end
 end
 
 -- The report text, "|cffff4040<req>|r" coloured; learned data is already recorded.
@@ -157,6 +158,8 @@ function Z.Slash()
     local r = BF.FishingRequirement(mapID)
     local okMin, failMax, exact = BF.FishingLearned(mapID)
     P(string.format("zone: %s (map %d), your Fishing: %s", zone, mapID, skill and tostring(skill) or "not learned"))
+    local rl = ns.skillrate and ns.skillrate.HereLine(mapID, skill)
+    if rl then P(rl) end
     if not r then
         P("requirement: unknown here (no table value, nothing learned yet; casting teaches it)")
         return

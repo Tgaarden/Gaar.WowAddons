@@ -7,10 +7,10 @@ _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript =
 _G.NumberFontNormalSmall = { GetFont = function() return "p" end }
 _G.CreateFont = function() return { SetFont = function(self, _, size) self.size = size end } end
 local function FS() local f = { shown = false }
-    function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y } end function f:ClearAllPoints() end function f:SetJustifyH(j) self.justify = j end
+    function f:SetDrawLayer() end function f:SetPoint(p, _, _, x, y) self.at = { p, x, y }; self.pts = self.pts or {}; self.pts[#self.pts + 1] = p end function f:ClearAllPoints() self.pts = {} end function f:SetJustifyH(j) self.justify = j end
     function f:Hide() self.shown = false end function f:Show() self.shown = true end
     function f:SetTextColor(r, g, b) self.rgb = { r, g, b } end function f:SetText(t) self.text = t end
-    function f:SetWidth() end function f:GetStringWidth() return 0 end function f:SetFontObject(font) self.fsize = font and font.size; self.rgb = { 1, 1, 1 } end
+    function f:SetWidth(w) self.width = w end function f:GetStringWidth() return 0 end function f:SetFontObject(font) self.fsize = font and font.size; self.rgb = { 1, 1, 1 }; self.justify = "CENTER" end   -- the client takes the font object's colour and justification
     return f end
 local function Button(w) local b = { w = w }
     function b:CreateFontString() local f = FS(); b.all = b.all or {}; b.all[#b.all + 1] = f; return f end
@@ -135,6 +135,32 @@ do
     V.Side = function() return "right" end; V.ClearSizeCache()
     eq(DrawB(13).fsize, 9, "right: rows must stay above Blizzard's count (37 - 14 - 4 = 19: 2 rows of 9 + gap = 19)")
     V.Side = function() return "left" end
+
+    -- 1.25.1: right alignment survives the refresh (SetFontObject resets the justification), one anchor point, no fixed width,
+    -- coin icon offset 0, in both coin modes; switching sides leaves no stale points.
+    for _, letters in ipairs({ true, false }) do
+        V.CoinText = function() return letters end
+        V.Side = function() return "right" end; V.HighestOnly = function() return false end; V.CountRowOn = function() return true end; V.ClearSizeCache()
+        count[14] = 10; vendorPrice[14], auctionPrice[14] = 500, 100
+        local b = Button(37); V.Update(b, 0, 14); A.Update(b, 0, 14); V.Update(b, 0, 14)   -- a second refresh: the font is set again
+        local mode = letters and "letters" or "icons"
+        for i, l in ipairs(b.all) do
+            eq(l.justify, "RIGHT", "right/" .. mode .. ": label " .. i .. " right-justified after the refresh")
+            eq(#l.pts, 1, "right/" .. mode .. ": label " .. i .. " has exactly one anchor point"); eq(l.at[2], -2, "right/" .. mode .. ": label " .. i .. " x -2")
+            eq(l.pts[1]:sub(-5), "RIGHT", "right/" .. mode .. ": label " .. i .. " anchored on the right")
+            eq(l.width, 0, "right/" .. mode .. ": label " .. i .. " has no fixed width")
+        end
+        if not letters then eq(b.all[1].text:find(":0:0|t", 1, true) ~= nil, true, "right/icons: coin icon x-offset 0") end
+        V.Side = function() return "left" end; V.ClearSizeCache(); V.Update(b, 0, 14); A.Update(b, 0, 14)
+        for i, l in ipairs(b.all) do
+            eq(l.justify, "LEFT", "back left/" .. mode .. ": label " .. i .. " left-justified"); eq(#l.pts, 1, "back left/" .. mode .. ": label " .. i .. " no stale point")
+            eq(l.pts[1]:sub(-4), "LEFT", "back left/" .. mode .. ": label " .. i .. " anchored left"); eq(l.width, 33, "back left/" .. mode .. ": label " .. i .. " width bw - 4")
+        end
+        if not letters then eq(b.all[1].text:find(":1:0|t", 1, true) ~= nil, true, "left/icons: x-offset 1 as before") end
+        V.Side = function() return "right" end; V.Update(b, 0, 14); A.Update(b, 0, 14)
+        for i, l in ipairs(b.all) do eq(#l.pts, 1, "right again/" .. mode .. ": label " .. i .. " one point") end
+    end
+    V.Side = function() return "left" end; V.CoinText = function() return true end
 end
 
 if fails == 0 then print("bags_highest_test: ok") else os.exit(1) end

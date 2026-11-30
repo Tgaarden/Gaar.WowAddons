@@ -31,16 +31,40 @@ function Vendor.SanitizeColor(c, default)
     if type(c) == "table" and ok(c[1]) and ok(c[2]) and ok(c[3]) then return { c[1], c[2], c[3] } end
     return { default[1], default[2], default[3] }
 end
-local FONT_SIZE, FONT_FLAGS = 9, "THICKOUTLINE"
-local HOVER_SIZES = { 12, 11, 10 }   -- stack mode on hover: the biggest that fits, in this order
-Vendor.HOVER_SIZES = HOVER_SIZES
-local BACKDROP_ALPHA, LEFT_INSET, BACKDROP_PAD = 0.6, 2, 3
-Vendor.FONT_SIZE = FONT_SIZE
+-- Font sizes (since 1.20): the player's choice, saved by the main file, which binds Vendor.GetFontSize /
+-- Vendor.GetHoverFontSize / Vendor.BackgroundOn to the saved settings. The outline is always THICKOUTLINE.
+local FONT_FLAGS = "THICKOUTLINE"
+Vendor.FONT_MIN, Vendor.FONT_MAX, Vendor.FONT_DEFAULT = 8, 16, 11
+Vendor.HOVER_MIN, Vendor.HOVER_MAX, Vendor.HOVER_DEFAULT = 10, 20, 14
+Vendor.GetFontSize = function() return Vendor.FONT_DEFAULT end
+Vendor.GetHoverFontSize = function() return Vendor.HOVER_DEFAULT end
+Vendor.BackgroundOn = function() return true end
+local BACKDROP_ALPHA, HOVER_ALPHA, LEFT_INSET, BACKDROP_PAD = 0.6, 0.65, 2, 3
+
+-- A whole-number size clamped to lo..hi; the default when it is not a number.
+function Vendor.ClampSize(v, lo, hi, default)
+    if type(v) ~= "number" or v ~= v then return default end
+    return math.max(lo, math.min(hi, math.floor(v + 0.5)))
+end
+
+-- The font sizes to try, biggest first: the normal size down to the smallest (8); in stack mode on
+-- hover the hover size down to the normal size (just the hover size when that is not bigger).
+function Vendor.SizeSteps(big)
+    local normal = Vendor.ClampSize(Vendor.GetFontSize(), Vendor.FONT_MIN, Vendor.FONT_MAX, Vendor.FONT_DEFAULT)
+    local top, bottom = normal, Vendor.FONT_MIN
+    if big then
+        top = Vendor.ClampSize(Vendor.GetHoverFontSize(), Vendor.HOVER_MIN, Vendor.HOVER_MAX, Vendor.HOVER_DEFAULT)
+        bottom = math.min(normal, top)
+    end
+    local steps = {}
+    for sz = top, bottom, -1 do steps[#steps + 1] = sz end
+    return steps
+end
 
 -- "13g" + "g" -> "13" followed by the gold coin icon (inline texture, font height).
 -- size: the font height in px (the icon follows it), default the normal label size.
 function Vendor.Format(text, key, size)
-    size = size or FONT_SIZE
+    size = size or Vendor.GetFontSize()
     return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":1:0|t"
 end
 
@@ -82,7 +106,7 @@ local stacked
 -- Outlined copies of the number font, one per size (9 for the normal labels, 12/11/10 on hover).
 local fonts = {}
 function Vendor.PriceFont(size)
-    size = size or FONT_SIZE
+    size = size or Vendor.GetFontSize()
     if fonts[size] ~= nil then return fonts[size] or nil end
     fonts[size] = false
     if type(_G.CreateFont) == "function" then
@@ -197,15 +221,15 @@ end
 -- Decides what is drawn on a button once both labels have said what they want (fs.wanted). The two
 -- labels sit on separate rows (auction top-left, vendor bottom-left), so they never compete. One
 -- black backdrop covers the LEFT HALF of the button, full height, in normal and hover mode; a label
--- wider than that widens it to the widest label plus its inset and 3px. Hovering a stack makes the
--- labels bigger (the largest of 12/11/10 at which each fits the button's width minus 4). The backdrop
--- shows only when a label does. Called from both Update functions; harmless to call twice.
+-- wider than that widens it to the widest label plus its inset and 3px; hovering a stack fills the whole
+-- button instead and uses the (bigger) hover font size. Each label steps down in size until it fits the
+-- button's width minus 4. The backdrop shows only when a label does and the setting is on. Called from both Update functions; harmless to call twice.
 function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
     local bw = Width(button)
     local big = stacked[button] and true or false
-    local sizes = big and HOVER_SIZES or { FONT_SIZE }
+    local sizes = Vendor.SizeSteps(big)
     local widest
     for _, sz in ipairs(sizes) do
         for _, fs in ipairs({ v or false, a or false }) do
@@ -226,19 +250,33 @@ function Vendor.Finish(button)
     if a then if aOn then a:Show() else a:Hide() end end
     local overlay = overlays[button] or (v or a) and Vendor.Overlay(button) or nil
     local strip = strips[button]
-    if (vOn or aOn) and not strip and overlay and type(overlay.CreateTexture) == "function" then
+    local bgOn = (vOn or aOn) and Vendor.BackgroundOn()
+    if bgOn and not strip and overlay and type(overlay.CreateTexture) == "function" then
         local ok, t = pcall(overlay.CreateTexture, overlay, nil, "BACKGROUND")
         if ok and t then
             strip = t
             strips[button] = t
-            if type(t.SetColorTexture) == "function" then t:SetColorTexture(0, 0, 0, BACKDROP_ALPHA) end
-            t:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-            t:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
         end
     end
     if strip then
-        if vOn or aOn then
-            if bw > 0 and type(strip.SetWidth) == "function" then
+        if bgOn then
+            -- Hovering a stack: the backdrop fills the whole button (the count and padlock dimmed beneath
+            -- it). Otherwise the left half, widened to the widest label. Anchors change only on a switch.
+            local mode = big and "full" or "half"
+            if strip.mode ~= mode then
+                strip.mode = mode
+                if type(strip.ClearAllPoints) == "function" then strip:ClearAllPoints() end
+                if big and type(strip.SetAllPoints) == "function" then
+                    strip:SetAllPoints(overlay)
+                else
+                    strip:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+                    strip:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+                end
+            end
+            if type(strip.SetColorTexture) == "function" then
+                strip:SetColorTexture(0, 0, 0, big and HOVER_ALPHA or BACKDROP_ALPHA)
+            end
+            if not big and bw > 0 and type(strip.SetWidth) == "function" then
                 strip:SetWidth(math.max(bw / 2, (widest or 0) + LEFT_INSET + BACKDROP_PAD))
             end
             strip:Show()

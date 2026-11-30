@@ -98,17 +98,19 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   nothing. The display refreshes when Auctionator's data updates and when the auction house closes. Turn it
   off with `/gbf ah off` or the **Auction price on bag items (Auctionator)** checkbox in the bags menu.
   Lives in `AuctionPrice.lua`.
-- **Readable price labels (since 1.17, layout since 1.19).** The auction price is at the top-left of the item
-  button and the vendor price at the bottom-left (both left-aligned; the stack count stays bottom-right), so the two
-  never compete for room. Both sit on one dark backdrop that covers the left half of the button, full height; a
-  label wider than that widens the backdrop to the label plus its 2px inset and 3px. The font is a smaller (9px)
-  outlined one and the coin is an inline coin icon after the number. The vendor price is white and the auction price
-  orange (ff9933) by default; change either with **Vendor price colour...** / **Auction price colour...** in the bags
-  menu or in the hub settings (**Reset price colours** puts them back; a saved light-blue 66ccff from 1.18 and older
-  counts as the old default and moves to the orange). A stale auction price (older than 3 days) uses your auction
-  colour, desaturated and dimmed. While you hover a stack the labels grow to 12px (stepping down to 11 and 10 until
-  each fits the button's width) on the same backdrop; the count and the padlock are dimmed beneath it. Leaving the
-  button restores the 9px labels.
+- **Readable price labels (since 1.17, layout since 1.19, settings since 1.20).** The auction price is at the top-left of the
+  item button and the vendor price at the bottom-left (both left-aligned; the stack count stays bottom-right), so the two
+  never compete for room. Both sit on one dark backdrop over the left half of the button (full height; a wider label widens
+  it to the label plus its 2px inset and 3px). While you hover a stack the backdrop fills the whole button (the count and the
+  padlock are dimmed beneath it) and the labels use the bigger hover size. The coin is an inline coin icon that follows the
+  font size; the outline is always thick. Settings, in the bags menu and the hub settings:
+  **Price background** (`/gbf bg on|off`, default on; off = no backdrop in either mode),
+  **Price font size** (8-16, `/gbf font <8-16>`, default 11) and **Price font size (hover)** (10-20, `/gbf hoverfont <10-20>`,
+  default 14). A label too wide for the button steps down one size at a time until it fits (normal: down to 8; hover: down to
+  the normal size). The vendor price is white and the auction price orange (ff9933) by default; change either with
+  **Vendor price colour...** / **Auction price colour...** (**Reset price colours** puts them back; a saved light-blue 66ccff from
+  1.18 and older counts as the old default and moves to the orange). A stale auction price (older than 3 days) uses your
+  auction colour, desaturated and dimmed.
   Since 1.18.6 the hover is switched on two ways: by the item button's own mouse-over (HookScript
   OnEnter/OnLeave) and by the item tooltip (when GameTooltip shows a bag item and its owner is that button;
   it ends when the tooltip hides and the mouse has left the button). The overlay is checked on every redraw:

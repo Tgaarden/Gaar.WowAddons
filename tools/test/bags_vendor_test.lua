@@ -5,7 +5,12 @@ local function eq(a, b, msg) if a ~= b then fails = fails + 1; print("FAIL " .. 
 
 local ns = {}
 _G.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
-local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
+-- The layout tests pin the sizes to 9 (normal) and 12 (hover); the defaults (11 / 14) are tested separately.
+local function PinnedVendor()
+    local chunk = assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))
+    return function(name, nsx) chunk(name, nsx); nsx.Vendor.GetFontSize = function() return 9 end; nsx.Vendor.GetHoverFontSize = function() return 12 end end
+end
+local chunk = PinnedVendor()
 chunk("GaarBagsForever", ns)
 local V = ns.Vendor
 
@@ -37,7 +42,7 @@ local function Button(w) local b = { w = w }
     function b:GetWidth() return self.w or 0 end
     function b:GetHeight() return self.hgt or self.w or 0 end
     function b:CreateTexture() local t = { shown = false }
-        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint(p) self.pts = self.pts or {}; self.pts[p] = true end function t:SetWidth(w) self.w = w end
+        function t:SetColorTexture(_, _, _, a) self.alpha = a end function t:SetPoint(p) self.pts = self.pts or {}; self.pts[p] = true; self.full = false end function t:SetWidth(w) self.w = w end
         function t:ClearAllPoints() end function t:SetAllPoints(o) self.full = true end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         b.strip = t; return t end
@@ -93,7 +98,7 @@ do
     function hb:HookScript(ev, fn) hooks[ev] = fn end
     slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 10 }
     local nsH = {}
-    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsH)
+    PinnedVendor()("GaarBagsForever", nsH)
     assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", nsH)
     local VH = nsH.Vendor
     _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 100 end } } }
@@ -104,13 +109,13 @@ do
     eq(afs.at[1], "TOPLEFT", "auction top-left"); eq(afs.at[3], -2, "auction y -2"); eq(vfs.at[1], "BOTTOMLEFT", "vendor bottom-left")
     eq(hb.strip.w, 18.5, "normal: left-half backdrop"); eq(vfs.size, 9, "normal: 9px labels"); eq(hb.strip.alpha, 0.6, "backdrop alpha 0.6")
     hooks.OnEnter()
-    eq(hb.strip.w, 23, "hover: same half backdrop, widened to the 12px labels (18 + 5)"); eq(hb.strip.alpha, 0.6, "hover: same alpha")
+    eq(hb.strip.full, true, "hover: backdrop fills the whole button (SetAllPoints)"); eq(hb.strip.alpha, 0.65, "hover: alpha 0.65")
     eq(vfs.size, 12, "hover: 12px labels"); eq(afs.size, 12, "hover: auction 12px")
     afs.wfn = function(sz) return sz * 4 end; vfs.wfn = function(sz) return sz * 4 end   -- 48 at 12 > 33
-    VH.Finish(hb); eq(vfs.size, 10, "too wide: steps down to 10"); eq(hb.strip.w, 45, "backdrop follows the widest label (40 + 5)")
+    VH.Finish(hb); eq(vfs.size, 9, "too wide: steps down to the normal size (9)")
     vfs.wfn = W; afs.wfn = W
     hooks.OnLeave()
-    eq(hb.strip.w, 18.5, "leave: half backdrop again"); eq(vfs.size, 9, "leave: 9px labels again")
+    eq(hb.strip.full, false, "leave: half backdrop again"); eq(hb.strip.w, 18.5, "leave: half width"); eq(vfs.size, 9, "leave: 9px labels again")
     slots[1].stackCount = 1; hooks.OnEnter(); eq(vfs.size, 9, "count 1: hover changes nothing"); hooks.OnLeave()
     _G.Auctionator = nil
 end
@@ -133,7 +138,7 @@ do
     local ob = Button(37); function ob:GetFrameLevel() return 5 end
     local obHooks = {}; function ob:HookScript(ev, fn) obHooks[ev] = fn end
     local nsO = {}
-    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsO)
+    PinnedVendor()("GaarBagsForever", nsO)
     slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 10 }
     nsO.Vendor.Update(ob, 0, 1)
     eq(made ~= nil, true, "overlay frame created")
@@ -141,7 +146,7 @@ do
     eq(type(obHooks.OnEnter), "function", "OnEnter hooked on the button"); eq(made.hooked, nil, "nothing hooked on the overlay"); eq(made.scripted, nil, "no scripts set on the overlay")
     eq(made.click, false, "overlay: clicks off"); eq(made.motion, false, "overlay: mouse motion off")
     obHooks.OnEnter()
-    eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.w, 18.5, "hover via OnEnter: half backdrop")
+    eq(nsO.Vendor.hovered, ob, "hover state is keyed by the button"); eq(ob.strip.full, true, "hover via OnEnter: full backdrop")
     eq(ob.all[1].size, 12, "hover via OnEnter: big labels"); eq(ob.all[1].shown, true, "hover via OnEnter: labels still shown")
     eq(nsO.Vendor.lastError, nil, "no error in the hover path")
     obHooks.OnLeave(); eq(nsO.Vendor.hovered, nil, "leave clears hover"); eq(ob.strip.w, 18.5, "leave: half backdrop")
@@ -160,7 +165,7 @@ do
     function hb:HookScript(ev, fn) hooks[ev] = fn end
     slots[1] = { itemID = 10, hyperlink = "item:10", stackCount = 7 }
     local ns4 = {}
-    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", ns4)
+    PinnedVendor()("GaarBagsForever", ns4)
     local V4 = ns4.Vendor
     V4.Update(hb, 0, 1)
     eq(type(hooks.OnEnter), "function", "OnEnter hooked"); eq(type(hooks.OnLeave), "function", "OnLeave hooked")
@@ -173,6 +178,37 @@ do
     hooks.OnLeave(); eq(hb.fs.text, per, "leave: per unit again")
     local hooks2 = 0; local b2 = Button(60); function b2:HookScript() hooks2 = hooks2 + 1 end
     V4.Update(b2, 0, 1); V4.Update(b2, 0, 1); eq(hooks2, 2, "hooked once (2 scripts, not 4)")
+end
+
+-- Defaults, clamping, step-down, background toggle, hover full cover (unpinned module = real defaults).
+do
+    local nsD = {}
+    assert(loadfile("addons/GaarBagsForever/VendorPrice.lua"))("GaarBagsForever", nsD)
+    local VD = nsD.Vendor
+    eq(VD.GetFontSize(), 11, "default font size 11"); eq(VD.GetHoverFontSize(), 14, "default hover font size 14")
+    eq(VD.BackgroundOn(), true, "background on by default")
+    eq(VD.ClampSize(3, 8, 16, 11), 8, "clamped up to 8"); eq(VD.ClampSize(99, 8, 16, 11), 16, "clamped down to 16"); eq(VD.ClampSize("x", 8, 16, 11), 11, "junk -> default")
+    eq(VD.ClampSize(12.4, 8, 16, 11), 12, "rounded")
+    local steps = VD.SizeSteps(false); eq(steps[1], 11, "normal steps start at the font size"); eq(steps[#steps], 8, "normal steps end at 8")
+    local hs = VD.SizeSteps(true); eq(hs[1], 14, "hover steps start at the hover size"); eq(hs[#hs], 11, "hover steps end at the normal size")
+    VD.GetFontSize = function() return 16 end; VD.GetHoverFontSize = function() return 10 end
+    local h2 = VD.SizeSteps(true); eq(#h2, 1, "hover size not bigger than normal: just that size"); eq(h2[1], 10, "hover only 10")
+    VD.GetFontSize = function() return 11 end; VD.GetHoverFontSize = function() return 14 end
+    -- format: the coin icon follows the font size
+    eq(VD.Format("5s", "s", 14), "5|TInterface\\MoneyFrame\\UI-SilverIcon:14:14:1:0|t", "icon size follows the font")
+    -- a label too wide at the chosen size steps down until it fits (min 8)
+    local bb = Button(37); local fsx = nil
+    _G.C_Container = { GetContainerItemInfo = function() return { itemID = 10, hyperlink = "item:10" } end }
+    VD.Update(bb, 0, 1)
+    bb.fs.wfn = function(sz) return sz * 4 end        -- 44 at 11, 32 at 8; fits (<= 33) from 8 only
+    VD.Finish(bb); eq(bb.fs.size, 8, "too wide: stepped down to 8 (min)")
+    bb.fs.wfn = function(sz) return sz * 3 end        -- 33 at 11 fits
+    VD.Finish(bb); eq(bb.fs.size, 11, "fits at the chosen size: no step down")
+    -- background off: no backdrop in either mode, labels stay
+    VD.BackgroundOn = function() return false end
+    VD.Finish(bb); eq(bb.strip.shown, false, "background off: no backdrop"); eq(bb.fs.shown, true, "background off: label still shown")
+    VD.BackgroundOn = function() return true end
+    VD.Finish(bb); eq(bb.strip.shown, true, "background on again: backdrop back")
 end
 
 if fails == 0 then print("bags_vendor_test: ok") else os.exit(1) end

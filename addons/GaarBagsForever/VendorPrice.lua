@@ -31,40 +31,28 @@ function Vendor.SanitizeColor(c, default)
     if type(c) == "table" and ok(c[1]) and ok(c[2]) and ok(c[3]) then return { c[1], c[2], c[3] } end
     return { default[1], default[2], default[3] }
 end
--- Font sizes (since 1.20): the player's choice, saved by the main file, which binds Vendor.GetFontSize /
--- Vendor.GetHoverFontSize / Vendor.BackgroundOn to the saved settings. The outline is always THICKOUTLINE.
+-- Font size (since 1.21): ONE automatic size per button for every label, the same in normal and hover
+-- mode: the largest from 14 down to 8 at which all rows fit (see Vendor.Finish). The outline is always
+-- THICKOUTLINE. The main file binds Vendor.BackgroundOn / CountRowOn / CoinText to the saved settings.
 local FONT_FLAGS = "THICKOUTLINE"
-Vendor.FONT_MIN, Vendor.FONT_MAX, Vendor.FONT_DEFAULT = 8, 16, 11
-Vendor.HOVER_MIN, Vendor.HOVER_MAX, Vendor.HOVER_DEFAULT = 10, 20, 14
-Vendor.GetFontSize = function() return Vendor.FONT_DEFAULT end
-Vendor.GetHoverFontSize = function() return Vendor.HOVER_DEFAULT end
+Vendor.AUTO_MIN, Vendor.AUTO_MAX = 8, 14
 Vendor.BackgroundOn = function() return true end
-local BACKDROP_ALPHA, HOVER_ALPHA, LEFT_INSET, BACKDROP_PAD = 0.6, 0.65, 2, 3
+Vendor.CoinText = function() return true end      -- coins as letters (g/s/c) rather than the coin icons
+local BACKDROP_ALPHA, HOVER_ALPHA, LEFT_INSET = 0.5, 0.65, 2
+local ROW_GAP = 1                     -- px between the three rows when checking they fit the button's height
+-- The stack count row between the two prices (since 1.21): plain number; "x%d" would give "x20".
+Vendor.COUNT_FORMAT = "%d"
+Vendor.CountRowOn = function() return true end   -- replaced by the main file (setting countRow)
+local COIN_HEX = { g = "ffd700", s = "c7c7cf", c = "eda55f" }
 
--- A whole-number size clamped to lo..hi; the default when it is not a number.
-function Vendor.ClampSize(v, lo, hi, default)
-    if type(v) ~= "number" or v ~= v then return default end
-    return math.max(lo, math.min(hi, math.floor(v + 0.5)))
-end
-
--- The font sizes to try, biggest first: the normal size down to the smallest (8); in stack mode on
--- hover the hover size down to the normal size (just the hover size when that is not bigger).
-function Vendor.SizeSteps(big)
-    local normal = Vendor.ClampSize(Vendor.GetFontSize(), Vendor.FONT_MIN, Vendor.FONT_MAX, Vendor.FONT_DEFAULT)
-    local top, bottom = normal, Vendor.FONT_MIN
-    if big then
-        top = Vendor.ClampSize(Vendor.GetHoverFontSize(), Vendor.HOVER_MIN, Vendor.HOVER_MAX, Vendor.HOVER_DEFAULT)
-        bottom = math.min(normal, top)
-    end
-    local steps = {}
-    for sz = top, bottom, -1 do steps[#steps + 1] = sz end
-    return steps
-end
-
--- "13g" + "g" -> "13" followed by the gold coin icon (inline texture, font height).
--- size: the font height in px (the icon follows it), default the normal label size.
+-- "13g" + "g": with letters (the default) the number keeps the label colour and the letter takes the
+-- coin's colour (inline escape); with icons the number is followed by the coin's inline texture, as
+-- high as the font. size: the font height in px.
 function Vendor.Format(text, key, size)
-    size = size or Vendor.GetFontSize()
+    size = size or Vendor.AUTO_MAX
+    if Vendor.CoinText() then
+        return text:sub(1, -2) .. "|cff" .. COIN_HEX[key] .. text:sub(-1) .. "|r"
+    end
     return text:sub(1, -2) .. "|TInterface\\MoneyFrame\\" .. COIN_ICON[key] .. ":" .. size .. ":" .. size .. ":1:0|t"
 end
 
@@ -101,12 +89,18 @@ local pending = {}                         -- itemID -> true while the item is n
 local fontStrings = setmetatable({}, { __mode = "k" })
 Vendor.auctionFS = setmetatable({}, { __mode = "k" })   -- button -> the auction label (AuctionPrice.lua)
 local strips = setmetatable({}, { __mode = "k" })
+local counts = setmetatable({}, { __mode = "k" })       -- button -> our own stack count label (the middle row)
+local countOf = setmetatable({}, { __mode = "k" })      -- button -> its stack count, last seen by an Update
+local sizeCache = setmetatable({}, { __mode = "k" })   -- button -> { sig, size }: the automatic font size
+local function ClearSizes() for k in pairs(sizeCache) do sizeCache[k] = nil end end
+Vendor.ClearSizeCache = ClearSizes
+local blizzHidden = setmetatable({}, { __mode = "k" })  -- button -> Blizzard's own count is at alpha 0 now
 local stacked
 
 -- Outlined copies of the number font, one per size (9 for the normal labels, 12/11/10 on hover).
 local fonts = {}
 function Vendor.PriceFont(size)
-    size = size or Vendor.GetFontSize()
+    size = size or Vendor.AUTO_MAX
     if fonts[size] ~= nil then return fonts[size] or nil end
     fonts[size] = false
     if type(_G.CreateFont) == "function" then
@@ -212,42 +206,136 @@ local function Width(region)
     return ok and PlainNumber(w) or 0
 end
 
+local function Height(region)
+    local ok, h = false, nil
+    if region and type(region.GetHeight) == "function" then ok, h = pcall(region.GetHeight, region) end
+    return ok and PlainNumber(h) or 0
+end
+
+-- The real line height of a label's text when the client says, else the font size.
+local function TextHeight(fs, size)
+    if type(fs.GetStringHeight) == "function" then
+        local ok, h = pcall(fs.GetStringHeight, fs)
+        h = ok and PlainNumber(h) or nil
+        if h and h > 0 then return h end
+    end
+    return size
+end
+
 local function TextWidth(fs)
     if not fs or type(fs.GetStringWidth) ~= "function" then return 0 end
     local ok, w = pcall(fs.GetStringWidth, fs)
     return ok and PlainNumber(w) or 0
 end
 
--- Decides what is drawn on a button once both labels have said what they want (fs.wanted). The two
--- labels sit on separate rows (auction top-left, vendor bottom-left), so they never compete. One
--- black backdrop covers the LEFT HALF of the button, full height, in normal and hover mode; a label
--- wider than that widens it to the widest label plus its inset and 3px; hovering a stack fills the whole
--- button instead and uses the (bigger) hover font size. Each label steps down in size until it fits the
--- button's width minus 4. The backdrop shows only when a label does and the setting is on. Called from both Update functions; harmless to call twice.
+-- Blizzard's own stack count (bottom-right) goes to alpha 0 while our labels (and the count row) are
+-- on a button, and back to 1 when they are not. Alpha only: never Hide/Show, never moved, so Blizzard's
+-- own count updates (SetItemButtonCount) keep working. In combat on a protected button it waits.
+function Vendor.SetBlizzardCount(button, hide)
+    hide = hide and true or false
+    if (blizzHidden[button] or false) == hide then return end
+    if Locked(button) then return end
+    local count = button.Count
+    if type(count) ~= "table" and type(button.GetName) == "function" then
+        local ok, name = pcall(button.GetName, button)
+        if ok and type(name) == "string" then count = _G[name .. "Count"] end
+    end
+    if type(count) == "table" and type(count.SetAlpha) == "function" then
+        if not pcall(count.SetAlpha, count, hide and 0 or 1) then return end
+    end
+    blizzHidden[button] = hide
+end
+
+function Vendor.IsStacked(button) return stacked[button] and true or false end
+
+function Vendor.NoteCount(button, info)
+    countOf[button] = info and PlainNumber(info.stackCount) or nil
+end
+
+-- Decides what is drawn on a button once the price labels have said what they want (fs.wanted).
+-- Three left-aligned rows: the auction price at the top, our own stack count in the middle (only for a
+-- stack, when the count row is on) and the vendor price at the bottom. One black backdrop covers the
+-- WHOLE button (alpha 0.5; 0.65 while hovering a stack), and Blizzard's count (bottom-right) is set
+-- to alpha 0 meanwhile. Every row uses ONE automatic font size (14 down to 8), the same in normal and
+-- hover mode: the largest at which the widest string (per unit or stack total, whichever is longer)
+-- fits the width minus 4 and three rows fit the height minus 4. The backdrop shows only when a label
+-- does and the setting is on. Called from both Update functions; harmless to call twice.
 function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
-    local bw = Width(button)
+    local bw, bh = Width(button), Height(button)
     local big = stacked[button] and true or false
-    local sizes = Vendor.SizeSteps(big)
-    local widest
-    for _, sz in ipairs(sizes) do
-        for _, fs in ipairs({ v or false, a or false }) do
-            if fs and fs.wanted and fs.raw then
-                local font = Vendor.PriceFont(sz)
+    local n = countOf[button]
+    local rowOn = (vOn or aOn) and Vendor.CountRowOn() and n and n > 1 and true or false
+    local cfs = counts[button]
+    if rowOn and not cfs then
+        cfs = Vendor.NewLabel(button, "LEFT", 0, "LEFT")
+        counts[button] = cfs
+    end
+    if cfs then cfs.wanted = rowOn end
+    -- One size for all rows and both modes: measured on the longer of each label's per-unit and stack
+    -- strings, so hovering only switches values and never needs a smaller font. Cached per button until
+    -- the strings, the button's size or the coin format change.
+    local live = {}
+    for _, fs in ipairs({ v or false, a or false }) do
+        if fs and fs.wanted and fs.unitT then live[#live + 1] = fs end
+    end
+    local countText = rowOn and string.format(Vendor.COUNT_FORMAT, n) or ""
+    local sigParts = { bw, bh, Vendor.CoinText() and "t" or "i", countText }
+    for _, fs in ipairs(live) do
+        sigParts[#sigParts + 1] = fs.unitT .. (fs.unitK or "") .. (fs.stackT or "-") .. (fs.stackK or "")
+    end
+    local sig = table.concat(sigParts, "|")
+    local cached = sizeCache[button]
+    local size = cached and cached.sig == sig and cached.size or nil
+    if not size then
+        size = Vendor.AUTO_MIN
+        for sz = Vendor.AUTO_MAX, Vendor.AUTO_MIN, -1 do
+            local widest, tallest = 0, 0
+            local font = Vendor.PriceFont(sz)
+            for _, fs in ipairs(live) do
                 if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
-                fs:SetText(Vendor.Format(fs.raw, fs.key, sz))
+                for _, variant in ipairs({ { fs.unitT, fs.unitK }, { fs.stackT, fs.stackK } }) do
+                    if variant[1] then
+                        fs:SetText(Vendor.Format(variant[1], variant[2], sz))
+                        widest = math.max(widest, TextWidth(fs)); tallest = math.max(tallest, TextHeight(fs, sz))
+                    end
+                end
+            end
+            if rowOn then
+                if font and type(cfs.SetFontObject) == "function" then pcall(cfs.SetFontObject, cfs, font) end
+                cfs:SetText(countText)
+                widest = math.max(widest, TextWidth(cfs)); tallest = math.max(tallest, TextHeight(cfs, sz))
+            end
+            local fitsW = bw <= 0 or widest <= bw - 4
+            local fitsH = bh <= 0 or tallest * 3 + ROW_GAP * 2 <= bh - 4
+            if fitsW and fitsH then size = sz; break end
+        end
+        sizeCache[button] = { sig = sig, size = size }
+    end
+    Vendor.diag.lastSize = size
+    do
+        local font = Vendor.PriceFont(size)
+        for _, fs in ipairs({ v or false, a or false, cfs or false }) do
+            if fs and fs.wanted then
+                if font and type(fs.SetFontObject) == "function" then pcall(fs.SetFontObject, fs, font) end
+                if fs == cfs then
+                    fs:SetTextColor(1, 1, 1)
+                    fs:SetText(countText)
+                elseif fs.raw then
+                    fs:SetText(Vendor.Format(fs.raw, fs.key, size))
+                end
             end
         end
-        widest = math.max(vOn and TextWidth(v) or 0, aOn and TextWidth(a) or 0)
-        if bw <= 0 or widest <= bw - 4 then break end
     end
     if bw > 0 then
-        if v and type(v.SetWidth) == "function" then v:SetWidth(bw - 4) end
-        if a and type(a.SetWidth) == "function" then a:SetWidth(bw - 4) end
+        for _, fs in ipairs({ v or false, a or false, cfs or false }) do
+            if fs and type(fs.SetWidth) == "function" then fs:SetWidth(bw - 4) end
+        end
     end
     if v then if vOn then v:Show() else v:Hide() end end
     if a then if aOn then a:Show() else a:Hide() end end
+    if cfs then if rowOn then cfs:Show() else cfs:Hide() end end
     local overlay = overlays[button] or (v or a) and Vendor.Overlay(button) or nil
     local strip = strips[button]
     local bgOn = (vOn or aOn) and Vendor.BackgroundOn()
@@ -256,32 +344,18 @@ function Vendor.Finish(button)
         if ok and t then
             strip = t
             strips[button] = t
+            if type(t.SetAllPoints) == "function" then t:SetAllPoints(overlay) end
         end
     end
     if strip then
         if bgOn then
-            -- Hovering a stack: the backdrop fills the whole button (the count and padlock dimmed beneath
-            -- it). Otherwise the left half, widened to the widest label. Anchors change only on a switch.
-            local mode = big and "full" or "half"
-            if strip.mode ~= mode then
-                strip.mode = mode
-                if type(strip.ClearAllPoints) == "function" then strip:ClearAllPoints() end
-                if big and type(strip.SetAllPoints) == "function" then
-                    strip:SetAllPoints(overlay)
-                else
-                    strip:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-                    strip:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
-                end
-            end
             if type(strip.SetColorTexture) == "function" then
                 strip:SetColorTexture(0, 0, 0, big and HOVER_ALPHA or BACKDROP_ALPHA)
-            end
-            if not big and bw > 0 and type(strip.SetWidth) == "function" then
-                strip:SetWidth(math.max(bw / 2, (widest or 0) + LEFT_INSET + BACKDROP_PAD))
             end
             strip:Show()
         else strip:Hide() end
     end
+    Vendor.SetBlizzardCount(button, (vOn or aOn) and Vendor.CountRowOn())
     if overlay and overlay ~= button then
         Vendor.KeepOverlay(button, overlay)
         if not Locked(overlay) then
@@ -453,6 +527,21 @@ function Vendor.Multiplier(button, info)
     return 1
 end
 
+-- Gives a label its two strings (per unit, and for the whole stack when there is one) and says which one
+-- it shows now (stackMode). False when there is no price to show.
+function Vendor.Stage(fs, price, info, stackMode)
+    if not fs then return false end
+    local ut, uk = Vendor.Compact(price)
+    if not ut then return false end
+    local n = PlainNumber(info and info.stackCount)
+    local st, sk
+    if n and n > 1 then st, sk = Vendor.Compact(price * n) end
+    fs.unitT, fs.unitK, fs.stackT, fs.stackK = ut, uk, st, sk
+    if stackMode and st then fs.raw, fs.key = st, sk else fs.raw, fs.key = ut, uk end
+    fs.wanted = true
+    return true
+end
+
 -- Called for every item button on every refresh. bag/slot are nil for a button that is not on screen.
 function Vendor.Update(button, bag, slot)
     Vendor.Track(button, bag, slot)
@@ -463,19 +552,20 @@ function Vendor.Update(button, bag, slot)
         local ok, r = pcall(c, bag, slot)
         if ok and type(r) == "table" then info = r end
     end
+    Vendor.NoteCount(button, info)
     if not info then return HideText(button) end
     local id = PlainNumber(info.itemID)
     if not id or Plain(info.hasNoValue) == true then return HideText(button) end
     local price = SellPrice(id, Plain(info.hyperlink))
-    local text, color = Vendor.Compact(price and price * Vendor.Multiplier(button, info))
-    if not text then return HideText(button) end
+    Vendor.Multiplier(button, info)
+    if not Vendor.Compact(price) then return HideText(button) end
     local fs = GetFontString(button)
-    if not fs then return end
+    if not Vendor.Stage(fs, price, info, stacked[button]) then
+        if fs then fs.wanted = false end
+        return HideText(button)
+    end
     local rgb = Vendor.GetColor()
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
-    fs:SetText(Vendor.Format(text, color))
-    fs.raw, fs.key = text, color
-    fs.wanted = true
     Vendor.Finish(button)
 end
 

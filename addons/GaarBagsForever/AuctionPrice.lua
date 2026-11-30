@@ -120,21 +120,22 @@ function Auction.Update(button, bag, slot)
         local ok, r = pcall(c, bag, slot)
         if ok and type(r) == "table" then info = r end
     end
+    if ns.Vendor and ns.Vendor.NoteCount then ns.Vendor.NoteCount(button, info) end
     if not info then return HideText(button) end
     local id = PlainNumber(info.itemID)
     if not id or Plain(info.isBound) == true then return HideText(button) end
     local price, age = Auction.Lookup(id, Plain(info.hyperlink))
     if not ns.Vendor then return HideText(button) end
-    local text, color = ns.Vendor.Compact(price and price * ns.Vendor.Multiplier(button, info))
-    if not text then return HideText(button) end
+    ns.Vendor.Multiplier(button, info)
+    if not ns.Vendor.Compact(price) then return HideText(button) end
     local fs = GetFontString(button)
-    if not fs then return end
+    if not ns.Vendor.Stage(fs, price, info, ns.Vendor.IsStacked(button)) then
+        if fs then fs.wanted = false end
+        return HideText(button)
+    end
     local rgb = Auction.GetColor()
     if age and age > STALE_DAYS then rgb = Auction.Stale(rgb) end
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
-    fs:SetText(ns.Vendor.Format(text, color))
-    fs.raw, fs.key = text, color
-    fs.wanted = true
     ns.Vendor.Finish(button)
 end
 

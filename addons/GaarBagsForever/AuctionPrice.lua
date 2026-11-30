@@ -1,7 +1,7 @@
 -- GaarBagsForever: auction price on every bag item button (since 1.15.0).
 --
 -- The lowest buyout per ONE item, as the optional third-party addon Auctionator has recorded it,
--- in the top-left corner of each item button: largest coin only, floored, in the coin's colour
+-- in the top-left corner of each item button: largest coin only, floored, in the auction colour
 -- ("1g", "35s", "8c" - the same format as the vendor price, bottom-left). A price Auctionator has not
 -- seen for more than 3 days is drawn dimmed. Without Auctionator, or without a price (or for a
 -- soulbound item), nothing is shown.
@@ -135,6 +135,7 @@ function Auction.Update(button, bag, slot)
     end
     local rgb = Auction.GetColor()
     if age and age > STALE_DAYS then rgb = Auction.Stale(rgb) end
+    fs.color = { rgb[1], rgb[2], rgb[3] }
     fs:SetTextColor(rgb[1], rgb[2], rgb[3])
     ns.Vendor.Finish(button)
 end

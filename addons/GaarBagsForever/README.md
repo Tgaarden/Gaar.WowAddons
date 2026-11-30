@@ -109,8 +109,8 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   stack strings fits the button's width minus 4 and the rows fit (three rows: the height minus 4; two rows: the band from
   the top to the middle row, so the text stays clear of Blizzard's count), never below 8. The outline is always thick.
   Other settings, in the bags menu and the hub settings: **Price background** (`/gbf bg on|off`, default on) and
-  **Coin letters instead of icons** (`/gbf coins text|icon`, default letters: `2s`, `69c`, `1g`, the number in the label
-  colour and the letter in the coin's colour; off = the coin icons). The vendor price is white and the auction price
+  **Coin letters instead of icons** (`/gbf coins text|icon`, default letters: `2s`, `69c`, `1g`, the whole label in the label
+  colour, letter included; off = the coin icons). The vendor price is white and the auction price
   orange (ff9933) by default; change either with **Vendor price colour...** / **Auction price colour...** (**Reset price
   colours** puts them back; a saved light-blue 66ccff from 1.18 and older counts as the old default and moves to the
   orange). A stale auction price (older than 3 days) uses your auction colour, desaturated and dimmed.

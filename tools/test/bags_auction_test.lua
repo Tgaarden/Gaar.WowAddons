@@ -76,7 +76,7 @@ end
 _G.Auctionator = nil
 A.Update(b1, 0, 1); eq(b1.fs.shown, false, "Auctionator gone hides")
 
--- Text coin format (the default): number in the auction colour, the letter in the coin colour.
+-- Text coin format (the default): number in the auction colour, the letter too (one colour).
 do
     _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 135040 end } } }
     local nsT = {}
@@ -84,7 +84,7 @@ do
     assert(loadfile("addons/GaarBagsForever/AuctionPrice.lua"))("GaarBagsForever", nsT)
     local bt = Button()
     nsT.Auction.Update(bt, 0, 1)
-    eq(bt.all[1].text, "13|cffffd700g|r", "text format: letter coloured"); eq(bt.all[1].rgb[1], 1, "text format: number keeps the auction colour (orange)")
+    eq(bt.all[1].text, "13g", "text format: plain label"); eq(bt.all[1].rgb[1], 1, "text format: whole label in the auction colour (orange)")
     _G.Auctionator = nil
 end
 

@@ -451,6 +451,11 @@ do
     local G3, T3 = Load({ fullName = "Dru Tics", db = { stackPrice = "x" } })
     T3.Bind()
     ok(G3.GaarBagsForeverDB.stackPrice == true, "junk -> on")
+    ok(G.GaarBagsForeverDB.highestOnly == true, "only the highest price on by default")
+    ok(G2.GaarBagsForeverDB.highestOnly == true, "highestOnly default when absent")
+    local G4, T4 = Load({ fullName = "Dru Tics", db = { highestOnly = false } })
+    T4.Bind()
+    ok(G4.GaarBagsForeverDB.highestOnly == false, "highestOnly explicit off sticks")
 end
 
 if fails == 0 then print("bags_money_test: ok") else os.exit(1) end

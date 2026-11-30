@@ -199,6 +199,8 @@ local function Lines(s)
     lines[2] = "Casts " .. s.casts .. DOT .. "Catches " .. s.catches
         .. (ph and (DOT .. string.format("%.0f/h", ph)) or "")
     lines[3] = SkillText(s)
+    local V = ns.value
+    if V and V.IsOn() then lines[4] = V.Line(s.items) end
     return lines
 end
 
@@ -235,7 +237,8 @@ local function ShowTooltip(self)
         tip:AddLine("Looted while fishing")
         for i, it in ipairs(list) do
             local icon = it.icon and ("|T" .. tostring(it.icon) .. ":14|t ") or ""
-            tip:AddDoubleLine(icon .. (it.link or ("item " .. it.id)), "x" .. it.n,
+            local val = ns.value and ns.value.IsOn() and ns.value.ItemText(it.id, it.n)
+            tip:AddDoubleLine(icon .. (it.link or ("item " .. it.id)), "x" .. it.n .. (val and (DOT .. val) or ""),
                 1, 1, 1, i > TOP and 0.7 or 1, i > TOP and 0.7 or 1, i > TOP and 0.7 or 1)
         end
     end

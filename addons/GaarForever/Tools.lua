@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.128"] = "notes for GaarFishingForever 1.10.0: session value line on the panel (vendor, and auction with Auctionator), /gfish value",
         ["3.2.127"] = "notes for GaarBagsForever 1.27.0: hovering a bag item shows the value of ALL of it in your bags (price x total count, the count row too); bank buttons keep the stack value",
         ["3.2.126"] = "notes for GaarBuffsForever 1.12.0: self-buff strip sizes itself to its widest row; red fishing pole warning in combat (click re-equips your weapons, /gbuff pole); Cooking check fixed (no more 'no Cooking' with Cooking)",
         ["3.2.125"] = "notes for GaarBagsForever 1.26.3: coin-letter prices on the right side sit flush against the edge",

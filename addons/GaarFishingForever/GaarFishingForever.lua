@@ -30,7 +30,7 @@
     * Loud splash (1.4, /gfish splash on|off, off by default): while the line is out, the sound
       CVars are set so the bobber's splash is easy to hear, and put back after. See "Loud splash"
       below; it is the bite alert, because this engine has no bite signal.
-    * /gfish for help, on, off, window <0.2-0.8>, reel, swap, splash, stats, zone, rate, route and status.
+    * /gfish for help, on, off, window <0.2-0.8>, reel, swap, splash, stats, value, zone, rate, route and status.
     * GaarFishingForeverAPI, a small global table for GaarForever's hub menu (version,
       StatusLine, MenuEntries, AddMenuEntries, SetMinimapHidden). The addon runs exactly the same
       without the hub; the API only exposes the settings the slash command already changes.
@@ -181,7 +181,7 @@ ADDON_NAME = ADDON_NAME or "GaarFishingForever"
 ns = type(ns) == "table" and ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.9.0"
+local VERSION = "1.10.0"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies); the addon
 -- object is made by RouteGuide.lua, which loads first.
@@ -210,9 +210,10 @@ local FISHING_IDS = { 18248, 7732, 7731, 7620, 131474 }
 -- CVars changed for reeling, name = the value before; reelHint: the first-time hint was shown.
 -- 1.4: splash (loud splash on), splashHeld (the sound CVars it changed, name = the value before),
 -- stats (the session panel on) and statsPos (its position; both used by Stats.lua).
+-- 1.10: sessionValue (session value line on; SessionValue.lua).
 -- 1.9: rate (catches and skill-ups per zone and skill bracket; SkillRate.lua).
 local SAVED_KEYS = { enabled = true, dblClick = true, reel = true, held = true, reelHint = true,
-    splash = true, splashHeld = true, stats = true, statsPos = true, rate = true }
+    splash = true, splashHeld = true, stats = true, statsPos = true, rate = true, sessionValue = true }
 
 -- Reel in (1.3): what soft interact needs to target the bobber by itself. want is set while the
 -- line is out, unless enough() already holds for the current value.
@@ -1217,6 +1218,7 @@ local function PrintHelp()
         .. (SplashOn() and "on" or "off") .. ")")
     if ns.zoneskill then Print(ns.zoneskill.HelpLine()) end
     if ns.skillrate then Print(ns.skillrate.HelpLine()) end
+    if ns.value then Print(ns.value.HelpLine()) end
     if ns.stats then
         for _, line in ipairs(ns.stats.HelpLines()) do Print(line) end
     end
@@ -1262,6 +1264,7 @@ local function PrintStatus()
         for _, line in ipairs(ns.stats.StatusLines()) do Print(line) end
     end
     if ns.skillrate then Print(ns.skillrate.StatusLine()) end
+    if ns.value then Print(ns.value.StatusLine()) end
     Print("swap: " .. SwapMemoryText() .. "   equip path: " .. (EquipPath() or "none on this client")
         .. (lastBlocked and ("   blocked: " .. lastBlocked) or ""))
     if ns.guide then
@@ -1312,6 +1315,8 @@ local function OnSlash(msg)
         DoSwap()
     elseif cmd == "zone" and ns.zoneskill then
         ns.zoneskill.Slash()
+    elseif cmd == "value" and ns.value then
+        ns.value.Slash(arg)
     elseif cmd == "rate" and ns.skillrate then
         ns.skillrate.Slash(arg)
     elseif cmd == "route" and ns.guide then
@@ -1374,6 +1379,9 @@ local function MenuEntries()
         ns.stats and { text = "Session stats panel", checkbox = true,
           checked = function() return ns.stats.IsOn() end,
           func = function() ns.stats.SetOn(not ns.stats.IsOn()) end } or nil,
+        ns.value and { text = "Session value (vendor/auction)", checkbox = true,
+          checked = function() return ns.value.IsOn() end,
+          func = function() ns.value.SetOn(not ns.value.IsOn()) end } or nil,
         ns.guide and { text = "Fishing route", checkbox = true,
           checked = function() return ns.guide.IsOn() end,
           func = function() ns.guide.SetOn(not ns.guide.IsOn()) end } or nil,
@@ -1445,6 +1453,7 @@ local function BindSavedVariables()
     end
     if ns.guide then ns.guide.Bind(charDb) else charDb.route = nil end
     if ns.skillrate then ns.skillrate.Bind(db) end
+    if ns.value then ns.value.Bind(db) end
     if ns.stats then ns.stats.Bind(db, charDb) else charDb.session = nil end
     local m = charDb.swap
     if type(m) == "table" then

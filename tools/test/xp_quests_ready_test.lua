@@ -2,7 +2,7 @@
 -- Run: luajit tools/test/xp_quests_ready_test.lua   (from the repo root)
 local fh = assert(io.open("addons/GaarXPForever/GaarXPForever.lua")); local src = fh:read("*a"); fh:close()
 src = src .. [==[
-_G.__T = { Calc = Calc, ScanReady = ScanReady, SegmentGeometry = SegmentGeometry, RestedGeometry = RestedGeometry, ready = ready, ClearCache = function() xpCache = {} end,
+_G.__T = { Calc = Calc, ScanReady = ScanReady, SegmentGeometry = SegmentGeometry, RestedGeometry = RestedGeometry, ready = ready, prog = prog, ClearCache = function() xpCache = {} end,
   MarkReadyDirty = MarkReadyDirty, MaybeScanReady = MaybeScanReady, QuestEvent = QuestEvent,
   SetDB = function(v) db = v end, GetCache = function() return xpCache end, Dirty = function() return readyDirty end,
   SetIgnore = function(t) ignoreLogUntil = t end, ResetScan = function() lastScan = -10; ignoreLogUntil = 0; scanTimerDue = nil; followDue = nil; readyDirty = true end }
@@ -74,6 +74,7 @@ G.C_QuestLog = {
     GetQuestLogRewardXP = function(q) return xp[q] or 0 end,
 }
 T.ScanReady(); eq("retail count", T.ready.count, 2); eq("retail xp", T.ready.xp, 2450)
+eq("retail in-progress count (xp>0 only)", T.prog.count, 1); eq("retail in-progress xp", T.prog.xp, 999)
 
 -- Scan, legacy API (selection based)
 G.C_QuestLog = nil
@@ -88,6 +89,7 @@ G.GetQuestLogRewardXP = function() return xp[log[sel] and log[sel].questID] or 0
 T.ScanReady()
 eq("legacy selection restored", sel, 5)
 eq("legacy count", T.ready.count, 2); eq("legacy xp", T.ready.xp, 2450)
+eq("legacy in-progress xp", T.prog.xp, 999)
 
 -- Source fallback. Classic-like: global ignores its argument and reads the selected quest; C_QuestLog has
 -- no RewardXP (returns 0). Selection via C_QuestLog.SetSelectedQuest.
@@ -114,7 +116,7 @@ G.GetQuestLogRewardXP = function() return 0 end
 T.ScanReady(); eq("cache xp", T.ready.xp, 2450); eq("cache src", T.ready.list[1].src, "select+global")
 -- nothing works: 0 xp, load requested once
 T.ClearCache(); xp[1], xp[3] = 0, 0
-T.ScanReady(); eq("none xp", T.ready.xp, 0); eq("none src", T.ready.list[1].src, nil); eq("load requested", #asked, 2)
+T.ScanReady(); eq("none xp", T.ready.xp, 0); eq("none src", T.ready.list[1].src, nil); eq("load requested (2 ready + 2 in progress)", #asked, 4)
 -- retail-like: global takes questID, quest not selected
 xp[1], xp[3] = 1000, 1450; selQ = 99; T.ClearCache()
 G.C_QuestLog.SetSelectedQuest = nil

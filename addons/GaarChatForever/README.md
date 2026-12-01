@@ -39,8 +39,10 @@ too), party, raid and instance chat (leaders and raid warnings included), and li
 emote or a public channel that say your character's name (a whole word, any case). Each message
 comes in at the bottom of a small area at the left of the screen, the older ones slide up, and
 every line fades out after 10 seconds; at most 8 lines are shown and the oldest is pushed out. With
-the mouse over the feed it stops and every line is shown in full. Your own messages are left out,
-except the whispers you send (`[To] Name: text`).
+the mouse over the feed it stops and every line is shown in full. Your own party, raid and instance
+messages show too (since 1.8.0, option `own`, on by default; off hides them), and so do the
+whispers you send (`[To] Name: text`). Your own say, yell, emote and channel lines never count as
+mentions.
 
 A line reads `[P] Name: text`: a short tag (`W` whisper, `To` your whisper, `BN` Battle.net whisper,
 `P` party, `R` raid, `RW` raid warning, `I` instance, `@` your name was said), in the chat type's
@@ -51,7 +53,7 @@ person, or the edit box opened on that group chat type; for a mention, a whisper
 The regular chat frames are not touched: the feed only shows copies. Each kind (whispers, group,
 mentions) has its own switch, and the feed's settings are saved with the others in
 `GaarChatForeverDB`. In the menu and on the Options page they are under **Chat feed**: the three
-kinds, locked, font size, scale, width, seconds on screen, test lines and reset.
+kinds, show my own messages, locked, font size, scale, width, seconds on screen, test lines and reset.
 
 ## Commands
 
@@ -64,6 +66,7 @@ kinds, locked, font size, scale, width, seconds on screen, test lines and reset.
 | `/gchat feed` | The feed's state and its commands |
 | `/gchat feed on`, `/gchat feed off` | Switch the feed (the same as the `feed` feature) |
 | `/gchat feed whispers\|group\|mentions on\|off` | Switch one kind of message in the feed |
+| `/gchat feed own on\|off` | Show your own party, raid and instance lines in the feed (default on) |
 | `/gchat feed unlock`, `/gchat feed lock` | Unlocked, the feed shows a dark area with a label: drag it to move it |
 | `/gchat feed scale <50-200>` | Size of the feed in percent (default 100) |
 | `/gchat feed font <8-32>` | Font size (default 14) |

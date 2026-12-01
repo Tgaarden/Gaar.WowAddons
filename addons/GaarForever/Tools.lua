@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.130"] = "notes for GaarChatForever 1.8.0: the chat feed shows your own party, raid and instance messages (option: Show my own messages, on by default)",
         ["3.2.129"] = "notes for GaarFishingForever 1.11.0: the Skill line shows the active bonus (+N, green) after the skill, with a pole/lure/buff breakdown in the tooltip and a lure countdown",
         ["3.2.128"] = "notes for GaarFishingForever 1.10.0: session value line on the panel (vendor, and auction with Auctionator), /gfish value",
         ["3.2.127"] = "notes for GaarBagsForever 1.27.0: hovering a bag item shows the value of ALL of it in your bags (price x total count, the count row too); bank buttons keep the stack value",

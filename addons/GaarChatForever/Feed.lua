@@ -52,7 +52,7 @@ local FADE_IN = 0.25        -- seconds
 local SLIDE_MAX = 300       -- pixels a burst of lines may queue up
 
 local DEFAULTS = {
-    whispers = true, group = true, mentions = true, locked = true,
+    whispers = true, group = true, mentions = true, own = true, locked = true,
     point = "LEFT", relPoint = "LEFT", x = 40, y = 0,
     scale = 100, font = 14, width = 400, time = 10,
 }
@@ -448,8 +448,8 @@ local function OnEvent(_, event, msg, sender, _, _, _, _, _, chanIndex, _, _, _,
     if t.mention then
         if not Mentions(msg) then return end       -- false for secret text
         if IsOwn(guid, sender) then return end
-    elseif not t.out and IsOwn(guid, sender) then
-        return
+    elseif not t.out and IsOwn(guid, sender) and not (t.cat == "group" and opts.own) then
+        return          -- your own group lines show only with the "own" option
     end
     Safe("feed " .. chatType, AddLine,
         { chatType = chatType, msg = msg, sender = sender, guid = guid, chanIndex = chanIndex })
@@ -570,6 +570,11 @@ local function SetCategory(key, v, quiet)
     Say(quiet, "feed " .. key .. ": " .. BF.OnOff(opts[key]))
 end
 
+local function SetOwn(v, quiet)
+    opts.own = v and true or false
+    Say(quiet, "feed own: " .. BF.OnOff(opts.own))
+end
+
 local function SetLocked(v, quiet)
     opts.locked = v and true or false
     if frame then ApplyLock() end
@@ -606,6 +611,7 @@ local function Test()
         { chatType = "WHISPER",        sender = "Jaina",     class = "MAGE",    msg = "Up for Scholomance after this?" },
         { chatType = "WHISPER_INFORM", sender = "Thrall",    class = "SHAMAN",  msg = "Sure, give me five minutes." },
         { chatType = "PARTY_LEADER",   sender = "Uther",     class = "PALADIN", msg = "Pull after the next patrol." },
+        { chatType = "PARTY",          sender = me,          guid = playerGUID, msg = "On my way, two minutes." },
         { chatType = "RAID",           sender = "Sylvanas",  class = "HUNTER",  msg = "Tranq shot is on me." },
         { chatType = "RAID_WARNING",   sender = "Bolvar",    class = "WARRIOR", msg = "Stack on the tank!" },
         { chatType = "INSTANCE_CHAT",  sender = "Anduin",    class = "PRIEST",  msg = "Need mana, drinking." },
@@ -630,6 +636,7 @@ end
 function Feed.PrintHelp()
     Print("/gchat feed - the feed's state and these commands")
     Print("/gchat feed whispers|group|mentions on|off - what it shows (all on by default)")
+    Print("/gchat feed own on|off - also show your own party, raid and instance lines (on by default)")
     Print("/gchat feed lock | unlock - unlock to drag it")
     Print("/gchat feed scale <50-200> | font <8-32> | width <200-800> | time <3-60> - size, text, width, seconds a line stays")
     Print("/gchat feed test - sample lines; /gchat feed reset - position and size back to default")
@@ -658,6 +665,12 @@ function Feed.Slash(arg)
         Reset()
     elseif sub == "test" then
         Test()
+    elseif sub == "own" then
+        if val == "on" or val == "off" then
+            SetOwn(val == "on")
+        else
+            Print("feed own is " .. BF.OnOff(opts.own) .. ". /gchat feed own on|off")
+        end
     elseif opts[sub] ~= nil and (sub == "whispers" or sub == "group" or sub == "mentions") then
         if val == "on" or val == "off" then
             SetCategory(sub, val == "on")
@@ -679,6 +692,9 @@ function Feed.MenuEntries()
             checked = function() return opts[c.key] and true or false end,
             func = function() SetCategory(c.key, not opts[c.key]) end }
     end
+    list[#list + 1] = { text = "Show my own messages (party, raid, instance)", checkbox = true,
+        checked = function() return opts.own and true or false end,
+        func = function() SetOwn(not opts.own) end }
     list[#list + 1] = { divider = true }
     list[#list + 1] = { text = "Locked (untick to drag it)", checkbox = true,
         checked = function() return opts.locked and true or false end,

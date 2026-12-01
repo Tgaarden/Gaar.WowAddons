@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.132"] = "notes for GaarWindowsForever 1.2.0: /gwf errors moves Blizzard's red error / info text (Out of range ...) out of the way of tall mobs; hub menu: Move error messages",
         ["3.2.131"] = "notes for GaarXPForever 1.6.0: quests in the log that are not yet complete get a green block on the XP bar right after the orange ready block (option /gxp progbar on|off, colour /gxp progbar color), plus a Quests in progress line in the XP panel",
         ["3.2.130"] = "notes for GaarChatForever 1.8.0: the chat feed shows your own party, raid and instance messages (option: Show my own messages, on by default)",
         ["3.2.129"] = "notes for GaarFishingForever 1.11.0: the Skill line shows the active bonus (+N, green) after the skill, with a pole/lure/buff breakdown in the tooltip and a lure countdown",

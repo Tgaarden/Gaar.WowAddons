@@ -18,6 +18,8 @@
     * Reset per window or all: Blizzard's position and 100% scale.
     * Load-on-demand windows (Blizzard_Collections, Blizzard_AchievementUI, ...) are picked up at
       ADDON_LOADED. A window this client does not have is listed as such and left out of the menu.
+    * Error text: /gwf errors unlocks Blizzard's red error / info text (UIErrorsFrame) so it can be
+      dragged out of the way; see ErrorsMover.lua.
     * /gwf for help, list, on <name>, off <name>, reset <name>|all and status.
     * GaarWindowsForeverAPI, a small global table for GaarForever's hub menu (version,
       StatusLine, MenuEntries, AddMenuEntries, SetMinimapHidden). The addon runs exactly the same
@@ -48,7 +50,7 @@ local _G = _G
 local ADDON_NAME = ... or "GaarWindowsForever"
 local DOT = " \194\183 "
 
-local VERSION = "1.1.4"
+local VERSION = "1.2.0"
 
 local MIN_SCALE, MAX_SCALE = 0.5, 1.5
 local SCALE_STEP = 0.05     -- per mouse-wheel notch
@@ -110,7 +112,7 @@ local WINDOWS = {
 }
 
 -- Every key GaarWindowsForeverDB may hold, and every key one window's entry may hold.
-local SAVED_KEYS = { windows = true }
+local SAVED_KEYS = { windows = true, errors = true }
 local WINDOW_KEYS = { off = true, x = true, y = true, scale = true }
 
 local db                -- GaarWindowsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -809,6 +811,7 @@ local function PrintHelp()
     Print("/gwf list - every window, its key and its state")
     Print("/gwf on <name> | /gwf off <name> - let the addon move the window, or leave it to Blizzard")
     Print("/gwf reset <name> | /gwf reset all - Blizzard's position and 100% scale")
+    Print("/gwf errors - unlock the red error text (Out of range ...) to drag it; /gwf errors on|off|reset")
     Print("/gwf status - what this client offers and the current settings")
 end
 
@@ -851,9 +854,13 @@ local function OnSlash(msg)
         PrintList()
     elseif cmd == "status" then
         PrintStatus()
+    elseif cmd == "errors" then
+        -- ErrorsMover.lua: the red error / info text (UIErrorsFrame)
+        if _G.GaarWindowsForeverErrors then _G.GaarWindowsForeverErrors.Slash(arg) end
     elseif (cmd == "on" or cmd == "off" or cmd == "reset") and arg ~= "" then
         if cmd == "reset" and arg:lower() == "all" then
             ResetAll()
+            if _G.GaarWindowsForeverErrors then _G.GaarWindowsForeverErrors.Reset(true) end
             return
         end
         local w = FindWindow(arg)
@@ -905,6 +912,14 @@ local function MenuEntries()
         end
     end
     entries[#entries + 1] = { divider = true }
+    local E = _G.GaarWindowsForeverErrors
+    if E then
+        entries[#entries + 1] = { text = "Move error messages", checkbox = true,
+            checked = function() return E.IsOn() end, func = function() E.SetOn(not E.IsOn()) end }
+        entries[#entries + 1] = { text = "Unlock error messages (drag)", func = E.Toggle }
+        entries[#entries + 1] = { text = "Reset error text position", func = function() E.Reset() end }
+        entries[#entries + 1] = { divider = true }
+    end
     if #resets > 0 then entries[#entries + 1] = { text = "Reset one window", submenu = resets } end
     entries[#entries + 1] = { text = "Reset all positions & scales", func = ResetAll }
     return entries

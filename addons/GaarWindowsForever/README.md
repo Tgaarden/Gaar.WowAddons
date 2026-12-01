@@ -28,6 +28,12 @@ List, Inspect, Trade, Game Menu and more), and does nothing else. It needs GaarF
   anchor and its scale are put back, the handle goes, and the addon does not touch it again until
   it is on again.
 - **Reset.** One window or all of them: Blizzard's position and 100% scale.
+- **Error text.** `/gwf errors` unlocks Blizzard's red error / info text ("Out of range.", "Not
+  enough mana", quest progress) as a labelled box: drag it out of the way of tall bosses,
+  Ctrl + wheel scales it, right-click locks. It is anchored to our own invisible holder
+  (`ErrorsMover.lua`), saved account-wide, re-applied after any re-anchor, and only touched out of
+  combat. Never moved = Blizzard's default, untouched. `/gwf errors on|off|reset`; also in the hub
+  menu ("Move error messages", "Reset error text position").
 - **Load-on-demand windows** (Collections, Achievements, Encounter Journal, Auction House, Macros,
   Inspect, Professions, ...) are picked up when their Blizzard addon loads.
 - **Combat.** A protected window (one Blizzard's secure code guards, or one with protected
@@ -109,6 +115,7 @@ a window the client does not have says `not on this client` and is left out of t
 | `/gwf list` | Every window with its key and state: `on`/`off`, `moved`, the scale, `not loaded yet`, `not on this client` |
 | `/gwf on <name>`, `/gwf off <name>` | Let the addon move and scale the window, or leave it to Blizzard (off puts Blizzard's anchor and scale back) |
 | `/gwf reset <name>`, `/gwf reset all` | Blizzard's position and 100% scale |
+| `/gwf errors`, `/gwf errors on\|off\|reset` | Unlock the error text box to drag it (right-click locks, Ctrl + wheel scales), switch the option, or reset it |
 | `/gwf status` | Version, which panel-manager functions this client has, how many windows are on and moved, and which are not on this client |
 
 `<name>` is the key, the label or the frame name, ignoring case and spaces (`auction`,

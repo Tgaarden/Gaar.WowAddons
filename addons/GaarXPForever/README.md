@@ -42,6 +42,11 @@ Right-click the XP panel (when unlocked or locked, anywhere on it) to open this 
   when at least one quest is ready. Rescanned on `QUEST_LOG_UPDATE` / `QUEST_TURNED_IN`, at most every
   0.5 s, each call in `pcall`. Quests under a collapsed zone header may not be listed by a legacy
   client's quest log API.
+- **In-progress quest XP on the bar** (`questProgBar`, on): the XP of quests in the log that are not yet
+  complete, as one combined semi-transparent block directly after the orange ready block (same height and
+  opacity, clamped at the end of the bar). Default colour `green` (also `blue`, `yellow`, `orange`). The
+  panel gets `Quests in progress: 4 (+3,100 XP)`. Needs `questReady` and `questBar`; the rested segment is
+  drawn after both blocks.
 - **Ready quest XP on the bar** (`questBar`, on): a semi-transparent segment on the XP bar from the
   current fill to fill + ready quest XP, clamped at the end of the bar (a little brighter when the quests
   cover the rest of the level). Own frame, a child of the bar's StatusBar (frame level +1, same height),
@@ -57,7 +62,7 @@ plus the new XP), classified a moment later: a `CHAT_MSG_COMBAT_XP_GAIN` = a kil
 The rate needs a minute of session.
 
 Settings are saved account-wide in `GaarXPForeverDB`: `enabled`, `panel`, `xpbarText`,
-`xpbarAlways`, `levelLog`, `questXP`, `questReady`, `questBar`, `questBarColor`, `locked` and `pos`.
+`xpbarAlways`, `levelLog`, `questXP`, `questReady`, `questBar`, `questBarColor`, `questProgBar`, `questProgColor`, `locked` and `pos`.
 
 ## Commands
 
@@ -75,6 +80,8 @@ Settings are saved account-wide in `GaarXPForeverDB`: `enabled`, `panel`, `xpbar
 | `/gxp ready on\|off` | Ready quests and their XP in the panel (`questReady`) |
 | `/gxp readybar on\|off` | Ready quest XP segment on the XP bar (`questBar`) |
 | `/gxp readybar color orange\|green\|yellow` | Segment colour |
+| `/gxp progbar on\|off` | In-progress quest XP block (`questProgBar`) |
+| `/gxp progbar color green\|blue\|yellow\|orange` | Its colour |
 | `/gxp ready debug` | Per ready quest: title, questID and which source gave its XP (or the raw returns) |
 | `/gxp restcap auto\|150\|180` | Rested XP cap, account-wide (1.5.3): 150% of a level or 180% (Well Rested). `auto` (default) switches to 180% once more than 150% rested has been seen. No argument shows the mode |
 | `/gxp unlock`, `/gxp lock` | Drag the panel without Alt / back to Alt-drag |

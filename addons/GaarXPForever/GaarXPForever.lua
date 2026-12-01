@@ -32,6 +32,11 @@
                         first on turn-in and does not use rested): Blizzard's rested overlay and tick
                         are made invisible (SetAlpha 0, restored when the segment goes) and our own
                         rested segment + tick are drawn from fill + quest XP. No extra setting.
+    * questProgBar (on) the XP of quests in the log that are NOT yet complete, one combined block drawn
+                        directly after the ready (orange) block, same height/opacity/clamping, default
+                        green. Also a panel line "Quests in progress: N (+X XP)". Needs questReady and
+                        questBar. /gxp progbar on|off, /gxp progbar color green|blue|yellow|orange.
+                        The rested segment is drawn after both blocks.
     * /gxp restcap auto|150|180   the rested XP cap, account-wide: 150% of a level, or 180% with the Well Rested
                         perk. auto (default) uses 180% once more than 150% rested was seen on any character.
     * /gxp reset        resets the session's numbers.
@@ -57,7 +62,7 @@ local _G = _G
 local ADDON_NAME = ...
 ADDON_NAME = ADDON_NAME or "GaarXPForever"
 local DOT = " \194\183 "
-local VERSION = "1.5.5"
+local VERSION = "1.6.0"
 
 local BF = _G.GaarForever
 local A = BF.NewAddon("GaarXPForever", { title = "GaarXPForever", version = VERSION })
@@ -67,21 +72,25 @@ local MIN_RATE_SECONDS = 60   -- no XP/hour before a minute of session
 
 local DEFAULTS = {
     enabled = true, panel = true, xpbarText = true, xpbarAlways = false,
-    levelLog = true, questXP = false, questReady = true, questBar = true, locked = true,
+    levelLog = true, questXP = false, questReady = true, questBar = true, questProgBar = true, locked = true,
 }
 local BAR_COLORS = {          -- /gxp readybar color <name>: r, g, b (alpha is set in SegmentAlpha)
     orange = { 1, 0.5, 0 }, green = { 0.2, 0.9, 0.2 }, yellow = { 1, 0.9, 0.1 },
+}
+local PROG_COLORS = {         -- /gxp progbar color <name>: quests in progress (default green)
+    green = { 0.2, 0.9, 0.3 }, blue = { 0.3, 0.6, 1 }, yellow = { 1, 0.9, 0.1 }, orange = { 1, 0.5, 0 },
 }
 local FEATURES = {            -- /gxp <name> on|off  (lower-case aliases map to the saved key)
     panel = "panel", xpbartext = "xpbarText", xpbar = "xpbarText", always = "xpbarAlways",
     xpbaralways = "xpbarAlways", levellog = "levelLog", level = "levelLog", questxp = "questXP",
     quest = "questXP", ready = "questReady", questready = "questReady",
-    readybar = "questBar", questbar = "questBar",
+    readybar = "questBar", questbar = "questBar", progbar = "questProgBar", progressbar = "questProgBar",
 }
 local LABELS = {
     panel = "XP panel", xpbarText = "Text on the XP bar", xpbarAlways = "XP bar text always visible",
     levelLog = "Time played on level-up", questXP = "Quest XP in tooltips",
     questReady = "Ready quests in the XP panel", questBar = "Ready quest XP on the XP bar",
+    questProgBar = "In-progress quest XP on the XP bar",
 }
 
 local db
@@ -299,6 +308,7 @@ local function Calc(cur, max, questXP, rate, killAvg)
 end
 
 local ready = { count = 0, xp = 0 }     -- last scan
+local prog = { count = 0, xp = 0 }      -- quests in the log NOT yet complete (last scan)
 local RefreshQuestBar                   -- defined with the XP bar code below (forward declared here)
 
 -- Pure geometry of the quest segment on a bar barWidth wide: offset from the left edge and width,
@@ -434,7 +444,7 @@ local function ReadyQuestXP(questID, index)
 end
 
 local function ScanReady()
-    local count, xp = 0, 0
+    local count, xp, pcount, pxp = 0, 0, 0, 0
     local list, seen = {}, {}
     local C = _G.C_QuestLog
     local n
@@ -468,11 +478,16 @@ local function ScanReady()
                 local v, src, raws = ReadyQuestXP(qid, i)
                 xp = xp + (v or 0)
                 list[#list + 1] = { id = qid, title = title or "?", xp = v or 0, src = src, raws = raws }
+            else
+                local v, src, raws = ReadyQuestXP(qid, i)
+                if (v or 0) > 0 then pcount = pcount + 1; pxp = pxp + v end
+                list[#list + 1] = { id = qid, title = title or "?", xp = v or 0, src = src, raws = raws, inProgress = true }
             end
         end
     end
     for id in pairs(xpCache) do if not seen[id] then xpCache[id] = nil end end
     ready.count, ready.xp, ready.list = count, xp, list
+    prog.count, prog.xp = pcount, pxp
 end
 
 -- Trailing-edge throttle: a scan asked for during the throttle or the own-selection ignore window is
@@ -608,6 +623,9 @@ local function PanelText()
             lines[#lines + 1] = string.format("After turn-in: %s/%s (%.1f%%)",
                 Commas(calc.after), Commas(max), calc.after / max * 100)
         end
+    end
+    if Enabled("questReady") and Enabled("questProgBar") and prog.count > 0 then
+        lines[#lines + 1] = "Quests in progress: " .. prog.count .. " (+" .. Commas(prog.xp) .. " XP)"
     end
     lines[#lines + 1] = "To level: " .. (calc.levelUp and "turn in quests" or (calc.secs and Duration(calc.secs) or "--"))
     local parts = {}
@@ -1067,7 +1085,7 @@ end
 -- Quest XP segment on the XP bar
 -- ---------------------------------------------------------------------------
 
-local segFrame, segTex, segBar
+local segFrame, segTex, segBar, progFrame, progTex
 local restTex, tickFrame, tickTex
 local restedState = "off"            -- off | on | blizzard-hidden | not-found (for /gxp status)
 
@@ -1187,6 +1205,7 @@ end
 
 local function HideSegment()
     if segFrame then segFrame:Hide() end
+    if progFrame then progFrame:Hide() end
     if restTex then restTex:Hide() end
     if tickFrame then tickFrame:Hide() end
 end
@@ -1214,7 +1233,9 @@ end
 
 RefreshQuestBar = function()
     if not db then return end
-    if not (Enabled("questBar") and Enabled("questReady")) or AtMax() or ready.xp <= 0 then
+    local rx = ready.xp
+    local px = Enabled("questProgBar") and prog.xp or 0   -- in-progress quests: green block after the orange one
+    if not (Enabled("questBar") and Enabled("questReady")) or AtMax() or (rx <= 0 and px <= 0) then
         RestoreRested(); return
     end
     local xp = FindXPBar()      -- the XP bar only, never the reputation bar
@@ -1231,6 +1252,11 @@ RefreshQuestBar = function()
             segTex = segFrame:CreateTexture(nil, "ARTWORK")
             segTex:SetAllPoints(segFrame)
             segTex:SetTexture("Interface\\Buttons\\WHITE8X8")
+            progFrame = CreateFrame("Frame", "GaarXPForeverQuestProgBar", sb)
+            progFrame:EnableMouse(false)
+            progTex = progFrame:CreateTexture(nil, "ARTWORK")
+            progTex:SetAllPoints(progFrame)
+            progTex:SetTexture("Interface\\Buttons\\WHITE8X8")
             restTex = segFrame:CreateTexture(nil, "ARTWORK")      -- positioned on segFrame's parent bar below
             restTex:SetTexture("Interface\\Buttons\\WHITE8X8")
             tickFrame = CreateFrame("Frame", "GaarXPForeverRestedTick", sb)
@@ -1239,26 +1265,44 @@ RefreshQuestBar = function()
             tickTex:SetAllPoints(tickFrame)
         else
             -- the XP bar moved to another StatusBar (bars swapped): our frames follow it
-            segFrame:SetParent(sb); tickFrame:SetParent(sb)
+            segFrame:SetParent(sb); progFrame:SetParent(sb); tickFrame:SetParent(sb)
         end
     end
     local cur, max, rested = XPValues()
     local w = Num(sb:GetWidth())
     local h = type(sb.GetHeight) == "function" and Num(sb:GetHeight()) or nil
-    local offset, width = SegmentGeometry(cur, max, ready.xp, w)
-    if not offset or not h or h <= 0 or not sb:IsShown() then RestoreRested(); return end
+    local offset, width = SegmentGeometry(cur, max, rx, w)
+    local start = cur and max and math.min(math.max(cur, 0) + rx, max) or nil
+    local poff, pwid = SegmentGeometry(start, max, px, w)
+    if not (offset or poff) or not h or h <= 0 or not sb:IsShown() then RestoreRested(); return end
     local lvl = (type(sb.GetFrameLevel) == "function" and Num(sb:GetFrameLevel()) or 0) + 1
     local c = BAR_COLORS[db.questBarColor] or BAR_COLORS.orange
-    local covers = ready.xp >= max - cur   -- fills to the end: a little brighter
-    segTex:SetColorTexture(c[1], c[2], c[3], covers and 0.75 or 0.5)
-    segFrame:SetFrameLevel(lvl)
-    segFrame:ClearAllPoints()
-    segFrame:SetPoint("TOPLEFT", sb, "TOPLEFT", offset, 0)
-    segFrame:SetSize(width, h)
-    segFrame:Show()
+    if offset then
+        local covers = rx >= max - cur   -- fills to the end: a little brighter
+        segTex:SetColorTexture(c[1], c[2], c[3], covers and 0.75 or 0.5)
+        segFrame:SetFrameLevel(lvl)
+        segFrame:ClearAllPoints()
+        segFrame:SetPoint("TOPLEFT", sb, "TOPLEFT", offset, 0)
+        segFrame:SetSize(width, h)
+        segFrame:Show()
+    else
+        segFrame:Hide()
+    end
+    if poff then
+        local pc = PROG_COLORS[db.questProgColor] or PROG_COLORS.green
+        local pcovers = rx + px >= max - cur
+        progTex:SetColorTexture(pc[1], pc[2], pc[3], pcovers and 0.75 or 0.5)
+        progFrame:SetFrameLevel(lvl)
+        progFrame:ClearAllPoints()
+        progFrame:SetPoint("TOPLEFT", sb, "TOPLEFT", poff, 0)
+        progFrame:SetSize(pwid, h)
+        progFrame:Show()
+    else
+        progFrame:Hide()
+    end
 
     -- Rested after the quest segment.
-    local roff, rwid, tickX = RestedGeometry(cur, ready.xp, rested, max, w)
+    local roff, rwid, tickX = RestedGeometry(cur, rx + px, rested, max, w)
     if not roff then
         SetRestedAlpha(1)           -- nothing rested to move: leave Blizzard's visuals as stock
         restedState = "off"
@@ -1435,6 +1479,8 @@ local function PrintHelp()
     Print("/gxp on|off - everything on or off")
     Print("/gxp panel|xpbar|always|levellog|questxp|ready|readybar on|off - one part (no value shows its state)")
     Print("/gxp readybar color orange|green|yellow - colour of the ready-quest segment on the XP bar")
+    Print("/gxp progbar on|off - in-progress (not yet complete) quest XP as a green block after the orange one")
+    Print("/gxp progbar color green|blue|yellow|orange - colour of that block")
     Print("/gxp ready debug - per ready quest: id, XP and which source gave it")
     Print("/gxp test - show the XP panel with made-up numbers, to place it (now " .. (testing and "on" or "off") .. ")")
     Print("/gxp restcap auto|150|180 - rested XP cap in % of a level (auto = 180 once Well Rested is seen; now " .. tostring(db.restCap) .. ")")
@@ -1483,7 +1529,7 @@ local function PrintReadyDebug()
         .. DOT .. "SetSelectedQuest " .. (_G.C_QuestLog and type(_G.C_QuestLog.SetSelectedQuest) == "function" and "yes" or "no")
         .. DOT .. "log window " .. (LogWindowOpen() and "open" or "closed"))
     for _, q in ipairs(lst) do
-        Print(q.title .. " [" .. q.id .. "] xp " .. q.xp .. " via " .. (q.src or "none")
+        Print((q.inProgress and "(in progress) " or "") .. q.title .. " [" .. q.id .. "] xp " .. q.xp .. " via " .. (q.src or "none")
             .. (q.src and "" or (" (" .. table.concat(q.raws or {}, ", ") .. ")")))
     end
 end
@@ -1499,6 +1545,13 @@ local function OnSlash(msg)
             if col and BAR_COLORS[col] then
                 db.questBarColor = col; Refresh(); Print("ready bar colour " .. col)
             else Print("ready bar colour: " .. (db.questBarColor or "orange") .. " (/gxp readybar color orange|green|yellow)") end
+            return
+        end
+        if a == "progbar" and b == "color" then
+            local col = tostring(msg):lower():match("^%s*%S+%s+%S+%s+(%S+)")
+            if col and PROG_COLORS[col] then
+                db.questProgColor = col; Refresh(); Print("in-progress bar colour " .. col)
+            else Print("in-progress bar colour: " .. (db.questProgColor or "green") .. " (/gxp progbar color green|blue|yellow|orange)") end
             return
         end
         if a == "restcap" then
@@ -1552,6 +1605,15 @@ local function MenuEntries()
         toggle("questXP", LABELS.questXP),
         toggle("questReady", LABELS.questReady),
         toggle("questBar", LABELS.questBar),
+        toggle("questProgBar", LABELS.questProgBar),
+        { text = "In-progress bar colour: " .. (db.questProgColor or "green") .. " (click to change)",
+          func = function()
+              local order = { "green", "blue", "yellow", "orange" }
+              for i, n in ipairs(order) do
+                  if n == (db.questProgColor or "green") then db.questProgColor = order[i % #order + 1]; break end
+              end
+              Refresh()
+          end },
         { text = "Ready bar colour: " .. (db.questBarColor or "orange") .. " (click to change)",
           func = function()
               local order = { "orange", "green", "yellow" }
@@ -1590,13 +1652,14 @@ local function BindSavedVariables()
     if type(GaarXPForeverDB) ~= "table" then GaarXPForeverDB = {} end
     db = GaarXPForeverDB
     for k in pairs(db) do
-        if DEFAULTS[k] == nil and k ~= "pos" and k ~= "questBarColor" and k ~= "restCap" and k ~= "wellRested" then db[k] = nil end
+        if DEFAULTS[k] == nil and k ~= "pos" and k ~= "questBarColor" and k ~= "questProgColor" and k ~= "restCap" and k ~= "wellRested" then db[k] = nil end
     end
     for k, v in pairs(DEFAULTS) do
         if type(db[k]) ~= "boolean" then db[k] = v end
     end
     if type(db.pos) ~= "table" then db.pos = nil end
     if not BAR_COLORS[db.questBarColor] then db.questBarColor = "orange" end
+    if not PROG_COLORS[db.questProgColor] then db.questProgColor = "green" end
     if db.restCap ~= 1.5 and db.restCap ~= 1.8 then db.restCap = "auto" end
     db.wellRested = db.wellRested == true
 end

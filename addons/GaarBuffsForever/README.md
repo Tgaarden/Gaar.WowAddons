@@ -26,6 +26,16 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+New in 1.16: **Sleeping Bag reminder.** WoW Forever's Sleeping Bag gives *Well-Rested* (+3% experience,
+about 30 minutes). A third self-buff row, **No Well-Rested**, shows while you lack that buff and are
+below max level. If a Sleeping Bag (item name contains `Sleeping Bag`) is in your bags, left-click uses it
+(secure button, `item:<id>`, set out of combat only; tooltip `Left-click: use <item>`); without one the row
+says `No Well-Rested (no Sleeping Bag in bags)` and does nothing. Right-click dismisses it until you gain
+Well-Rested again. `/gbuff sleepingbag [on|off]` (or the menu checkbox **Sleeping Bag reminder**), on by default.
+**Fix:** Well-Rested used to be mistaken for the XP food buff (its tooltip mentions experience and a gain),
+so the XP food row stayed silent while you had it; it is now recognised by name first, and an old wrong
+saved ID is moved over on load. Code in `Rested.lua`.
+
 New in 1.15: **blocking buffs.** WoW Forever's *Camp Benefits* campfire buff (with the Enchanted Lute
 part) makes the game refuse Mark of the Wild ("a more powerful spell is already active"), so the box
 no longer lists a member who has it as missing Mark of the Wild. The addon reads the aura's tooltip for
@@ -172,6 +182,7 @@ every class, warriors, rogues, hunters and warlocks too.
 |---|---|---|---|
 | **XP food** | green border, the buff's icon and time left (`XP food  14:32`) | red border, `missing` in red | grey icon, `no food`, tooltip **No XP food in bags** |
 | **Campfire** | green border, the buff's icon and time left | red border, `missing` in red | grey icon, `no Cooking`, tooltip **Requires Cooking (Basic Campfire)**; `Cooking?` when it cannot be told |
+| **Well-Rested** (1.16) | hidden while the buff is on | red border, `No Well-Rested`; click uses a Sleeping Bag | grey icon, `No Well-Rested (no Sleeping Bag in bags)`; not shown at max level |
 
 - **Click the XP food row** to eat an XP food from your bags (a secure button, `type` `item`, the
   food's name). With several, the one you have most of. The row is hidden while the buff is on,
@@ -201,8 +212,8 @@ every class, warriors, rogues, hunters and warlocks too.
   change out of combat; what changes in combat (an option, the food you ate, a row showing or
   hiding) is applied when combat ends.
 - **Options:** `/gbuff self [on|off]` (both rows), `/gbuff self food [on|off]`,
-  `/gbuff self fire [on|off]`, and two checkboxes in the menu (`Self buff: XP food`,
-  `Self buff: campfire`). Both are on by default; `/gbuff off` hides the strip too.
+  `/gbuff self fire [on|off]`, `/gbuff sleepingbag [on|off]` (also `/gbuff self rested`), and three
+  checkboxes in the menu (`Self buff: XP food`, `Self buff: campfire`, `Sleeping Bag reminder`). All are on by default; `/gbuff off` hides the strip too.
 
 ## Druid
 
@@ -565,6 +576,7 @@ The position is saved account-wide in `GaarBuffsForeverDB`, as an offset from th
 | `/gbuff unlock`, `/gbuff lock`, `/gbuff reset` | Move the box, stop moving it, put it back at the top centre |
 | `/gbuff self [on\|off]` | The self-buff strip, both rows: your XP food buff and campfire buff (every class) |
 | `/gbuff self food [on\|off]`, `/gbuff self fire [on\|off]` | Each row of the self-buff strip |
+| `/gbuff sleepingbag [on\|off]` | The Well-Rested row (1.16): `No Well-Rested`, click uses a Sleeping Bag from your bags; not shown at max level |
 | `/gbuff self reset` | Put the self-buff strip back next to the box (Alt + drag moves it) |
 | `/gbuff self forget` | Clear the learned XP food / campfire IDs (after a wrong match) |
 | `/gbuff test` | Show the box with test rows for your class (they cast nothing), and for a class with a dispel panel the panel with sample rows and a sample strip in your class's colours; again to hide them |

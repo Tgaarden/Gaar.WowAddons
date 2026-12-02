@@ -132,6 +132,9 @@ G.SlashCmdList = {}
 G.RegisterStateDriver = noop
 G.GetTime = function() return S.now end
 G.InCombatLockdown = function() return S.combat end
+S.level, S.maxLevel = 60, 60       -- at the cap: the 1.16 Well-Rested row stays out of the older checks
+G.UnitLevel = function() return S.level end
+G.GetMaxPlayerLevel = function() return S.maxLevel end
 G.UnitClass = function() return "Warrior", S.class, 1 end
 G.IsInRaid = function() return false end
 G.IsInGroup = function() return false end
@@ -192,6 +195,7 @@ end
 local ns = {}
 local dir = "addons/GaarBuffsForever/"
 Chunk(dir .. "GaarBuffsForever.lua", "main")("GaarBuffsForever", ns)
+Chunk(dir .. "Rested.lua", "Rested.lua")("GaarBuffsForever", ns)
 Chunk(dir .. "SelfBuffs.lua", "SelfBuffs.lua")("GaarBuffsForever", ns)
 local SB = assert(ns.SelfBuffs, "ns.SelfBuffs")
 
@@ -471,6 +475,104 @@ G.GaarBuffsForeverDB.selfPos = { x = 5, y = -7 }
 Fire("ADDON_LOADED", "GaarBuffsForever")
 ok("learned kept on reload", G.GaarBuffsForeverDB.selfLearned and G.GaarBuffsForeverDB.selfLearned.xpAuras[123] == "Test")
 ok("position kept on reload", G.GaarBuffsForeverDB.selfPos and G.GaarBuffsForeverDB.selfPos.x == 5)
+
+-- 9. Well-Rested (1.16): never the XP food buff; the Sleeping Bag row -----------------------------
+-- 9a. The bug: Well-Rested's tooltip has an XP word and a gain, so it passed for the XP food buff.
+local RESTED_TIP = "Experience gains increased by 3%."
+eq("well-rested is not xp food", C("Well-Rested", RESTED_TIP, nil), "rested")
+eq("well rested (no dash)", C("Well Rested", RESTED_TIP, nil), "rested")
+eq("well-rested, any case", C("WELL-RESTED", RESTED_TIP, 136000), "rested")
+eq("well fed still xp", C("Well Fed", "experience gained increased by 10%.", 136000), "xp")
+S.combat, S.level, S.maxLevel = false, 40, 60
+Slash("self on")
+Slash("self forget")
+S.bags, S.known = {}, {}
+S.auras = {
+    { spellId = 90100, name = "Well-Rested", icon = 134000, expirationTime = S.now + 1800, auraInstanceID = 41, tip = { RESTED_TIP } },
+}
+Fire("BAG_UPDATE_DELAYED"); Fire("UNIT_AURA", "player")
+Tick(1.1)
+state, food, fireSpell, learned = SB.State()
+eq("rested aura is not the xp buff", state.xp, nil)
+eq("rested aura found", state.rested and state.rested.id, 90100)
+ok("learned as rested, not xp", learned.restedAuras[90100] == "Well-Rested" and learned.xpAuras[90100] == nil)
+ok("xp row still reminds while well-rested", xpRow.shown == true and xpRow.view.look == "off")
+-- ... and with food in the bags and Well-Rested on, the food row clicks as usual.
+S.bags[0] = { [1] = { itemID = 300, stackCount = 4, name = "Forever Feast", tip = XP_TIP } }
+Fire("BAG_UPDATE_DELAYED")
+Tick(1.1)
+ok("xp row missing, clickable while well-rested", xpRow.shown == true and xpRow.attrs.type == "item" and xpRow.view.look == "missing")
+ok("rested row hidden while the buff is on", rows[3].shown == false)
+-- A 1.15 save that learned Well-Rested as the XP food buff is repaired at load.
+G.GaarBuffsForeverDB.selfLearned.xpAuras[90100] = "Well-Rested"
+Fire("ADDON_LOADED", "GaarBuffsForever")
+state, food, fireSpell, learned = SB.State()
+ok("old wrong xp entry moved", learned.xpAuras[90100] == nil and learned.restedAuras[90100] == "Well-Rested")
+
+-- 9b. No Well-Rested, no Sleeping Bag: the row shows, grey, no click.
+local restedRow = rows[3]
+S.auras = {}
+S.bags = {}
+Slash("self forget")
+Fire("BAG_UPDATE_DELAYED"); Fire("UNIT_AURA", "player")
+Tick(1.1)
+ok("rested row shown", restedRow.shown == true)
+ok("text without a bag", restedRow.text.text:find("No Well%-Rested") ~= nil and restedRow.text.text:find("no Sleeping Bag in bags", 1, true) ~= nil)
+eq("no click without a bag", restedRow.attrs.type, nil)
+ok("greyed out without a bag", restedRow.icon.desat == true)
+-- 9c. A Sleeping Bag in the bags: left-click uses it (item:<id>), set out of combat only.
+ITEM_NAMES[777] = "Traveler's Sleeping Bag"
+S.bags[2] = { [5] = { itemID = 777, stackCount = 1, name = "Traveler's Sleeping Bag", tip = { "Use: Rest." } } }
+Fire("BAG_UPDATE_DELAYED")
+Tick(1.1)
+eq("sleeping bag found", SB.SleepBag() and SB.SleepBag().id, 777)
+eq("rested row type item", restedRow.attrs.type, "item")
+eq("rested row item:<id>", restedRow.attrs.item, "item:777")
+eq("right-click does nothing secure", restedRow.attrs.type2, "")
+ok("rested row says No Well-Rested", restedRow.text.text:find("No Well%-Rested") ~= nil and restedRow.text.text:find("no Sleeping Bag", 1, true) == nil)
+eq("tooltip says what the click does", restedRow.view.tip[1][1], "Left-click: use Traveler's Sleeping Bag")
+ok("bag item ID learned", ({ SB.State() })[4].bags[777] == "Traveler's Sleeping Bag")
+-- Combat: nothing protected changes; the bag leaving the bags waits for the end of combat.
+S.combat = true; S.violations = {}
+S.bags = {}
+Fire("BAG_UPDATE_DELAYED"); Fire("PLAYER_LEVEL_UP", 41)
+pcall(Tick)
+eq("combat: no protected calls for the rested row", #S.violations, 0)
+eq("combat: item attribute kept", restedRow.attrs.item, "item:777")
+S.combat = false
+Fire("PLAYER_REGEN_ENABLED")
+Tick(1.1)
+eq("after combat: click removed", restedRow.attrs.type, nil)
+-- 9d. Right-click dismisses; gaining the buff re-arms.
+S.bags[2] = { [5] = { itemID = 777, stackCount = 1, name = "Traveler's Sleeping Bag", tip = { "Use: Rest." } } }
+Fire("BAG_UPDATE_DELAYED"); Tick(1.1)
+ok("shown before dismiss", restedRow.shown == true)
+restedRow.scripts["hook:OnClick"](restedRow, "RightButton")
+Tick(1.1)
+ok("dismissed row hidden", restedRow.shown == false)
+S.auras = { { spellId = 90100, name = "Well-Rested", icon = 134000, expirationTime = S.now + 1800, auraInstanceID = 51, tip = { RESTED_TIP } } }
+Fire("UNIT_AURA", "player"); Tick(1.1)
+S.auras = {}
+Fire("UNIT_AURA", "player"); Tick(1.1)
+ok("gained again: re-armed, row is back", restedRow.shown == true)
+-- 9e. At max level the row is not shown; the option and slash turn it off.
+S.level = 60
+Tick(1.1)
+ok("max level: no row", restedRow.shown == false)
+S.level = 40
+Tick(1.1)
+ok("below max: row", restedRow.shown == true)
+Slash("sleepingbag off")
+Tick(1.1)
+eq("option off", G.GaarBuffsForeverDB.selfRested, false)
+ok("option off: no row", restedRow.shown == false)
+Slash("sleepingbag on")
+Tick(1.1)
+ok("option on: row", restedRow.shown == true)
+local labels2 = {}
+for _, e in ipairs(G.GaarBuffsForeverAPI.MenuEntries()) do if e.text then labels2[e.text] = e end end
+ok("menu: sleeping bag option", labels2["Sleeping Bag reminder (Well-Rested, click uses the bag)"] ~= nil)
+ok("default is on", (function() G.GaarBuffsForeverDB.selfRested = nil; Fire("ADDON_LOADED", "GaarBuffsForever"); return ns.On("selfRested") end)())
 
 print(string.format("buffs_selfbuffs_test: %d checks, %d failed", checks, fails))
 if fails > 0 then os.exit(1) end

@@ -60,6 +60,7 @@ ns = ns or {}
 local BF = _G.GaarForever
 local Secret, Num, Str, InCombat = BF.IsSecret, BF.Num, BF.Str, BF.InCombat
 local API, PCall = BF.API, BF.Call
+local Rested = ns.Rested   -- Rested.lua (loaded first): Well-Rested name test, Sleeping Bag, level check
 
 -- ---------------------------------------------------------------------------
 -- Keywords: lower-case Lua patterns, easy to extend. Matched only against plain strings.
@@ -95,6 +96,7 @@ local SEEDS = {
 
 local ICON_FOOD = "Interface\\Icons\\Spell_Misc_Food"
 local ICON_FIRE = "Interface\\Icons\\Spell_Fire_Fire"
+local ICON_REST = "Interface\\Icons\\Spell_Nature_Sleep"
 local MAX_AURAS = 40
 local BAGS_LAST = 4               -- backpack 0 and bags 1-4
 local SCAN_THROTTLE = 0.25        -- auras at most 4 times a second
@@ -110,12 +112,15 @@ local RED, GREEN, GREY = { 1, 0.33, 0.33 }, { 0.3, 0.85, 0.3 }, { 0.45, 0.45, 0.
 local ENTRIES = {
     { kind = "xp", key = "selfFood", label = "XP food", words = { food = true, xp = true } },
     { kind = "fire", key = "selfFire", label = "Campfire", words = { fire = true, campfire = true } },
+    -- 1.16: the Sleeping Bag's Well-Rested buff (the row says "No Well-Rested" while it is missing).
+    { kind = "rested", key = "selfRested", label = "Well-Rested", words = { rested = true, sleepingbag = true, sleeping = true, bag = true } },
 }
 
 local panel, rows = nil, {}
 local learned                     -- db.selfLearned: { xpAuras, fireAuras, foods = {[id] = name}, fireSpell }
-local state = { xp = nil, fire = nil, frozen = false, scanned = false }   -- the buffs: { id, name, icon, exp }
+local state = { xp = nil, fire = nil, rested = nil, frozen = false, scanned = false }   -- the buffs: { id, name, icon, exp }
 local food                        -- the picked XP food: { id, name, icon, count, total } or nil
+local sleepBag                    -- the Sleeping Bag in the bags: { id, name, icon } or nil
 local fireSpell                   -- Basic Campfire: { id, name, icon } when known, else nil
 local foodCache = {}              -- item ID -> true / false (this session; the tooltip is static)
 local auraSeen = {}               -- spell ID -> false: read and not ours (this session)
@@ -175,7 +180,7 @@ end
 local function Active()
     local db = DB()
     if not db or not On("enabled") then return false end
-    return On("selfFood") or On("selfFire")
+    return On("selfFood") or On("selfFire") or On("selfRested")
 end
 
 -- The text of a C_TooltipInfo result, lines joined with "\n", lower case; nil when nothing plain.
@@ -199,10 +204,13 @@ end
 -- Matching (plain strings only)
 -- ---------------------------------------------------------------------------
 
--- "fire", "xp" or nil for one aura: its name, its tooltip text (lower case or nil) and icon.
+-- "rested", "fire", "xp" or nil for one aura: its name, its tooltip text (lower case or nil) and icon.
 local function Classify(name, text, icon)
     local lname = type(name) == "string" and name:lower() or ""
     local all = lname .. "\n" .. (text or "")
+    -- Well-Rested ("Experience gains increased by 3%.") has an XP word and a gain, so it must be
+    -- told apart first or it passes for the XP food buff (the 1.15 bug).
+    if Rested.IsWellRested(name) then return "rested" end
     if Any(all, KEYWORDS.fire) then return "fire" end
     if Any(lname, KEYWORDS.fireName) and not Any(lname, KEYWORDS.fireNotName) then return "fire" end
     if Any(all, KEYWORDS.xp) then
@@ -305,6 +313,7 @@ end
 local function AuraKind(a)
     local id = a.id
     if id then
+        if learned and learned.restedAuras[id] then return "rested" end
         if learned and learned.xpAuras[id] then return "xp" end
         if (learned and learned.fireAuras[id]) or SEEDS.fireAuras[id] then return "fire" end
         if auraSeen[id] == false then return nil end
@@ -312,7 +321,9 @@ local function AuraKind(a)
     if InCombat() or a.secret then return nil end
     local text = AuraText(a)
     local kind = Classify(a.name, text, a.icon)
-    if kind == "xp" then
+    if kind == "rested" then
+        Learn("restedAuras", id, a.name, "Well-Rested buff spell ID")
+    elseif kind == "xp" then
         Learn("xpAuras", id, a.name, "XP food buff spell ID")
     elseif kind == "fire" then
         Learn("fireAuras", id, a.name, "campfire buff spell ID")
@@ -343,7 +354,7 @@ local function ScanAuras()
     stats.unreadable = unreadable
     local sure = not InCombat() and unreadable == 0
     state.frozen = not sure
-    for _, kind in ipairs({ "xp", "fire" }) do
+    for _, kind in ipairs({ "xp", "fire", "rested" }) do
         if found[kind] then
             -- Newly gained (not active before, and a first scan was already done): re-arm the row.
             if not state[kind] and state.scanned then SetDismissed(kind, nil) end
@@ -374,9 +385,10 @@ local function ScanBags()
     local info = API("C_Container", "GetContainerItemInfo")
     local tip = API("C_TooltipInfo", "GetBagItem")
     if not slots or not info then
-        food = nil
+        food, sleepBag = nil, nil
         return
     end
+    local bagFound
     local counts, icons, links, items = {}, {}, {}, 0
     for bag = 0, BAGS_LAST do
         local n = Num(PCall(slots, bag)) or 0
@@ -386,6 +398,13 @@ local function ScanBags()
                 local id = Num(it.itemID)
                 if id then
                     items = items + 1
+                    -- A Sleeping Bag, by item name (the lowest item ID when there are several).
+                    if not bagFound or id < bagFound.id then
+                        local nm = Str(it.hyperlink) and ItemName(id, it.hyperlink) or ItemName(id)
+                        if Rested.CheckItem(id, nm) then
+                            bagFound = { id = id, name = nm, icon = Icon(it.iconFileID) }
+                        end
+                    end
                     local is = foodCache[id]
                     if is == nil and learned and learned.foods[id] then is = true end
                     if is == nil and tip then
@@ -418,6 +437,8 @@ local function ScanBags()
         if not best or c > counts[best] or (c == counts[best] and id < best) then best = id end
     end
     stats.bagItems, stats.foods = items, kinds
+    sleepBag = bagFound
+    if bagFound then Learn("bags", bagFound.id, bagFound.name, "Sleeping Bag item ID") end
     if not best then
         food = nil
         return
@@ -563,7 +584,15 @@ local function View(kind, now)
     local b = state[kind]
     if b and b.exp and b.exp <= now then b = nil end   -- ran out while frozen
     local v = { tip = {} }
-    if kind == "xp" then
+    if kind == "rested" then
+        if sleepBag then
+            v.attr = { type = "item", key = "item", value = "item:" .. sleepBag.id }
+            v.tip[#v.tip + 1] = { "Left-click: use " .. (sleepBag.name or ("item " .. sleepBag.id)), 1, 1, 1 }
+        else
+            v.tip[#v.tip + 1] = { "No Sleeping Bag in bags", 1, 0.33, 0.33 }
+        end
+        v.icon = (b and b.icon) or (sleepBag and sleepBag.icon) or ICON_REST
+    elseif kind == "xp" then
         if food then
             v.attr = { type = "item", key = "item", value = food.name or ("item:" .. food.id) }
             v.tip[#v.tip + 1] = { "Click: eat " .. (food.name or ("item " .. food.id)) .. " (" .. food.count .. " in bags)", 1, 1, 1 }
@@ -597,6 +626,14 @@ local function View(kind, now)
         v.text = clock or "on"
         table.insert(v.tip, 1, { (b.name or "?") .. (clock and (": " .. clock .. " left") or ""), 0.3, 0.85, 0.3 })
         if expiring then table.insert(v.tip, 2, { "Expires in " .. clock .. ".", 1, 0.82, 0 }) end
+    elseif kind == "rested" then
+        -- "No Well-Rested"; without a Sleeping Bag in the bags the row only says so (grey, no click).
+        v.label = "No Well-Rested"
+        if v.attr then
+            v.look, v.text = "missing", ""
+        else
+            v.look, v.text = "off", "(no Sleeping Bag in bags)"
+        end
     elseif v.attr then
         v.look, v.text = "missing", "missing"
     else
@@ -737,17 +774,23 @@ local function Paint(r, v)
     r.icon:SetTexture(v.icon)
     if type(r.icon.SetDesaturated) == "function" then r.icon:SetDesaturated(v.look == "off") end
     -- Expiring: the time left in grey brackets, as the class buff rows show it ("(1:45)").
+    local label = v.label or r.label
     if v.look == "expiring" then
-        r.text:SetText(r.label .. "  |cffaaaaaa(" .. v.text .. ")|r")
+        r.text:SetText(label .. "  |cffaaaaaa(" .. v.text .. ")|r")
         return
     end
     local hex = v.look == "active" and "ffffff" or v.look == "missing" and "ff5555" or "888888"
-    r.text:SetText(r.label .. "  |cff" .. hex .. v.text .. "|r")
+    if v.text == "" then
+        r.text:SetText("|cff" .. hex .. label .. "|r")
+        return
+    end
+    r.text:SetText(label .. "  |cff" .. hex .. v.text .. "|r")
 end
 
 -- Which rows are on, as a string: a change re-lays the strip out (out of combat).
 local function Signature()
     return tostring(Active()) .. tostring(On("selfFood")) .. tostring(On("selfFire"))
+        .. tostring(On("selfRested")) .. tostring(Rested.Applies())
 end
 
 -- Draws the rows. Out of combat also lays the strip out, binds the buttons and shows / hides it.
@@ -771,7 +814,7 @@ function Render()
     for i, e in ipairs(ENTRIES) do
         local r = rows[i]
         r.label = e.label
-        local v = On(e.key) and View(e.kind, now) or nil
+        local v = On(e.key) and (e.kind ~= "rested" or Rested.Applies()) and View(e.kind, now) or nil
         r.view = v
         if v then Paint(r, v) end
         -- A row shows only while its buff is missing or cannot be used (greyed out); a row whose
@@ -815,14 +858,16 @@ local function SetBoth(v)
     if ns.Set then
         ns.Set("selfFood", v, true)
         ns.Set("selfFire", v, true)
+        ns.Set("selfRested", v, true)
     end
-    Print("self buffs (XP food and campfire): " .. (v and "on" or "off") .. "."
+    Print("self buffs (XP food, campfire and Sleeping Bag): " .. (v and "on" or "off") .. "."
         .. (InCombat() and " The strip changes after combat." or ""))
 end
 
 local function Forget()
     if not learned then return end
     learned.xpAuras, learned.fireAuras, learned.foods = {}, {}, {}
+    learned.restedAuras, learned.bags = {}, {}
     learned.fireSpell, learned.fireSpellName = nil, nil
     foodCache, auraSeen, retries = {}, {}, {}
     auraDirty, bagsDirty, spellsDirty = true, true, true
@@ -830,10 +875,15 @@ local function Forget()
 end
 
 local function Slash(cmd, arg)
+    if cmd == "sleepingbag" or cmd == "sleepbag" then
+        local v = ns.Toggle(arg or "", On("selfRested"))
+        if v == nil then Print("/gbuff sleepingbag [on|off]") else ns.Set("selfRested", v) end
+        return true
+    end
     if cmd ~= "self" and cmd ~= "selfbuffs" then return false end
     local what, rest = (arg or ""):match("^(%S*)%s*(.*)$")
     if what == "" or what == "on" or what == "off" then
-        SetBoth(ns.Toggle(what, On("selfFood") or On("selfFire")))
+        SetBoth(ns.Toggle(what, On("selfFood") or On("selfFire") or On("selfRested")))
     elseif what == "reset" then
         local db = DB()
         if db then db.selfPos = nil end
@@ -846,6 +896,7 @@ local function Slash(cmd, arg)
     elseif what == "rearm" then
         SetDismissed("xp", nil)
         SetDismissed("fire", nil)
+        SetDismissed("rested", nil)
         Print("self buffs: right-click dismissals cleared.")
         if not InCombat() then Render() end
     elseif what == "forget" then
@@ -869,7 +920,8 @@ end
 local function Help()
     return {
         "/gbuff self [on|off] - your XP food and campfire buffs with time left, in a strip next to the box (every class); click eats an XP food from your bags or casts Basic Campfire",
-        "/gbuff self food | fire [on|off] - each row; /gbuff self reset - put the strip back (Alt + drag moves it); /gbuff self forget - clear the learned IDs; right-click a row dismisses it until you gain that buff again (/gbuff self rearm brings dismissed rows back)",
+        "/gbuff sleepingbag [on|off] - the Well-Rested row: \"No Well-Rested\" with a click that uses a Sleeping Bag from your bags (not at max level)",
+        "/gbuff self food | fire | rested [on|off] - each row; /gbuff self reset - put the strip back (Alt + drag moves it); /gbuff self forget - clear the learned IDs; right-click a row dismisses it until you gain that buff again (/gbuff self rearm brings dismissed rows back)",
     }
 end
 
@@ -897,6 +949,11 @@ local function Status()
         "  learned campfire buff IDs: " .. LearnedList(learned and learned.fireAuras)
             .. "   campfire spell: " .. ((learned and Num(learned.fireSpell)) and (learned.fireSpell .. " (" .. tostring(learned.fireSpellName) .. ")") or "none"),
         "  learned XP food item IDs: " .. LearnedList(learned and learned.foods),
+        "  Well-Rested row " .. ns.OnOff(On("selfRested")) .. "   buff: " .. BuffText(state.rested, now)
+            .. "   Sleeping Bag in bags: " .. (sleepBag and string.format("%s (item %d)", sleepBag.name or "?", sleepBag.id) or "none")
+            .. "   applies (below max level): " .. (Rested.Applies() and "yes" or "no")
+            .. "   learned Well-Rested buff IDs: " .. LearnedList(learned and learned.restedAuras)
+            .. "   learned Sleeping Bag item IDs: " .. LearnedList(learned and learned.bags),
     }
     return out
 end
@@ -920,8 +977,17 @@ local function BindDB(db)
         return out
     end
     learned = { xpAuras = Ids(t.xpAuras), fireAuras = Ids(t.fireAuras), foods = Ids(t.foods),
+        restedAuras = Ids(t.restedAuras), bags = Ids(t.bags),
         fireSpell = type(t.fireSpell) == "number" and t.fireSpell or nil,
         fireSpellName = type(t.fireSpellName) == "string" and t.fireSpellName or nil }
+    -- 1.15 learned Well-Rested as the XP food buff (it says "Experience gains increased by 3%"):
+    -- move such an entry over to the Well-Rested IDs, so the food row works again.
+    for id, name in pairs(learned.xpAuras) do
+        if Rested.IsWellRested(name) then
+            learned.xpAuras[id] = nil
+            learned.restedAuras[id] = name
+        end
+    end
     db.selfLearned = learned
     local p = db.selfPos
     db.selfPos = (type(p) == "table" and Num(p.x) and Num(p.y)) and { x = p.x, y = p.y } or nil
@@ -932,6 +998,7 @@ ns.extras[#ns.extras + 1] = {
     options = {
         { key = "selfFood", short = "xp food", label = "Self buff: XP food (click eats one)" },
         { key = "selfFire", short = "campfire", label = "Self buff: campfire (click casts Basic Campfire)" },
+        { key = "selfRested", short = "sleeping bag", label = "Sleeping Bag reminder (Well-Rested, click uses the bag)" },
     },
     savedKeys = { selfPos = true, selfLearned = true },
     Bind = BindDB, Slash = Slash, Help = Help, Status = Status, Menu = Menu,
@@ -975,7 +1042,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
         if event == "PLAYER_LOGIN" then
             CreatePanel()
             for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "UNIT_AURA",
-                "BAG_UPDATE_DELAYED", "SPELLS_CHANGED" }) do
+                "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "PLAYER_LEVEL_UP" }) do
                 self:RegisterEvent(e)
             end
             pcall(self.RegisterEvent, self, "LEARNED_SPELL_IN_TAB")
@@ -988,6 +1055,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
             -- Everything frozen in combat is read again, and the buttons bound.
             ApplyPosition()
             auraDirty, bagsDirty, bindPending = true, true, true
+        elseif event == "PLAYER_LEVEL_UP" then
+            auraDirty, bagsDirty = true, true   -- Render re-reads the level itself
         elseif event == "UNIT_AURA" then
             if Secret(arg1) or arg1 ~= "player" then return end
             auraDirty = true
@@ -1005,6 +1074,7 @@ ns.SelfBuffs = {
     KEYWORDS = KEYWORDS, Classify = Classify, IsXpFoodText = IsXpFoodText,
     ScanAuras = ScanAuras, ScanBags = ScanBags, ResolveFire = ResolveFire, Render = Render, Tick = Tick,
     State = function() return state, food, fireSpell, learned end,
+    SleepBag = function() return sleepBag end,
     Cooking = function() return cooking, cookingWhy end,
     Rows = function() return rows, panel end,
     Events = events, StripWidth = StripWidth,

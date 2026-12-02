@@ -4,7 +4,7 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 1.15.0
+## Version: 1.16.0
 ## X-Curse-Project-ID: 1808603
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\Spell_Nature_Regeneration
@@ -22,5 +22,6 @@ Paladin.lua
 Shaman.lua
 PriestMage.lua
 Dispel.lua
+Rested.lua
 SelfBuffs.lua
 PoleWarning.lua

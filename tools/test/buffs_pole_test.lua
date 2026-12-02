@@ -224,6 +224,7 @@ end
 local ns = {}
 local dir = "addons/GaarBuffsForever/"
 Chunk(dir .. "GaarBuffsForever.lua", "main")("GaarBuffsForever", ns)
+Chunk(dir .. "Rested.lua", "Rested.lua")("GaarBuffsForever", ns)
 Chunk(dir .. "SelfBuffs.lua", "SelfBuffs.lua")("GaarBuffsForever", ns)
 Chunk(dir .. "PoleWarning.lua", "PoleWarning.lua")("GaarBuffsForever", ns)
 local SB, P = assert(ns.SelfBuffs), assert(ns.Pole)

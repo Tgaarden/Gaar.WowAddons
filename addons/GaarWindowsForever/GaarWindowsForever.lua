@@ -50,7 +50,7 @@ local _G = _G
 local ADDON_NAME = ... or "GaarWindowsForever"
 local DOT = " \194\183 "
 
-local VERSION = "1.3.0"
+local VERSION = "1.3.1"
 
 local MIN_SCALE, MAX_SCALE = 0.5, 1.5
 local SCALE_STEP = 0.05     -- per mouse-wheel notch
@@ -811,7 +811,7 @@ local function PrintHelp()
     Print("/gwf list - every window, its key and its state")
     Print("/gwf on <name> | /gwf off <name> - let the addon move the window, or leave it to Blizzard")
     Print("/gwf reset <name> | /gwf reset all - Blizzard's position and 100% scale")
-    Print("/gwf errors - unlock the red error text (Out of range ...) to drag it; /gwf errors on|off|reset|bg on|off|opacity <0-100>")
+    Print("/gwf errors - unlock the red error text (Out of range ...) to drag it; /gwf errors on|off|reset|bg on|off|opacity <0-100>|debug|test")
     Print("/gwf status - what this client offers and the current settings")
 end
 

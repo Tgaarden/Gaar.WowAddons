@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.142"] = "notes for GaarWindowsForever 1.3.1: fix - the dark background behind the red error / info text now shows (UIErrorsFrame does not expose its lines on this client: the background now follows the messages itself, from the error events and AddMessage, in the frame's font, insert order and fade); new /gwf errors debug and /gwf errors test",
         ["3.2.141"] = "notes for GaarBuffsForever 1.16.1: fix - a Well Fed buff whose tooltip says it gives experience now counts as the XP food buff (a first, incomplete tooltip read no longer hides it for the session)",
         ["3.2.140"] = "notes for GaarWindowsForever 1.3.0: a dark background behind the red error / info text (Out of range ...), only behind lines with text, 20 px padding, fades with the text; hub menu: Error text background + Background opacity; /gwf errors bg on|off, /gwf errors opacity <0-100>",
         ["3.2.139"] = "notes for GaarBuffsForever 1.16.0: fix - the Well-Rested buff (Sleeping Bag) was learned as the XP food buff and hid the food row while it was on; new self-buff row No Well-Rested (click uses a Sleeping Bag from your bags, not at max level), option Sleeping Bag reminder, /gbuff sleepingbag [on|off]",

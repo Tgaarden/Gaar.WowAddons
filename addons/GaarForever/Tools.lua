@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.141"] = "notes for GaarBuffsForever 1.16.1: fix - a Well Fed buff whose tooltip says it gives experience now counts as the XP food buff (a first, incomplete tooltip read no longer hides it for the session)",
         ["3.2.140"] = "notes for GaarWindowsForever 1.3.0: a dark background behind the red error / info text (Out of range ...), only behind lines with text, 20 px padding, fades with the text; hub menu: Error text background + Background opacity; /gwf errors bg on|off, /gwf errors opacity <0-100>",
         ["3.2.139"] = "notes for GaarBuffsForever 1.16.0: fix - the Well-Rested buff (Sleeping Bag) was learned as the XP food buff and hid the food row while it was on; new self-buff row No Well-Rested (click uses a Sleeping Bag from your bags, not at max level), option Sleeping Bag reminder, /gbuff sleepingbag [on|off]",
         ["3.2.138"] = "notes for GaarBagsForever 1.28.0: new setting Auction must beat vendor by (default 20%, /gbf threshold <0-100>): in only-highest mode the auction label wins only when it beats vendor by that percent, otherwise vendor is shown",
@@ -278,6 +279,7 @@ local CHANGES = {
         ["1.2.2"] = "uses the GaarForever shared library",
     },
     GaarBuffsForever = {
+        ["1.16.1"] = "A Well Fed buff whose tooltip mentions experience gain counts as the XP food buff again: an incomplete first tooltip read no longer caches 'not ours' for the whole session.",
         ["1.15.0"] = "Camp Benefits (Enchanted Lute) counts as Mark of the Wild, so the row is no longer shown for a buff the game refuses; a cast that fails with 'A more powerful spell is already active' hides that row until the member's buffs change and learns the blocking buff; /gbuff blockers, /gbuff blockers reset.",
         ["1.12.0"] = "Self-buff strip sizes itself to its widest row; red fishing pole warning row in combat (click puts your weapons back, /gbuff pole on|off); Cooking check fixed: Basic Campfire, Cooking rank spells, GetProfessions and the skill list all count, so 'no Cooking' no longer shows for a character with Cooking.",
         ["1.11.2"] = "Self-buff strip: a row shows only while its buff is missing or expiring soon (time left in brackets, same window as /gbuff expire); both buffs up hides the strip.",

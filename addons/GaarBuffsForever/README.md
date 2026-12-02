@@ -26,6 +26,8 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+1.16.1: fix - a *Well Fed* buff whose tooltip mentions experience gain (e.g. "Experience gained from kills increased by 5%") now always counts as the XP food buff; a first, incomplete tooltip read no longer hides it for the session.
+
 New in 1.16: **Sleeping Bag reminder.** WoW Forever's Sleeping Bag gives *Well-Rested* (+3% experience,
 about 30 minutes). A third self-buff row, **No Well-Rested**, shows while you lack that buff and are
 below max level. If a Sleeping Bag (item name contains `Sleeping Bag`) is in your bags, left-click uses it

@@ -123,7 +123,8 @@ local food                        -- the picked XP food: { id, name, icon, count
 local sleepBag                    -- the Sleeping Bag in the bags: { id, name, icon } or nil
 local fireSpell                   -- Basic Campfire: { id, name, icon } when known, else nil
 local foodCache = {}              -- item ID -> true / false (this session; the tooltip is static)
-local auraSeen = {}               -- spell ID -> false: read and not ours (this session)
+local auraSeen = {}               -- spell ID -> time: read and not ours (this session; re-read after NEG_TTL)
+local NEG_TTL = 30
 local retries = {}                -- item ID -> times its tooltip was read before the item loaded
 local MAX_RETRIES = 5
 local auraDirty, bagsDirty, spellsDirty, bindPending = true, true, true, true
@@ -308,6 +309,14 @@ local function AuraText(a)
     return nil
 end
 
+-- Whether an aura's name or icon says food ("Well Fed"): its tooltip is read again on every scan.
+local function LooksLikeFood(a)
+    local lname = type(a.name) == "string" and a.name:lower() or ""
+    if Any(lname, KEYWORDS.xpFood) then return true end
+    local ic = type(a.icon) == "string" and a.icon:lower() or a.icon
+    return ic ~= nil and WELL_FED_ICONS[ic] == true
+end
+
 -- Which of ours an aura is: by a learned / seeded spell ID first (also in combat), then (out of
 -- combat) by keywords on its name and tooltip; what matches is learned.
 local function AuraKind(a)
@@ -316,7 +325,11 @@ local function AuraKind(a)
         if learned and learned.restedAuras[id] then return "rested" end
         if learned and learned.xpAuras[id] then return "xp" end
         if (learned and learned.fireAuras[id]) or SEEDS.fireAuras[id] then return "fire" end
-        if auraSeen[id] == false then return nil end
+        local seen = auraSeen[id]
+        if seen then
+            if Now() - seen < NEG_TTL then return nil end
+            auraSeen[id] = nil
+        end
     end
     if InCombat() or a.secret then return nil end
     local text = AuraText(a)
@@ -327,8 +340,10 @@ local function AuraKind(a)
         Learn("xpAuras", id, a.name, "XP food buff spell ID")
     elseif kind == "fire" then
         Learn("fireAuras", id, a.name, "campfire buff spell ID")
-    elseif id and text then
-        auraSeen[id] = false
+    elseif id and text and not LooksLikeFood(a) then
+        -- 1.16.1: never for a food-looking aura ("Well Fed"): its tooltip can be incomplete on the
+        -- first read (the XP line missing), and a cached "not ours" hid the XP food buff all session.
+        auraSeen[id] = Now()
     end
     return kind
 end

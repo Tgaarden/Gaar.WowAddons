@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.133"] = "notes for GaarPlatesForever 1.5.0: nameplates show elite/rare markers (gold/silver border, 42+ for elite; option /gpf elite on|off)",
         ["3.2.132"] = "notes for GaarWindowsForever 1.2.0: /gwf errors moves Blizzard's red error / info text (Out of range ...) out of the way of tall mobs; hub menu: Move error messages",
         ["3.2.131"] = "notes for GaarXPForever 1.6.0: quests in the log that are not yet complete get a green block on the XP bar right after the orange ready block (option /gxp progbar on|off, colour /gxp progbar color), plus a Quests in progress line in the XP panel",
         ["3.2.130"] = "notes for GaarChatForever 1.8.0: the chat feed shows your own party, raid and instance messages (option: Show my own messages, on by default)",
@@ -224,6 +225,7 @@ local CHANGES = {
         ["1.1.5"] = "uses the GaarForever shared library",
     },
     GaarPlatesForever = {
+        ["1.5.0"] = "Elite/rare markers: gold border and 42+ for elite, silver border for rare, silver border and + for rare elite, gold for bosses; option /gpf elite on|off (on by default)",
         ["1.4.0"] = "The level number is coloured by difficulty against your level, like Blizzard (grey, green, yellow, orange, red; skull level red); option /gpf levelcolor on|off (on by default)",
         ["1.3.0"] = "Renamed to GaarPlatesForever (new folders; settings move over automatically on first login; new /gpf commands, old ones still work)",
         ["1.2.12"] = "the addon's own name in its menu errors",

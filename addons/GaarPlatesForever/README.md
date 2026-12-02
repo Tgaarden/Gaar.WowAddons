@@ -54,6 +54,7 @@ exactly what the game, or you, set them to.
   (`Texture:SetVertexColorFromBoolean`, and the ring with `SetAlphaFromBoolean`) where it has
   those. Plates refresh at once on `UNIT_THREAT_SITUATION_UPDATE` / `UNIT_THREAT_LIST_UPDATE`.
   `/gpf status` shows, for your target's plate, which source was used and what each returns.
+- **Elite / rare markers** (1.5.0, `elite`, on by default). Elite: gold border round the bar and `42+`; rare: silver border; rare elite: silver border and `+`; world boss: gold border and the skull level (`??`). Normal mobs and a secret classification get nothing extra.
 - **Text.** The name above the bar, the level right of it, coloured by difficulty against your level (1.4.0, `levelcolor`, on by default; `??` when the client hides it, white then), the
   health text inside it (`off`, `percent` (default), `current` or `both`, e.g. `850  85%`), and
   the unit's target under it
@@ -122,6 +123,7 @@ exactly what the game, or you, set them to.
 | `/gpf dim on\|off` | Dim non-target plates to 55% |
 | `/gpf targetscale on\|off` | Scale your target's plate to 115% and ring it |
 | `/gpf levelcolor on\|off` | Colour the level number by difficulty against yours, like Blizzard: grey, green, yellow, orange, red; `??` (skull) red (on by default) |
+| `/gpf elite on\|off` | Elite/rare markers: gold border and `42+` for elite, silver border for rare, silver border and `+` for rare elite, gold border for bosses (on by default) |
 | `/gpf marks on\|off` | Raid target marks (skull, cross ...) as a 20 px icon left of the bar (on by default) |
 | `/gpf reset` | Every setting back to its default |
 

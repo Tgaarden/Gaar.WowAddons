@@ -27,6 +27,8 @@ G.GetTime = function() return 100 end
 G.C_Timer = { After = noop }
 G.UnitName = function() return "Mob" end
 G.UnitExists = function() return false end
+local class = "normal"
+G.UnitClassification = function() return class end
 local level, calls = 33, {}
 G.UnitLevel = function(u) if u == "player" then return 30 end return level end
 G.GaarForever.LevelDifficultyColor = function(l, mine)
@@ -46,13 +48,15 @@ local function eq(a, b, msg)
     if a ~= b then fails = fails + 1; print("FAIL " .. msg .. ": got " .. tostring(a) .. " want " .. tostring(b)) end
 end
 local function overlay()
-    local o = { name = { SetText = noop, SetTextColor = noop }, tot = { SetText = noop } }
+    local o; o = { name = { SetText = noop, SetTextColor = noop }, tot = { SetText = noop },
+        eliteBorder = { Show = function() o.bshown = true end, Hide = function() o.bshown = false end,
+                        SetBackdropBorderColor = function(_, r, g, b) o.bcol = { r, g, b } end } }
     o.level = { SetText = function(_, t) o.text = t end, SetTextColor = function(_, r, g, b) o.col = { r, g, b } end }
     return o
 end
-local function run(lvl, on)
+local function run(lvl, on, em)
     level = lvl; calls = {}
-    T.SetDB({ levelColor = on, colorMode = "reaction", tot = false })
+    T.SetDB({ levelColor = on, colorMode = "reaction", tot = false, eliteMarks = em ~= false })
     local o = overlay(); T.UpdateText(o, "nameplate1"); return o
 end
 
@@ -80,5 +84,15 @@ eq(o.col[1], 1, "off r"); eq(o.col[2], 1, "off g"); eq(o.col[3], 1, "off b"); eq
 -- Unknown player level: default white.
 G.UnitLevel = function(u) if u == "player" then return nil end return level end
 local w = T.LevelColor(33); eq(w, 1, "no player level white")
+
+-- Elite / rare markers.
+local function cls(c, lvl, em) class = c; local r = run(lvl or 42, true, em); class = "normal"; return r end
+o = cls("elite"); eq(o.text, "42+", "elite plus"); eq(o.bshown, true, "elite border"); eq(o.bcol[1], 1, "elite gold r"); eq(o.bcol[3], 0.1, "elite gold b")
+o = cls("rareelite"); eq(o.text, "42+", "rareelite plus"); eq(o.bshown, true, "rareelite border"); eq(o.bcol[3], 0.85, "rareelite silver")
+o = cls("rare"); eq(o.text, "42", "rare no plus"); eq(o.bshown, true, "rare border"); eq(o.bcol[3], 0.85, "rare silver")
+o = cls("worldboss", -1); eq(o.text, "??", "boss skull"); eq(o.bshown, true, "boss border"); eq(o.bcol[3], 0.1, "boss gold")
+for _, c in ipairs({ "normal", "trivial", "minus" }) do o = cls(c); eq(o.text, "42", c .. " plain"); eq(o.bshown, false, c .. " no border") end
+o = cls("elite", 42, false); eq(o.text, "42", "option off: no plus"); eq(o.bshown, false, "option off: no border")
+class = SECRET; o = run(42, true); class = "normal"; eq(o.text, "42", "secret class = normal"); eq(o.bshown, false, "secret class no border")
 
 if fails == 0 then print("plates level colour: all ok") else os.exit(1) end

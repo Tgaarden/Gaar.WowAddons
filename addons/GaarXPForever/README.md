@@ -23,7 +23,9 @@ Right-click the XP panel (when unlocked or locked, anywhere on it) to open this 
 - **Text on the XP bar** (`xpbarText`, on): only on the XP bar, never on the reputation bar stacked
   with it (the bar is found by `barIndex` / name / `UnitXPMax`, and looked up again when bars change).
   Blizzard's own XP text is kept and supplemented: ours sits to the right of its text, about 16 px
-  clear, with what it lacks, e.g. `(89.4%) . rested 6,396 . +3,450 quest`. If it would not fit in the
+  clear, with what it lacks, e.g. `(89.4%) . Rested 13% (+6,396) . +3,450 quest` (rested = % of the level, and the amount; when it
+  reaches past the level-up the levels are added: `Rested 150% (+30,000, 2.0 lvl)`; `xpbarRested`, on,
+  switches that part off). If it would not fit in the
   bar, rested is dropped first, then quest. Follows Blizzard's text (the `xpBarText` cvar / hover).
   Where Blizzard's text is hidden, ours shows in full (`45,394/50,800 (89.4%) ...`, centred) with
   `xpbarAlways` (off), else on hover. `/gxp status` names the bar and text region found.
@@ -45,15 +47,17 @@ Right-click the XP panel (when unlocked or locked, anywhere on it) to open this 
 - **In-progress quest XP on the bar** (`questProgBar`, on): the XP of quests in the log that are not yet
   complete, as one combined semi-transparent block directly after the orange ready block (same height and
   opacity, clamped at the end of the bar). Default colour `green` (also `blue`, `yellow`, `orange`). The
-  panel gets `Quests in progress: 4 (+3,100 XP)`. Needs `questReady` and `questBar`; the rested segment is
-  drawn after both blocks.
+  panel gets `Quests in progress: 4 (+3,100 XP)`. Needs `questReady` and `questBar`; the rested XP is a thin strip
+  along the bottom edge of the bar, drawn above both blocks (1.7.0).
 - **Ready quest XP on the bar** (`questBar`, on): a semi-transparent segment on the XP bar from the
   current fill to fill + ready quest XP, clamped at the end of the bar (a little brighter when the quests
   cover the rest of the level). Own frame, a child of the bar's StatusBar (frame level +1, same height),
   following its size (`OnSizeChanged`) and visibility; hidden at max level, with no ready quests, or when
   `questBar` or `questReady` is off. Colour `orange` (default), `green` or `yellow`. The bar text
-  gets ` . +2,325 quest` added when quests are ready. The segment, rested shift and tick are only
-  ever on the XP bar.
+  gets ` . +2,325 quest` added when quests are ready. While a quest block is shown, Blizzard's rested overlay and tick are hidden and replaced by the
+  **rested strip** (1.7.0): 3 px (a quarter of the bar height on small bars, min 2) along the bottom edge,
+  above the quest blocks, from the current XP and as long as the rested XP, clamped at the bar end, blue
+  (0.35, 0.55, 1.0), brighter when it reaches past the level-up. Everything is only ever on the XP bar.
 - **Session reset**: `/gxp reset` resets the session's XP, rate, kills and quests.
 
 How the change is counted: `PLAYER_XP_UPDATE` deltas (across a level-up, the rest of the old level
@@ -74,6 +78,7 @@ Settings are saved account-wide in `GaarXPForeverDB`: `enabled`, `panel`, `xpbar
 | `/gxp on`, `/gxp off` | Everything on or off |
 | `/gxp panel on\|off` | The XP panel |
 | `/gxp xpbar on\|off` | Text on the XP bar (`xpbarText`) |
+| `/gxp restedtext on\|off` | Rested % and amount in the XP bar text (`xpbarRested`, 1.7.0, default on) |
 | `/gxp always on\|off` | Keep the bar text visible without hover (`xpbarAlways`) |
 | `/gxp levellog on\|off` | Time played on level-up |
 | `/gxp questxp on\|off` | Quest XP in tooltips |

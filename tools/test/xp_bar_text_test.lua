@@ -36,14 +36,19 @@ end
 
 -- Text assembly: supplement mode (no totals), full mode (totals), priority drop rested -> quest.
 local always = function() return true end
-eq(T.ComposeBarText(45394, 50800, 6396, 3450, false, always), "(89.4%) \194\183 rested 6,396 \194\183 +3,450 quest", "supplement full")
-eq(T.ComposeBarText(45394, 50800, 6396, 3450, true, always), "45,394/50,800 (89.4%) \194\183 rested 6,396 \194\183 +3,450 quest", "full mode")
+eq(T.ComposeBarText(45394, 50800, 6396, 3450, false, always), "(89.4%) \194\183 Rested 13% (+6,396, 1.0 lvl) \194\183 +3,450 quest", "supplement full")
+eq(T.ComposeBarText(45394, 50800, 6396, 3450, true, always), "45,394/50,800 (89.4%) \194\183 Rested 13% (+6,396, 1.0 lvl) \194\183 +3,450 quest", "full mode")
 eq(T.ComposeBarText(45394, 50800, 0, 0, false, always), "(89.4%)", "pct only")
 eq(T.ComposeBarText(45394, 50800, nil, 3450, false, always), "(89.4%) \194\183 +3,450 quest", "quest only")
 local function maxLen(n) return function(s) return #s <= n end end
 eq(T.ComposeBarText(45394, 50800, 6396, 3450, false, maxLen(30)), "(89.4%) \194\183 +3,450 quest", "drop rested first")
+
 eq(T.ComposeBarText(45394, 50800, 6396, 3450, false, maxLen(10)), "(89.4%)", "drop quest next")
 eq(T.ComposeBarText(45394, 50800, 6396, 3450, false, maxLen(1)), "(89.4%)", "percent always stays")
+eq(T.ComposeBarText(45394, 50800, 6396, 3450, false, always, false), "(89.4%) \194\183 +3,450 quest", "rested text off")
+eq(T.ComposeBarText(45394, 50800, 6396, 0, false, always, true), "(89.4%) \194\183 Rested 13% (+6,396, 1.0 lvl)", "rested text on")
+-- rested past the level-up: levels shown ((cur + rested) / max)
+eq(T.ComposeBarText(10000, 20000, 30000, 0, false, always), "(50.0%) \194\183 Rested 150% (+30,000, 2.0 lvl)", "rested over a level")
 eq(T.ComposeBarText(nil, 50800, 0, 0, false, always), nil, "no xp")
 
 -- Anchor maths.

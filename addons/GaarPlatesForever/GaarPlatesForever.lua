@@ -35,6 +35,7 @@
       a target (each an option).
     * Friendly plates are left to Blizzard unless "friendly" is turned on (off by default).
     * Level colour by difficulty (1.4.0, option /gpf levelcolor): GetCreatureDifficultyColor; skull red.
+    * 1.5.0: elite/rare markers (option /gpf elite): gold border + "42+" for elite, silver border for rare, silver + "+" for rareelite, gold for worldboss.
     * 1.4.1: level colour uses the same classic bands as GaarFramesForever (shared GaarForever.LevelDifficultyColor); fixes grey vs green.
     * /gpf (or /betterplatesforever) for help, status, on|off, color, health, size, friendly,
       threat, threattext, execute, debuffs, others, native, tot, combo, dim, targetscale, reset and debug.
@@ -71,7 +72,7 @@ local _G = _G
 local ADDON_NAME = ... or "GaarPlatesForever"
 local DOT = " \194\183 "
 
-local VERSION = "1.4.3"
+local VERSION = "1.5.0"
 
 -- The shared helpers (GaarForever's library, Lib.lua; the addon depends on GaarForever).
 local BF = _G.GaarForever
@@ -210,6 +211,7 @@ local TOGGLES = {
     { key = "targetScale", cmd = "targetscale", label = "Enlarge my target" },
     { key = "raidMark", cmd = "marks", label = "Raid target marks (skull, cross ...)" },
     { key = "levelColor", cmd = "levelcolor", label = "Colour level by difficulty" },
+    { key = "eliteMarks", cmd = "elite", label = "Show elite/rare markers" },
 }
 
 local DEFAULTS = {
@@ -231,6 +233,7 @@ local DEFAULTS = {
     targetScale = true,
     raidMark = true,
     levelColor = true,
+    eliteMarks = true,
 }
 
 -- Every key GaarPlatesForeverDB may hold; anything else is cleared on load.
@@ -430,6 +433,13 @@ local function BuildOverlay(plate)
     ring:SetPoint("TOPLEFT", -1, 1); ring:SetPoint("BOTTOMRIGHT", 1, -1)
     ring:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 }); ring:Hide()
     o.ring = ring
+
+    -- Elite / rare marker (1.5.0): a thin gold or silver border one pixel outside the bar's black one.
+    local eb = CreateFrame("Frame", nil, h, "BackdropTemplate")
+    eb:SetFrameLevel(h:GetFrameLevel() + 1)
+    eb:SetPoint("TOPLEFT", -2, 2); eb:SetPoint("BOTTOMRIGHT", 2, -2)
+    eb:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 }); eb:Hide()
+    o.eliteBorder = eb
 
     o.name = h:CreateFontString(nil, "OVERLAY"); o.name:SetPoint("BOTTOM", h, "TOP", 0, 2)
     -- Level outside the bar's right edge: on the name row a long mob name runs into it.
@@ -800,6 +810,20 @@ local function LevelColor(lvl)
     return BF.LevelDifficultyColor(lvl, mine)
 end
 
+-- Classification markers (1.5.0): gold border for elite / worldboss, silver for rare / rareelite, and
+-- a "+" after the level for elite and rareelite. A secret or unknown classification counts as normal.
+-- Only ever called on a reused plate with every state set again, so nothing carries over from the last unit.
+local ELITE_GOLD, RARE_SILVER = { 1, 0.82, 0.1 }, { 0.78, 0.8, 0.85 }
+local function EliteStyle(unit)
+    if not db.eliteMarks then return nil, false end
+    local c = Plain(UnitClassification(unit))
+    if c == "worldboss" then return ELITE_GOLD, false end
+    if c == "elite" then return ELITE_GOLD, true end
+    if c == "rareelite" then return RARE_SILVER, true end
+    if c == "rare" then return RARE_SILVER, false end
+    return nil, false
+end
+
 local function UpdateText(o, unit)
     SetTextSafe(o.name, (UnitName(unit)))
     local r, g, b
@@ -808,7 +832,15 @@ local function UpdateText(o, unit)
 
     -- The level of a unit whose numbers the client hides comes back secret: "??" then.
     local lvl = Num(UnitLevel(unit))
-    o.level:SetText((lvl and lvl > 0) and tostring(lvl) or "??")
+    local col, plus = EliteStyle(unit)
+    local ltxt = (lvl and lvl > 0) and tostring(lvl) or "??"
+    o.level:SetText(plus and (ltxt .. "+") or ltxt)
+    if col then
+        o.eliteBorder:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+        o.eliteBorder:Show()
+    else
+        o.eliteBorder:Hide()
+    end
     -- A secret level (lvl nil) keeps the default colour: nothing is compared or guessed.
     if db.levelColor and lvl then o.level:SetTextColor(LevelColor(lvl))
     else o.level:SetTextColor(1, 1, 1) end
@@ -1383,7 +1415,7 @@ local CLEAR = {
     health = function(o) o.htext:SetText("") end,
     healthtext = function(o) o.htext:SetText("") end,
     combo = function(o) for i = 1, 10 do o.combo[i]:Hide() end end,
-    text = function(o) o.name:SetText(""); o.level:SetText(""); o.tot:SetText("") end,
+    text = function(o) o.name:SetText(""); o.level:SetText(""); o.tot:SetText(""); o.eliteBorder:Hide() end,
     cast = function(o) o.cast:Hide() end,
     debuffs = function(o)
         for i = 1, AURA_N do o.auraIcons[i]:Hide() end
@@ -1919,7 +1951,7 @@ local events = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED",
                      "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
                      "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
-                     "RAID_TARGET_UPDATE", "PLAYER_LEVEL_UP" }) do
+                     "RAID_TARGET_UPDATE", "PLAYER_LEVEL_UP", "UNIT_CLASSIFICATION_CHANGED" }) do
     pcall(events.RegisterEvent, events, e)
 end
 -- Combo points move at once instead of on the next tick (player only).
@@ -1958,7 +1990,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
         RefreshPlates()
     elseif event == "PLAYER_TARGET_CHANGED" then
         UpdateAll()
-    elseif event == "RAID_TARGET_UPDATE" or event == "PLAYER_LEVEL_UP" then
+    elseif event == "RAID_TARGET_UPDATE" or event == "PLAYER_LEVEL_UP" or event == "UNIT_CLASSIFICATION_CHANGED" then
         UpdateAll()   -- a level up moves every difficulty colour
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_POWER_UPDATE" or event == "UNIT_COMBO_POINTS" then
         if arg1 == "player" then UpdateAll() end

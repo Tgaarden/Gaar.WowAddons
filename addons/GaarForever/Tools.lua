@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.138"] = "notes for GaarBagsForever 1.28.0: new setting Auction must beat vendor by (default 20%, /gbf threshold <0-100>): in only-highest mode the auction label wins only when it beats vendor by that percent, otherwise vendor is shown",
         ["3.2.137"] = "notes for GaarBuffsForever 1.15.0: no more 'Missing Mark of the Wild' for a member with WoW Forever's Camp Benefits (Enchanted Lute) buff, which blocks it; when a cast fails with 'A more powerful spell is already active' the row is hidden until that member's buffs change and the blocking buff is learned; /gbuff blockers lists, /gbuff blockers reset clears",
         ["3.2.136"] = "notes for GaarBuffsForever 1.14.0: priests also check Divine Spirit and Shadow Protection (Prayer of Spirit / Shadow Protection count); left-click now casts the group version (Gift of the Wild, Prayer of ..., Arcane Brilliance, Greater Blessing) when you know it, are in a group and have the reagent, right-click the other one; /gbuff best off turns that off",
         ["3.2.135"] = "notes for GaarBuffsForever 1.13.0: Alt-click a Missing row hides that buff for that member, Alt-click a header hides the whole group, until it has been on and gone again (or a reload); /gbuff undismiss brings them back",

@@ -306,13 +306,13 @@ end
 function Vendor.Finish(button)
     local v, a = fontStrings[button], Vendor.auctionFS[button]
     local vOn, aOn = v and v.wanted and true or false, a and a.wanted and true or false
-    -- Only the highest price (1.24.0): the lower label is suppressed (tie: vendor). Compared on the plain per-unit
+    -- Only the highest price (1.24.0; since 1.28.0 auction must beat vendor by the threshold %): the lower label is suppressed (tie: vendor). Compared on the plain per-unit
     -- numbers staged with the labels (a stack multiplies both alike); a missing number (secret/unknown) = no comparison.
     local highest = Vendor.HighestOnly() and true or false
     if v then v.suppressed = false end
     if a then a.suppressed = false end
     if highest and vOn and aOn and type(v.price) == "number" and type(a.price) == "number" then
-        if a.price > v.price then v.suppressed, vOn = true, false else a.suppressed, aOn = true, false end
+        if Vendor.AuctionBeats(v.price, a.price, Vendor.Threshold()) then v.suppressed, vOn = true, false else a.suppressed, aOn = true, false end
     end
     local bw, bh = Width(button), Height(button)
     local big = hoverBig[button] and true or false
@@ -631,6 +631,14 @@ end
 stacked = setmetatable({}, { __mode = "k" })   -- button -> showing a stack value right now
 -- Since 1.23.0 (setting stackPrice, default on) a stack shows its stack total always; off = per item, the
 -- stack total only while hovered. hoverBig: the darker backdrop, only for a hovered stack either way.
+-- Auction counts as the better price only when it beats vendor by more than pct percent (AH cut, deposit, effort).
+-- Vendor 0/unknown: auction always wins when present. Pure function (since 1.28.0).
+function Vendor.AuctionBeats(vendor, auction, pct)
+    if type(auction) ~= "number" or auction <= 0 then return false end
+    if type(vendor) ~= "number" or vendor <= 0 then return true end
+    return auction > vendor * (1 + (tonumber(pct) or 0) / 100)
+end
+Vendor.Threshold = function() return 20 end  -- replaced by the main file (setting ahThreshold)
 Vendor.HighestOnly = function() return false end  -- replaced by the main file (setting highestOnly)
 Vendor.Side = function() return "left" end   -- replaced by the main file (setting priceSide)
 Vendor.StackPrice = function() return true end   -- replaced by the main file (setting stackPrice)

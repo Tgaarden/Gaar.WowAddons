@@ -3,12 +3,14 @@
 local noop = function() end
 local G = setmetatable({}, { __index = function(_, k) return _G[k] end })
 G._G = G
-G.GaarForever = { Num = function(v) return type(v) == "number" and v or nil end, Plain = function(v) return v end }
+G.GaarForever = { Num = function(v) return type(v) == "number" and v or nil end, Plain = function(v) return v end,
+    IsSecret = function() return false end, InCombat = function() return false end }
 G.CreateFrame = function() return setmetatable({}, { __index = function() return noop end }) end
 G.hooksecurefunc = noop
 local fh = assert(io.open("addons/GaarWindowsForever/ErrorBackground.lua")); local src = fh:read("*a"); fh:close()
 local f = assert(loadstring(src, "errbg")); setfenv(f, G); f()
-local B = G.GaarWindowsForeverErrorBG.Boxes
+local BG = G.GaarWindowsForeverErrorBG
+local B = BG.Boxes
 
 local fails = 0
 local function eq(name, got, want)
@@ -48,5 +50,47 @@ local three = B({
 }, 20)
 for i = 1, 2 do eq("tile " .. i, three[i].bottom, three[i + 1].top) end
 eq("tile top", three[1].top, 120); eq("tile bottom", three[3].bottom, 20)
+
+
+-- fallback model: fade
+local FA = BG.FadeAlpha
+eq("fade visible", FA(1, 2, 3), 1); eq("fade start", FA(2, 2, 3), 1)
+eq("fade half", FA(3.5, 2, 3), 0.5); eq("fade gone", FA(5, 2, 3), 0); eq("fade no-fade", FA(2.5, 2, 0), 0)
+
+-- fallback model: prune drops expired and the oldest beyond max lines
+local ents = { { t = 0 }, { t = 4 }, { t = 6 }, { t = 7 }, { t = 8 } }
+BG.Prune(ents, 9, 2, 3, 3)
+eq("prune n", #ents, 3); eq("prune oldest kept", ents[1].t, 6); eq("prune newest", ents[3].t, 8)
+
+-- fallback model: TOP insert, centered; newest on top, rows fontH tall, lineH apart
+local p = { left = 100, right = 600, top = 800, bottom = 740, fontH = 16, lineH = 20, insert = "TOP",
+    justify = "CENTER", maxLines = 3, visible = 2, fade = 3, now = 10, k = 1, alpha = 1 }
+local L = BG.ModelLines({ { t = 9, w = 100 }, { t = 9.5, w = 200 }, { t = 10, w = 300 } }, p)
+eq("model n", #L, 3)
+eq("model newest top", L[3].top, 800); eq("model newest bottom", L[3].bottom, 784)
+eq("model newest left", L[3].left, 200); eq("model newest right", L[3].right, 500)
+eq("model mid top", L[2].top, 780); eq("model oldest top", L[1].top, 760)
+eq("model oldest left", L[1].left, 300); eq("model alpha", L[1].alpha, 1)
+local bx = B(L, 20)
+eq("model boxes tile", bx[1].bottom, bx[2].top); eq("model box top", bx[1].top, 820)
+
+-- fading line: alpha follows the fade; an expired one is gone; max lines keeps the newest
+L = BG.ModelLines({ { t = 0, w = 50 }, { t = 6.5, w = 50 }, { t = 10, w = 50 } }, p)
+eq("model expired dropped", #L, 2); eq("model fading alpha", L[1].alpha, 0.5)
+p.maxLines = 1
+L = BG.ModelLines({ { t = 9, w = 50 }, { t = 10, w = 70 } }, p)
+eq("model max lines", #L, 1); eq("model max keeps newest", L[1].right - L[1].left, 70)
+p.maxLines = 3
+
+-- BOTTOM insert, LEFT justify, scale k, secret (no width) = 60% of the frame, clamp to frame
+p.insert, p.justify, p.k = "BOTTOM", "LEFT", 2
+L = BG.ModelLines({ { t = 9 }, { t = 10, w = 900 } }, p)
+eq("bottom newest bottom", L[2].bottom, 1480); eq("bottom newest top", L[2].top, 1512)
+eq("bottom older bottom", L[1].bottom, 1520)
+eq("left edge", L[1].left, 200); eq("secret width", L[1].right - L[1].left, 600)
+eq("clamped width", L[2].right - L[2].left, 1000)
+p.justify, p.k = "RIGHT", 1
+L = BG.ModelLines({ { t = 10, w = 100 } }, p)
+eq("right edge", L[1].right, 600); eq("right left", L[1].left, 500)
 
 if fails == 0 then print("windows_errorbg_test: ok") else os.exit(1) end

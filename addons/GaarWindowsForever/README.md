@@ -40,7 +40,14 @@ List, Inspect, Trade, Game Menu and more), and does nothing else. It needs GaarF
   the text. It is our own frame and textures; UIErrorsFrame is only read. Independent of "Move
   error messages". On by default, opacity 50%: `/gwf errors bg on|off`, `/gwf errors opacity
   <0-100>`, and the hub menu ("Error text background", "Background opacity"). `/gwf errors reset`
-  leaves the background settings alone.
+  leaves the background settings alone. Since 1.3.1 it no longer depends on Blizzard's internals:
+  UIErrorsFrame (a native MessageFrame) does not expose its lines on this client, so 1.3.0 found
+  none and drew nothing. Now the error events (`UI_ERROR_MESSAGE`, `UI_INFO_MESSAGE`) and the
+  `AddMessage` hook feed a small model of the shown lines (text width measured in the frame's own
+  font, its insert order, justification, line limit, visible time and fade; a repeated error
+  restarts its line like Blizzard does). Blizzard's own fontstrings are still preferred whenever
+  they are readable. `/gwf errors debug` prints what it sees; `/gwf errors test` shows three
+  sample lines (out of combat).
 - **Load-on-demand windows** (Collections, Achievements, Encounter Journal, Auction House, Macros,
   Inspect, Professions, ...) are picked up when their Blizzard addon loads.
 - **Combat.** A protected window (one Blizzard's secure code guards, or one with protected
@@ -124,6 +131,7 @@ a window the client does not have says `not on this client` and is left out of t
 | `/gwf reset <name>`, `/gwf reset all` | Blizzard's position and 100% scale |
 | `/gwf errors`, `/gwf errors on\|off\|reset` | Unlock the error text box to drag it (right-click locks, Ctrl + wheel scales), switch the option, or reset it |
 | `/gwf errors bg on\|off`, `/gwf errors opacity <0-100>` | The dark background behind the error text, and its opacity (default on, 50%) |
+| `/gwf errors debug`, `/gwf errors test` | What the error text background sees (source, lines, frames, hook and events); three sample error lines to check it (out of combat) |
 | `/gwf status` | Version, which panel-manager functions this client has, how many windows are on and moved, and which are not on this client |
 
 `<name>` is the key, the label or the frame name, ignoring case and spaces (`auction`,

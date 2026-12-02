@@ -15,7 +15,8 @@
   /gwf errors reset      Blizzard's position and 100% scale
   Ctrl + mouse wheel over the unlocked box scales the text (50-200%).
 
-  /gwf errors bg on|off, /gwf errors opacity <0-100>: the text background, see ErrorBackground.lua
+  /gwf errors bg on|off, /gwf errors opacity <0-100>, /gwf errors debug|test: the text background,
+  see ErrorBackground.lua
 
   Saved in GaarWindowsForeverDB.errors = { point, relPoint, x, y, scale, off, bgOff, opacity }.
 ]]
@@ -225,7 +226,7 @@ _G.GaarWindowsForeverErrors = {
     Slash = function(arg)
         arg = (arg or ""):lower()
         if not db then Print("not loaded yet."); return end
-        if arg:match("^bg") or arg:match("^opacity") then
+        if arg:match("^bg") or arg:match("^opacity") or arg == "debug" or arg == "test" then
             if _G.GaarWindowsForeverErrorBG then _G.GaarWindowsForeverErrorBG.Slash(arg) end
         elseif arg == "on" then SetOn(true)
         elseif arg == "off" then SetOn(false)

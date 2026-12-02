@@ -574,5 +574,42 @@ for _, e in ipairs(G.GaarBuffsForeverAPI.MenuEntries()) do if e.text then labels
 ok("menu: sleeping bag option", labels2["Sleeping Bag reminder (Well-Rested, click uses the bag)"] ~= nil)
 ok("default is on", (function() G.GaarBuffsForeverDB.selfRested = nil; Fire("ADDON_LOADED", "GaarBuffsForever"); return ns.On("selfRested") end)())
 
+-- 10. 1.16.1: "Well Fed" with Forever's real tooltip must count as the XP food buff ------------------
+local WF_TIP = "Your Spell Damage is increased by 7. Experience gained from kills increased by 5%. 15 minutes remaining"
+eq("well fed (real tooltip) is xp", C("Well Fed", WF_TIP:lower(), 136000), "xp")
+eq("well fed (real tooltip, no icon) is xp", C("Well Fed", WF_TIP:lower(), nil), "xp")
+S.combat, S.level, S.maxLevel = false, 40, 60
+Slash("self forget")
+S.bags, S.known = {}, {}
+-- 10a. The tooltip is there but still incomplete (only the first lines) on the first scan, complete on the next.
+-- Before 1.16.1 the first scan cached "not ours" for the spell ID for the whole session.
+S.auras = { { spellId = 90200, name = "Well Fed", icon = 136000, expirationTime = S.now + 900, auraInstanceID = 51, tip = { "Your Spell Damage is increased by 7." } } }
+Fire("UNIT_AURA", "player"); Tick(1.1)
+S.auras[1].tip = { "Your Spell Damage is increased by 7.", "Experience gained from kills increased by 5%.", "15 minutes remaining" }
+Fire("UNIT_AURA", "player"); Tick(1.1)
+state, food, fireSpell, learned = SB.State()
+eq("well fed: late xp line still found", state.xp and state.xp.id, 90200)
+ok("well fed: learned as xp", learned.xpAuras[90200] == "Well Fed")
+-- 10b. Tooltip unreadable first (no lines), readable on the next scan.
+Slash("self forget")
+S.auras = { { spellId = 90201, name = "Well Fed", icon = 136000, expirationTime = S.now + 900, auraInstanceID = 52, tip = {} } }
+Fire("UNIT_AURA", "player"); Tick(1.1)
+state = SB.State()
+eq("well fed unreadable: not xp yet", state.xp, nil)
+S.auras[1].tip = { "Your Spell Damage is increased by 7.", "Experience gained from kills increased by 5%.", "15 minutes remaining" }
+Fire("UNIT_AURA", "player"); Tick(1.1)
+state, food, fireSpell, learned = SB.State()
+eq("well fed unreadable then readable: xp", state.xp and state.xp.id, 90201)
+-- 10c. Well-Rested is still not food; a Well Fed without XP text is still not XP food.
+S.auras = {
+    { spellId = 90100, name = "Well-Rested", icon = 134000, expirationTime = S.now + 1800, auraInstanceID = 41, tip = { RESTED_TIP } },
+    { spellId = 90202, name = "Well Fed", icon = 136000, expirationTime = S.now + 900, auraInstanceID = 53, tip = { "Stamina increased by 6." } },
+}
+Slash("self forget")
+Fire("UNIT_AURA", "player"); Tick(1.1)
+state = SB.State()
+eq("rested stays rested", state.rested and state.rested.id, 90100)
+eq("plain well fed is not xp", state.xp, nil)
+
 print(string.format("buffs_selfbuffs_test: %d checks, %d failed", checks, fails))
 if fails > 0 then os.exit(1) end

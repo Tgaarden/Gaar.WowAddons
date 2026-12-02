@@ -135,6 +135,8 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   it ends when the tooltip hides and the mouse has left the button). The overlay is checked on every redraw:
   no mouse (motion and clicks pass through to the button) and above the button. `/gbf hover` tells what the
   hover saw last.
+  **Auction must beat vendor by (%)** (`/gbf threshold <0-100>`, since 1.28.0, default 20, slider in the menu, step 5): in only-highest mode the auction label wins only when auction > vendor x (1 + threshold/100), since the auction house takes a cut; otherwise the vendor label is shown. Vendor 0/unknown: auction always wins when present.
+
 - **Bags window scale (since 1.16).** The right-click portrait menu has a **Bags window scale** submenu
   (70% to 150% in steps of 10) and the GaarForever hub settings a slider for it; `/gbf scale <50-200>`
   sets any percentage. The window's top-left corner stays where it is, and the scale is saved in
@@ -275,6 +277,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
 | `/gbf side`, `/gbf side left`, `/gbf side right` | (since 1.25.0) Toggle or set the side of the item the price labels sit on (default left) |
 | `/gbf highest`, `/gbf highest on`, `/gbf highest off` | (since 1.24.0) Toggle or set showing only the higher of the vendor and auction price (default on) |
+| `/gbf threshold <0-100>` | (since 1.28.0) Auction must beat vendor by this many percent to count as the better price in only-highest mode (default 20) |
 | `/gbf stack`, `/gbf stack on`, `/gbf stack off` | (since 1.23.0) Toggle or set showing the stack's total price on the labels (default on; off = per item, the stack on hover) |
 | `/gbf hover` | (since 1.18.6) What hovering a stack did last: how many buttons are hooked and overlays made, how many enters came via the button's own mouse-over and how many via the item tooltip, leaves, redraws, whether the last hover was a stack (count above 1), and the last error in the hover redraw |
 | `/gbf status` | Which of the frames and functions this client has, whether combined bags are in use, Reverse and what the next clean-up will do, how many slots it finds in the Combined Backpack, whether the bags are locked, and the saved position. Since 1.7 also one inventory line: characters on this realm, counts on/off, when the bank and the mail were last read, and how many money frames have the gold tooltip. Since 1.9 also one item lock line: how many items are locked, which padlock art is used, whether left clicks pass the merchant guard, and whether `BuybackItem` is there. Since 1.11 also one mail line: how many locked attachments were taken off this session, whether `ClickSendMailItemButton` and `GetSendMailItem` are there, whether `SendMailFrame_Update` is hooked, and mail glow on/off with how many rings are shown. Since 1.12 also one blocks line: how many destroys, auctions and trades were blocked this session, whether `StaticPopup_Show` is hooked, which auction UI this client has, and whether `ClickTradeButton` is there. Since 1.13.2 also the gold diagnosis lines of `/gbf gold` |

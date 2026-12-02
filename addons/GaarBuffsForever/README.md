@@ -26,6 +26,21 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+New in 1.14: **left-click casts the best spell automatically.** For every buff that has a group
+version (Mark of the Wild / Gift of the Wild, Fortitude, Divine Spirit and Shadow Protection /
+their Prayers, Arcane Intellect / Arcane Brilliance, a blessing / its Greater Blessing), left-click
+casts the **group version** when you know it, you are in a party or raid, and its reagent is in
+your bags (Wild Berries / Wild Thornroot for the rank you know, Holy or Sacred Candle, Arcane
+Powder, Symbol of Kings; where the client gives no bag count the spell's own usable check is used,
+which is false while a reagent is missing). Otherwise left-click casts the single-target spell.
+Right-click is always the other one (when you know it). The header (`Missing Gift of the Wild:`)
+and the row tooltip (`Left-click: Gift of the Wild (party)`) name the spell left-click casts.
+`/gbuff best off` (or the menu entry **Prefer group buffs automatically**, on by default) goes
+back to left = single target, right = group. Priests also get two new checks, **Divine Spirit**
+(Prayer of Spirit counts; classes without mana are skipped) and **Shadow Protection** (Prayer of
+Shadow Protection counts), `/gbuff spirit` and `/gbuff shadowprot`, on by default. The Prayers
+share the one Sacred Candle warning.
+
 New in 1.13: **Alt-click hides a missing row** (that buff for that member; it does not cast), and
 Alt-click on a header such as `Missing Mark of the Wild:` hides the whole group. A hidden row stays
 hidden until that member has the buff (the group version counts: Gift of the Wild, Arcane
@@ -52,8 +67,9 @@ Basic Campfire. See [Self buffs](#self-buffs-every-class) below.
 - **Shaman** (new in 1.3): a **weapon without an imbue** (click casts the imbue you chose),
   **Lightning Shield**, **Ankh, totem, Fish Oil and Shiny Fish Scales reagents**, and the same
   **dispel panel** for poisons and diseases.
-- **Priest**: (new in 1.5) **Power Word: Fortitude** (Prayer of Fortitude counts) on you and the
-  group, **Sacred Candle** once you know Prayer of Fortitude, and (since 1.4) the **dispel panel**
+- **Priest**: (new in 1.5) **Power Word: Fortitude** (Prayer of Fortitude counts), and (1.14)
+  **Divine Spirit** and **Shadow Protection** (their Prayers count), on you and the
+  group, **Sacred Candle** once you know a Prayer, and (since 1.4) the **dispel panel**
   for magic (left-click Dispel Magic) and diseases (right-click Abolish Disease, else Cure
   Disease).
 - **Mage**: (new in 1.5) **Arcane Intellect** (Arcane Brilliance counts) on you and every group
@@ -185,8 +201,9 @@ every class, warriors, rogues, hunters and warlocks too.
 - **Thorns.** Warns when you lack it, and when the group's tank lacks it. No Thorns warning before
   level 6.
 - **Clicks.** Left-click casts the row's spell (Mark of the Wild or Thorns) on that member.
-  Right-click on a Mark of the Wild row casts **Gift of the Wild** when you know it and are in a
-  group (it needs its reagent). Otherwise right-click does what left-click does.
+  Since 1.14 left-click on a Mark of the Wild row casts **Gift of the Wild** when you know it, are
+  in a group and have its reagent (`/gbuff best`), with Mark of the Wild on right-click; otherwise
+  left = Mark of the Wild and right = Gift of the Wild (when known and in a group).
 - **Reagents**, for the highest rank you know:
 
   | Spell | Rank | Reagent | Default threshold |
@@ -204,23 +221,26 @@ every class, warriors, rogues, hunters and warlocks too.
 New in 1.5, in `PriestMage.lua`: one group buff each, checked the way the druid checks Mark of
 the Wild.
 
-- **Priest: Power Word: Fortitude.** Warns when you lack it and, in a party or raid, lists every
-  member who lacks it. Prayer of Fortitude counts as having it.
+- **Priest: Power Word: Fortitude, Divine Spirit, Shadow Protection** (the last two new in
+  1.14). Each warns when you lack it and, in a party or raid, lists every member who lacks it. The
+  Prayer version counts as having it. Divine Spirit skips warriors and rogues (no mana).
 - **Mage: Arcane Intellect**, the same way, but only for members whose class uses mana: a warrior
   or a rogue is never listed (hunters, paladins, priests, shamans, druids, mages and warlocks
   are). A member whose class the client does not give is listed. Arcane Brilliance counts as
   having it.
-- **Clicks.** Left-click casts the highest rank you know on that member. Right-click casts
-  **Prayer of Fortitude** / **Arcane Brilliance** (the whole party of that member) when you know
-  it and are in a group (it needs its reagent). Otherwise right-click does what left-click does.
+- **Clicks.** Since 1.14 left-click casts the **group version** (Prayer of Fortitude / Spirit /
+  Shadow Protection, Arcane Brilliance; the whole party of that member) when you know it, are in
+  a group and have its reagent, else the highest rank you know of the single-target spell on that
+  member; right-click casts the other one when you know it. The header and tooltip name the
+  spell left-click casts. `/gbuff best off` restores left = single, right = group.
 - **Reagents**, only once the group version is known (it is learned from a book):
 
   | Spell | Reagent | Default threshold |
   |---|---|---|
-  | Prayer of Fortitude (21562, 21564) | Sacred Candle (17029) | 10 |
+  | Prayer of Fortitude (21562, 21564), Prayer of Spirit (27681), Prayer of Shadow Protection (27683) | Sacred Candle (17029); Holy Candle (17028) also counts for the best-spell test | 10 (shared) |
   | Arcane Brilliance (23028) | Arcane Powder (17020) | 10 |
 
-- `/gbuff fort on|off` (priest) and `/gbuff ai on|off` (mage) switch the check, on by default;
+- `/gbuff fort on|off`, `/gbuff spirit on|off`, `/gbuff shadowprot on|off` (priest) and `/gbuff ai on|off` (mage) switch the check, on by default;
   `/gbuff reagents prayer <n>` and `/gbuff reagents brilliance <n>` set the thresholds. The hub
   menu and the Options page have the same switches.
 
@@ -448,9 +468,10 @@ The rules, per member:
   skipped. Who cast a blessing is read from `isFromPlayerOrPlayerPet` (else `sourceUnit`); when
   that is secret, the member counts as unknown, never as missing.
 - **Clicks.** Left-click casts the blessing (the assigned one, or the fallback) on that member, the
-  highest rank you know by name. Right-click casts the **Greater Blessing** of that type on the
-  member, which buffs every member of that class in your group, when you know it (level 52+; it
-  needs a Symbol of Kings). Otherwise right-click does what left-click does.
+  highest rank you know by name. Since 1.14 left-click casts the **Greater Blessing** of that type
+  (it buffs every member of that class in your group) when you know it (level 52+), are in a group
+  and have a Symbol of Kings, with the single blessing on right-click (`/gbuff best`); otherwise
+  right-click casts the Greater Blessing when you know it.
 
 ### No aura
 
@@ -525,6 +546,7 @@ The position is saved account-wide in `GaarBuffsForeverDB`, as an offset from th
 | `/gbuff on`, `/gbuff off` | Switch the addon on or off |
 | `/gbuff group [on\|off]` | List group members (off: only you are checked) |
 | `/gbuff sound [on\|off]` | A short sound when something new goes missing (off by default; never for members left out because they are out of range) |
+| `/gbuff best [on\|off]` | Prefer group buffs automatically (default on): left-click casts the group version when known, in a group and the reagent is in the bags; off: left = single, right = group |
 | `/gbuff expire <0-5>` | Out of combat, warn when one of your buffs has less than this many minutes left (default 2; `0` or `off` = off) |
 | `/gbuff range [on\|off]` | Show members out of range, dimmed (off by default: they are left out of the box and the dispel list) |
 | `/gbuff reagents [on\|off]` | The low-reagent warning (on by default) |
@@ -563,7 +585,8 @@ The position is saved account-wide in `GaarBuffsForeverDB`, as an offset from th
 | `/gbuff dispel [on\|off]`, `/gbuff dispel poison\|disease [on\|off]`, `unlock`, `lock`, `reset` | The dispel panel, as for a druid |
 | **Priest** | |
 | `/gbuff fort [on\|off]` | The Power Word: Fortitude check (Prayer of Fortitude counts; no argument toggles) |
-| `/gbuff reagents prayer <n>` | Warn below n Sacred Candles (default 10), 0-200, once Prayer of Fortitude is known |
+| `/gbuff spirit [on\|off]`, `/gbuff shadowprot [on\|off]` | The Divine Spirit / Shadow Protection checks (their Prayers count) |
+| `/gbuff reagents prayer <n>` | Warn below n Sacred Candles (default 10), 0-200, once a Prayer is known |
 | `/gbuff dispel [on\|off]`, `/gbuff dispel magic\|disease [on\|off]`, `unlock`, `lock`, `reset` | The dispel panel |
 | **Mage** | |
 | `/gbuff ai [on\|off]` | The Arcane Intellect check, classes with mana only (Arcane Brilliance counts; no argument toggles) |

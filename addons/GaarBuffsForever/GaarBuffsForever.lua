@@ -105,7 +105,7 @@ ADDON_NAME = ADDON_NAME or "GaarBuffsForever"
 ns = ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.13.0"
+local VERSION = "1.14.0"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies).
 local BF = _G.GaarForever
@@ -127,13 +127,15 @@ local FLAT = "Interface\\Buttons\\WHITE8x8"
 -- module.savedKeys) at ADDON_LOADED, whatever the class, so one character never wipes
 -- another class's settings from the account-wide table.
 local SAVED_KEYS = { enabled = true, group = true, sound = true, locked = true, pos = true, reagents = true,
-    showOutOfRange = true, expireMin = true }
-local DEFAULTS = { enabled = true, group = true, sound = false, locked = true, reagents = true, showOutOfRange = false }
+    showOutOfRange = true, expireMin = true, best = true }
+local DEFAULTS = { enabled = true, group = true, sound = false, locked = true, reagents = true, showOutOfRange = false,
+    best = true }
 local LABELS = {
     enabled = "GaarBuffsForever",
     group = "List group members",
     sound = "Sound when something goes missing",
     reagents = "Low reagent warning",
+    best = "Prefer group buffs automatically",
     showOutOfRange = "Show members out of range",
 }
 
@@ -153,6 +155,9 @@ local RANK_LEVEL = {
     -- Power Word: Fortitude 1-6, Arcane Intellect 1-5
     [1243] = 1, [1244] = 12, [1245] = 24, [2791] = 36, [10937] = 48, [10938] = 60,
     [1459] = 1, [1460] = 14, [1461] = 28, [10156] = 42, [10157] = 56,
+    -- Divine Spirit 1-4, Shadow Protection 1-3
+    [14752] = 30, [14818] = 40, [14819] = 50, [27841] = 60,
+    [976] = 30, [10957] = 42, [10958] = 56,
     -- Blessing of Might 1-7, Wisdom 1-6, Light 1-3, Sanctuary 1-4
     [19740] = 4, [19834] = 12, [19835] = 22, [19836] = 32, [19837] = 42, [19838] = 52, [25291] = 60,
     [19742] = 14, [19850] = 24, [19852] = 34, [19853] = 44, [19854] = 54, [25290] = 60,
@@ -1295,7 +1300,7 @@ end
 
 -- The intro GaarForever shows at the top of this addon's Options page, and the first line of
 -- the help.
-local INTRO = "For druids, paladins, shamans, priests and mages: a box at the top centre lists who in your group lacks your buffs (a shaman: a weapon without an imbue, Lightning Shield; a priest: Power Word: Fortitude; a mage: Arcane Intellect, only on classes with mana), whose buff runs out within 2 minutes (/gbuff expire), and warns when reagents run low. Click a name to buff that member (a low-level member gets the highest rank that lands on them); right-click casts the group version (Gift of the Wild, the Greater Blessing, Prayer of Fortitude or Arcane Brilliance). Druids, shamans, priests, paladins and mages get a dispel panel, picked by class, with a click button per member in combat; in combat the game itself draws the dispellable debuff's icon on it (once you know the dispel spell). Nice to know: /gbuff tank sets your target as the tank; the box is hidden in combat; on warriors, rogues, hunters and warlocks the addon stays idle, except for the self-buff strip: every class gets a small strip with your XP food buff and campfire buff and their time left, click to eat an XP food from your bags or cast Basic Campfire (/gbuff self)."
+local INTRO = "For druids, paladins, shamans, priests and mages: a box at the top centre lists who in your group lacks your buffs (a shaman: a weapon without an imbue, Lightning Shield; a priest: Power Word: Fortitude, Divine Spirit, Shadow Protection; a mage: Arcane Intellect, only on classes with mana), whose buff runs out within 2 minutes (/gbuff expire), and warns when reagents run low. Click a name to buff that member (a low-level member gets the highest rank that lands on them); right-click casts the other version; left-click casts the group version (Gift of the Wild, the Greater Blessing, Prayer of Fortitude / Spirit / Shadow Protection or Arcane Brilliance) by itself when you know it, are in a group and have its reagent (/gbuff best). Druids, shamans, priests, paladins and mages get a dispel panel, picked by class, with a click button per member in combat; in combat the game itself draws the dispellable debuff's icon on it (once you know the dispel spell). Nice to know: /gbuff tank sets your target as the tank; the box is hidden in combat; on warriors, rogues, hunters and warlocks the addon stays idle, except for the self-buff strip: every class gets a small strip with your XP food buff and campfire buff and their time left, click to eat an XP food from your bags or cast Basic Campfire (/gbuff self)."
 
 local function PrintHelp()
     Print("Right-click the empty background of the buff box (not the spell rows): this addon's menu (the same options as the hub menu).")
@@ -1312,6 +1317,7 @@ local function PrintHelp()
     end
     Print("/gbuff group [on|off] - list group members (off: only you)")
     Print("/gbuff sound [on|off] - a short sound when something goes missing")
+    Print("/gbuff best [on|off] - left-click casts the group version (Gift of the Wild, Prayer of ..., Arcane Brilliance, Greater Blessing) when you know it, are in a group and have the reagent; off: left = single target, right = group (default on)")
     Print("/gbuff range [on|off] - show members who are out of range, dimmed (off: left out, the default)")
     Print("/gbuff expire <0-" .. EXPIRE_MAX .. "> - out of combat, warn when one of your buffs has less than this many minutes left (now "
         .. ExpireText() .. "; 0 = off, default " .. EXPIRE_DEFAULT .. ")")
@@ -1340,6 +1346,7 @@ local function PrintStatus()
         line = line .. "   " .. o.short .. ": " .. OnOff(On(o.key))
     end
     Print(line .. "   group: " .. OnOff(On("group")) .. "   sound: " .. OnOff(On("sound"))
+        .. "   best: " .. OnOff(On("best"))
         .. "   reagents: " .. OnOff(On("reagents")) .. "   range: " .. OnOff(ShowFar())
         .. "   expiring: " .. ExpireText())
     if module then
@@ -1396,7 +1403,7 @@ local function OnSlash(msg)
     if cmd == "on" or cmd == "off" then
         Set("enabled", cmd == "on")
         if cmd == "on" and module == false then Print("not a druid, mage, paladin, priest or shaman: it stays idle on this character.") end
-    elseif cmd == "group" or cmd == "sound" then
+    elseif cmd == "group" or cmd == "sound" or cmd == "best" then
         local v = Toggle(arg, On(cmd))
         if v == nil then Print("/gbuff " .. cmd .. " [on|off]") else Set(cmd, v) end
     elseif cmd == "range" then
@@ -1520,6 +1527,7 @@ local function MenuEntries()
     for _, o in ipairs(m and m.options or {}) do list[#list + 1] = CheckEntry(o.key, o.label) end
     list[#list + 1] = CheckEntry("group")
     list[#list + 1] = CheckEntry("sound")
+    list[#list + 1] = CheckEntry("best")
     list[#list + 1] = CheckEntry("reagents")
     list[#list + 1] = { text = LABELS.showOutOfRange, checkbox = true,
         checked = ShowFar,
@@ -1579,7 +1587,7 @@ ns.ReadBuffs, ns.Matches = ReadBuffs, Matches
 ns.LeftOf, ns.Expiring, ns.Clock, ns.ExpiringEntry, ns.AddMissing = LeftOf, Expiring, Clock, ExpiringEntry, AddMissing
 ns.InGroup, ns.InRaid, ns.Eligible = InGroup, InRaid, Eligible
 ns.UnitGUIDPlain, ns.UnitLabel, ns.UnitClassFile, ns.ClassHex = UnitGUIDPlain, UnitLabel, UnitClassFile, ClassHex
-ns.Threshold, ns.CheckReagent = Threshold, CheckReagent
+ns.Threshold, ns.CheckReagent, ns.BagCount = Threshold, CheckReagent, BagCount
 ns.MakeEntry, ns.FakeEntry, ns.DropFar = MakeEntry, FakeEntry, DropFar
 ns.GroupUnits, ns.InSpellRange, ns.UseKeyDown, ns.PlayerClass = GroupUnits, InSpellRange, UseKeyDown, PlayerClass
 ns.Holder = function() return holder end

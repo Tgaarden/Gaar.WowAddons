@@ -306,11 +306,13 @@ function M.WantsGroup()
     return On("group") or On("fury")
 end
 
+local preferGreater = {}     -- type -> left-click casts the Greater Blessing (Best.lua)
+
 function M.Sections()
     local list = {}
     for _, t in ipairs(TYPES) do
         list[#list + 1] = { key = "bless_" .. t,
-            title = "Missing " .. ((blessing[t] and blessing[t].label) or TYPE_NAMES[t]) .. ":" }
+            title = "Missing " .. ns.Best.Label(blessing[t], greater[t], preferGreater[t], TYPE_NAMES[t]) .. ":" }
     end
     list[#list + 1] = { key = "bless_exp", title = "Expiring blessings:" }
     list[#list + 1] = { key = "aura", title = "No aura:" }
@@ -325,6 +327,11 @@ function M.Check(units, tankSet, entries, missing, stats)
     local furyOn = On("fury") and rf and rf.value ~= nil and (tankSet.player or Tanking())
     if not furyOn then stats.fury = "not checked" end
     if not auraOn then stats.aura = "not checked" end
+    -- Left-click casts the Greater Blessing when it is known, you are in a group and a Symbol of
+    -- Kings is in the bags (else the single blessing).
+    for _, t in ipairs(TYPES) do
+        preferGreater[t] = blessOn and ns.Best.Prefer(blessing[t], greater[t], { SYMBOL_OF_KINGS }) or false
+    end
     for _, u in ipairs(units) do
         local isPlayer = u == "player"
         local wantBless = blessOn and (isPlayer or On("group"))
@@ -347,7 +354,11 @@ function M.Check(units, tankSet, entries, missing, stats)
                         if note then extra[#extra + 1] = note end
                         local e = MakeEntry("bless_" .. t, u, blessing[t], #extra > 0 and table.concat(extra, ", ") or nil)
                         local g = greater[t]
-                        if g and g.value then e.spell2, e.spell2Label = g.value, g.label .. " (whole class)" end
+                        if preferGreater[t] then
+                            ns.Best.Apply(e, g, true, " (whole class)")
+                        elseif g and g.value then
+                            e.spell2, e.spell2Label = g.value, g.label .. " (whole class)"
+                        end
                         if note == "fallback" and assigned then
                             e.note = "Fallback: " .. TYPE_NAMES[assigned] .. " is already on from another paladin."
                         end
@@ -359,7 +370,11 @@ function M.Check(units, tankSet, entries, missing, stats)
                             local e = ns.ExpiringEntry("bless_exp", u, blessing[bt], left,
                                 (tankSet[u] and "tank, " or "") .. SHORT[bt])
                             local g = greater[bt]
-                            if g and g.value then e.spell2, e.spell2Label = g.value, g.label .. " (whole class)" end
+                            if preferGreater[bt] then
+                                ns.Best.Apply(e, g, true, " (whole class)")
+                            elseif g and g.value then
+                                e.spell2, e.spell2Label = g.value, g.label .. " (whole class)"
+                            end
                             entries[#entries + 1] = e
                         end
                     end

@@ -4,7 +4,7 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 1.12.0
+## Version: 1.13.0
 ## X-Curse-Project-ID: 1808603
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\Spell_Nature_Regeneration
@@ -14,6 +14,7 @@
 ## SavedVariablesPerCharacter: GaarBuffsForeverCharDB
 
 GaarBuffsForever.lua
+Dismiss.lua
 Druid.lua
 Paladin.lua
 Shaman.lua

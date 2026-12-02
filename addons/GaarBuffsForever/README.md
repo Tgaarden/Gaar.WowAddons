@@ -26,6 +26,13 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+New in 1.13: **Alt-click hides a missing row** (that buff for that member; it does not cast), and
+Alt-click on a header such as `Missing Mark of the Wild:` hides the whole group. A hidden row stays
+hidden until that member has the buff (the group version counts: Gift of the Wild, Arcane
+Brilliance, Prayer of Fortitude, Greater Blessings) and later loses it again, or until a reload;
+nothing is saved. `/gbuff undismiss` (or the menu entry **Show hidden rows again**) brings every
+hidden row back. Out of combat the row goes at once; in combat it goes when combat ends.
+
 New in 1.12: the self-buff strip **sizes itself to its widest row** (no more `Campfire  no Cooking`
 spilling out of the box); a red **fishing pole warning** row appears in combat when you have a
 fishing pole equipped, and a click puts your weapons back (see [Fishing pole warning](#fishing-pole-warning));

@@ -17,6 +17,9 @@
       Berries 17021, rank 2 Wild Thornroot 17026; default 10) and of Rebirth (rank 1 Maple Seed
       17034, 2 Stranglethorn Seed 17035, 3 Ashwood Seed 17036, 4 Hornbeam Seed 17037, 5 Ironwood
       Seed 17038; default 2). A spell you do not know is skipped.
+    * Since 1.14, left-click on a Mark of the Wild row casts Gift of the Wild when you know it, are
+      in a group and have its reagent (the Wild Berries / Wild Thornroot of the rank you know) in
+      the bags; right-click then casts Mark of the Wild. See Best.lua and /gbuff best.
 
   Spells (classic ranks, checked in game data):
     Mark of the Wild  1126, 5232, 6756, 5234, 8907, 9884, 9885 (ranks 1-7)
@@ -49,6 +52,7 @@ local MIN_GOTW, MIN_REBIRTH = 10, 2
 
 local On, Matches, MakeEntry = ns.On, ns.Matches, ns.MakeEntry
 
+local preferGotw = false  -- left-click on a Mark of the Wild row casts Gift of the Wild (Best.lua)
 local spells = {}         -- motw/gotw/thorns/rebirth = { value, knownID, text, label, icon, names, ids }
 
 local M = {
@@ -81,7 +85,7 @@ end
 
 function M.Sections()
     return {
-        { key = "motw", title = "Missing " .. ((spells.motw and spells.motw.label) or "Mark of the Wild") .. ":" },
+        { key = "motw", title = "Missing " .. ns.Best.Label(spells.motw, spells.gotw, preferGotw, "Mark of the Wild") .. ":" },
         { key = "thorns", title = "Missing " .. ((spells.thorns and spells.thorns.label) or "Thorns") .. ":" },
         { key = "motw_exp", title = "Expiring " .. ((spells.motw and spells.motw.label) or "Mark of the Wild") .. ":" },
         { key = "thorns_exp", title = "Expiring " .. ((spells.thorns and spells.thorns.label) or "Thorns") .. ":" },
@@ -110,7 +114,11 @@ function M.Check(units, tankSet, entries, missing, stats)
     local motw, thorns = spells.motw, spells.thorns
     local checkMotw = On("motw") and motw and motw.value ~= nil
     local checkThorns = (On("thorns") or On("thornsTank")) and thorns and thorns.value ~= nil
-    local inGroup = ns.InGroup()
+    -- Left-click casts Gift of the Wild when it is known, you are in a group and the reagent for the
+    -- rank you know is in the bags (else Mark of the Wild); Best.lua.
+    local gotw = spells.gotw
+    local item = gotw and gotw.knownID and REAGENT_OF[gotw.knownID]
+    preferGotw = checkMotw and ns.Best.Prefer(motw, gotw, item and { item } or nil) or false
     for _, u in ipairs(units) do
         local listMotw = u == "player" or On("group")
         local wantThorns = (u == "player" and On("thorns")) or (tankSet[u] and On("thornsTank"))
@@ -123,15 +131,14 @@ function M.Check(units, tankSet, entries, missing, stats)
                 if hasM == nil or hasT == nil then stats.unknown = stats.unknown + 1 end
                 local guid = ns.UnitGUIDPlain(u) or u
                 local tank = tankSet[u] and "tank" or nil
-                local spell2 = inGroup and spells.gotw and spells.gotw.value or nil
                 if checkMotw and listMotw and hasM == false then
                     local e = MakeEntry("motw", u, motw, tank)
-                    if spell2 then e.spell2, e.spell2Label = spell2, spells.gotw.label end
+                    ns.Best.Apply(e, gotw, preferGotw)
                     ns.AddMissing(entries, missing, e, "motw:" .. guid)
                     stats.motw = stats.motw + 1
                 elseif checkMotw and listMotw and hasM == true and ns.Expiring(leftM) then
                     local e = ns.ExpiringEntry("motw_exp", u, motw, leftM, tank)
-                    if spell2 then e.spell2, e.spell2Label = spell2, spells.gotw.label end
+                    ns.Best.Apply(e, gotw, preferGotw)
                     entries[#entries + 1] = e
                 end
                 if checkThorns and wantThorns and hasT == false then

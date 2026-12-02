@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.136"] = "notes for GaarBuffsForever 1.14.0: priests also check Divine Spirit and Shadow Protection (Prayer of Spirit / Shadow Protection count); left-click now casts the group version (Gift of the Wild, Prayer of ..., Arcane Brilliance, Greater Blessing) when you know it, are in a group and have the reagent, right-click the other one; /gbuff best off turns that off",
         ["3.2.135"] = "notes for GaarBuffsForever 1.13.0: Alt-click a Missing row hides that buff for that member, Alt-click a header hides the whole group, until it has been on and gone again (or a reload); /gbuff undismiss brings them back",
         ["3.2.134"] = "notes for GaarXPForever 1.7.0: rested XP is a thin strip along the bottom of the XP bar, above the quest blocks; the bar text shows Rested 34% (+12,450) (option /gxp restedtext on|off)",
         ["3.2.133"] = "notes for GaarPlatesForever 1.5.0: nameplates show elite/rare markers (gold/silver border, 42+ for elite; option /gpf elite on|off)",

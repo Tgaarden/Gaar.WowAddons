@@ -50,7 +50,7 @@ local _G = _G
 local ADDON_NAME = ... or "GaarWindowsForever"
 local DOT = " \194\183 "
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 
 local MIN_SCALE, MAX_SCALE = 0.5, 1.5
 local SCALE_STEP = 0.05     -- per mouse-wheel notch
@@ -811,7 +811,7 @@ local function PrintHelp()
     Print("/gwf list - every window, its key and its state")
     Print("/gwf on <name> | /gwf off <name> - let the addon move the window, or leave it to Blizzard")
     Print("/gwf reset <name> | /gwf reset all - Blizzard's position and 100% scale")
-    Print("/gwf errors - unlock the red error text (Out of range ...) to drag it; /gwf errors on|off|reset")
+    Print("/gwf errors - unlock the red error text (Out of range ...) to drag it; /gwf errors on|off|reset|bg on|off|opacity <0-100>")
     Print("/gwf status - what this client offers and the current settings")
 end
 
@@ -918,6 +918,14 @@ local function MenuEntries()
             checked = function() return E.IsOn() end, func = function() E.SetOn(not E.IsOn()) end }
         entries[#entries + 1] = { text = "Unlock error messages (drag)", func = E.Toggle }
         entries[#entries + 1] = { text = "Reset error text position", func = function() E.Reset() end }
+        local BG = _G.GaarWindowsForeverErrorBG
+        if BG then
+            entries[#entries + 1] = { text = "Error text background", checkbox = true,
+                checked = function() return BG.IsOn() end, func = function() BG.SetOn(not BG.IsOn()) end }
+            entries[#entries + 1] = { text = "Background opacity", slider = true, min = 0, max = 100, step = 5,
+                value = function() return BG.Opacity() end, set = function(v) BG.SetOpacity(v) end,
+                format = function(v) return v .. "%" end }
+        end
         entries[#entries + 1] = { divider = true }
     end
     if #resets > 0 then entries[#entries + 1] = { text = "Reset one window", submenu = resets } end

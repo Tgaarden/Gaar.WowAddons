@@ -34,6 +34,13 @@ List, Inspect, Trade, Game Menu and more), and does nothing else. It needs GaarF
   (`ErrorsMover.lua`), saved account-wide, re-applied after any re-anchor, and only touched out of
   combat. Never moved = Blizzard's default, untouched. `/gwf errors on|off|reset`; also in the hub
   menu ("Move error messages", "Reset error text position").
+- **Error text background.** A dark box behind the error text (`ErrorBackground.lua`), only while
+  text is shown and only behind the lines that have text: each box is as wide as its line plus
+  20 px on every side, neighbouring boxes meet halfway (no double-dark overlap), and it fades with
+  the text. It is our own frame and textures; UIErrorsFrame is only read. Independent of "Move
+  error messages". On by default, opacity 50%: `/gwf errors bg on|off`, `/gwf errors opacity
+  <0-100>`, and the hub menu ("Error text background", "Background opacity"). `/gwf errors reset`
+  leaves the background settings alone.
 - **Load-on-demand windows** (Collections, Achievements, Encounter Journal, Auction House, Macros,
   Inspect, Professions, ...) are picked up when their Blizzard addon loads.
 - **Combat.** A protected window (one Blizzard's secure code guards, or one with protected
@@ -116,6 +123,7 @@ a window the client does not have says `not on this client` and is left out of t
 | `/gwf on <name>`, `/gwf off <name>` | Let the addon move and scale the window, or leave it to Blizzard (off puts Blizzard's anchor and scale back) |
 | `/gwf reset <name>`, `/gwf reset all` | Blizzard's position and 100% scale |
 | `/gwf errors`, `/gwf errors on\|off\|reset` | Unlock the error text box to drag it (right-click locks, Ctrl + wheel scales), switch the option, or reset it |
+| `/gwf errors bg on\|off`, `/gwf errors opacity <0-100>` | The dark background behind the error text, and its opacity (default on, 50%) |
 | `/gwf status` | Version, which panel-manager functions this client has, how many windows are on and moved, and which are not on this client |
 
 `<name>` is the key, the label or the frame name, ignoring case and spaces (`auction`,

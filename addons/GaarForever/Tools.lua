@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.140"] = "notes for GaarWindowsForever 1.3.0: a dark background behind the red error / info text (Out of range ...), only behind lines with text, 20 px padding, fades with the text; hub menu: Error text background + Background opacity; /gwf errors bg on|off, /gwf errors opacity <0-100>",
         ["3.2.139"] = "notes for GaarBuffsForever 1.16.0: fix - the Well-Rested buff (Sleeping Bag) was learned as the XP food buff and hid the food row while it was on; new self-buff row No Well-Rested (click uses a Sleeping Bag from your bags, not at max level), option Sleeping Bag reminder, /gbuff sleepingbag [on|off]",
         ["3.2.138"] = "notes for GaarBagsForever 1.28.0: new setting Auction must beat vendor by (default 20%, /gbf threshold <0-100>): in only-highest mode the auction label wins only when it beats vendor by that percent, otherwise vendor is shown",
         ["3.2.137"] = "notes for GaarBuffsForever 1.15.0: no more 'Missing Mark of the Wild' for a member with WoW Forever's Camp Benefits (Enchanted Lute) buff, which blocks it; when a cast fails with 'A more powerful spell is already active' the row is hidden until that member's buffs change and the blocking buff is learned; /gbuff blockers lists, /gbuff blockers reset clears",

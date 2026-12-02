@@ -15,7 +15,9 @@
   /gwf errors reset      Blizzard's position and 100% scale
   Ctrl + mouse wheel over the unlocked box scales the text (50-200%).
 
-  Saved in GaarWindowsForeverDB.errors = { point, relPoint, x, y, scale, off }.
+  /gwf errors bg on|off, /gwf errors opacity <0-100>: the text background, see ErrorBackground.lua
+
+  Saved in GaarWindowsForeverDB.errors = { point, relPoint, x, y, scale, off, bgOff, opacity }.
 ]]
 
 local _G = _G
@@ -23,7 +25,7 @@ local BF = _G.GaarForever
 local InCombat, Num = BF.InCombat, BF.Num
 
 local MIN_SCALE, MAX_SCALE, STEP = 0.5, 2.0, 0.05
-local KEYS = { point = true, relPoint = true, x = true, y = true, scale = true, off = true }
+local KEYS = { point = true, relPoint = true, x = true, y = true, scale = true, off = true, bgOff = true, opacity = true }
 
 local db            -- GaarWindowsForeverDB.errors, bound at ADDON_LOADED
 local orig          -- { points = { {point, rel, relPoint, x, y}, ... }, scale = n }
@@ -223,7 +225,9 @@ _G.GaarWindowsForeverErrors = {
     Slash = function(arg)
         arg = (arg or ""):lower()
         if not db then Print("not loaded yet."); return end
-        if arg == "on" then SetOn(true)
+        if arg:match("^bg") or arg:match("^opacity") then
+            if _G.GaarWindowsForeverErrorBG then _G.GaarWindowsForeverErrorBG.Slash(arg) end
+        elseif arg == "on" then SetOn(true)
         elseif arg == "off" then SetOn(false)
         elseif arg == "reset" then Reset()
         else SetUnlocked(not unlocked) end

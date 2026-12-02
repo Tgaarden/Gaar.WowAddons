@@ -26,6 +26,16 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+New in 1.15: **blocking buffs.** WoW Forever's *Camp Benefits* campfire buff (with the Enchanted Lute
+part) makes the game refuse Mark of the Wild ("a more powerful spell is already active"), so the box
+no longer lists a member who has it as missing Mark of the Wild. The addon reads the aura's tooltip for
+"Enchanted Lute" / "all attributes"; when the tooltip cannot be read it hides the row anyway. It also
+**learns**: when a cast from a row fails with *A more powerful spell is already active*, that row stays
+hidden until one of the buffs on that member (not yours) is gone (30 minutes at most), and the buff names
+involved are narrowed down over later failures and saved, so a known blocker hides the row at once next
+session. `/gbuff blockers` lists what is learned, `/gbuff blockers reset` clears it, `/gbuff status`
+lists the blockers that match someone in your group now.
+
 New in 1.14: **left-click casts the best spell automatically.** For every buff that has a group
 version (Mark of the Wild / Gift of the Wild, Fortitude, Divine Spirit and Shadow Protection /
 their Prayers, Arcane Intellect / Arcane Brilliance, a blessing / its Greater Blessing), left-click
@@ -696,7 +706,8 @@ options, commands, status lines and menu entries to those five modules and keeps
 (unnamed) frames and events. One `CLASS_CONFIG` table says, per class, which spell each click
 casts and which kinds each spell removes. `SelfBuffs.lua` is the XP food and campfire strip: it
 registers in `ns.extras`, which the shared file asks for options, commands, help, status and
-menu entries on every class (a class module is not needed). Both TOCs list all seven, the shared
+menu entries on every class (a class module is not needed). `Blockers.lua` (1.15) is the blocking-buff
+filter (Camp Benefits and learned blockers; `/gbuff blockers`), also an extra. Both TOCs list all of them, the shared
 file first, then the modules, `Dispel.lua` and `SelfBuffs.lua` last.
 
 ## How it stays out of the way

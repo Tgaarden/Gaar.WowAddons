@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.137"] = "notes for GaarBuffsForever 1.15.0: no more 'Missing Mark of the Wild' for a member with WoW Forever's Camp Benefits (Enchanted Lute) buff, which blocks it; when a cast fails with 'A more powerful spell is already active' the row is hidden until that member's buffs change and the blocking buff is learned; /gbuff blockers lists, /gbuff blockers reset clears",
         ["3.2.136"] = "notes for GaarBuffsForever 1.14.0: priests also check Divine Spirit and Shadow Protection (Prayer of Spirit / Shadow Protection count); left-click now casts the group version (Gift of the Wild, Prayer of ..., Arcane Brilliance, Greater Blessing) when you know it, are in a group and have the reagent, right-click the other one; /gbuff best off turns that off",
         ["3.2.135"] = "notes for GaarBuffsForever 1.13.0: Alt-click a Missing row hides that buff for that member, Alt-click a header hides the whole group, until it has been on and gone again (or a reload); /gbuff undismiss brings them back",
         ["3.2.134"] = "notes for GaarXPForever 1.7.0: rested XP is a thin strip along the bottom of the XP bar, above the quest blocks; the bar text shows Rested 34% (+12,450) (option /gxp restedtext on|off)",
@@ -274,6 +275,7 @@ local CHANGES = {
         ["1.2.2"] = "uses the GaarForever shared library",
     },
     GaarBuffsForever = {
+        ["1.15.0"] = "Camp Benefits (Enchanted Lute) counts as Mark of the Wild, so the row is no longer shown for a buff the game refuses; a cast that fails with 'A more powerful spell is already active' hides that row until the member's buffs change and learns the blocking buff; /gbuff blockers, /gbuff blockers reset.",
         ["1.12.0"] = "Self-buff strip sizes itself to its widest row; red fishing pole warning row in combat (click puts your weapons back, /gbuff pole on|off); Cooking check fixed: Basic Campfire, Cooking rank spells, GetProfessions and the skill list all count, so 'no Cooking' no longer shows for a character with Cooking.",
         ["1.11.2"] = "Self-buff strip: a row shows only while its buff is missing or expiring soon (time left in brackets, same window as /gbuff expire); both buffs up hides the strip.",
         ["1.11.1"] = "Detects WoW Forever's 'Camp Benefits' campfire buff (campfire keywords: camp benefit, camp bonus).",

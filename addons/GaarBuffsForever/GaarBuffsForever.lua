@@ -105,7 +105,7 @@ ADDON_NAME = ADDON_NAME or "GaarBuffsForever"
 ns = ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.14.0"
+local VERSION = "1.15.0"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies).
 local BF = _G.GaarForever
@@ -437,12 +437,13 @@ local function ReadBuff(unit, i)
         local ok, a = pcall(C.GetAuraDataByIndex, unit, i, "HELPFUL")
         if not ok or Secret(a) then return false end
         if type(a) ~= "table" then return nil end
-        local ok2, id, name, source, fromPlayer, dur, exp = pcall(function()
-            return a.spellId, a.name, a.sourceUnit, a.isFromPlayerOrPlayerPet, a.duration, a.expirationTime
+        local ok2, id, name, source, fromPlayer, dur, exp, aid = pcall(function()
+            return a.spellId, a.name, a.sourceUnit, a.isFromPlayerOrPlayerPet, a.duration, a.expirationTime,
+                a.auraInstanceID
         end)
         if not ok2 then return false end
         return { id = Num(id), name = Str(name), hidden = Secret(id), mine = MineOf(fromPlayer, source),
-            left = LeftFrom(dur, exp) }
+            left = LeftFrom(dur, exp), aid = Num(aid) }
     end
     local f = (type(_G.UnitBuff) == "function" and _G.UnitBuff)
     if f then
@@ -798,6 +799,10 @@ local function NewRow(i)
     if hl then hl:SetVertexColor(1, 1, 1, 0.12) end
     r:HookScript("OnEnter", function(self) pcall(RowTooltip, self) end)
     r:HookScript("OnLeave", function() if _G.GameTooltip then _G.GameTooltip:Hide() end end)
+    -- Remembers which row was clicked, for learning a blocking buff (Blockers.lua).
+    r:HookScript("PreClick", function(self)
+        if ns.Blockers then pcall(ns.Blockers.NoteClick, self.entry) end
+    end)
     -- Alt-click hides the row. The secure click does nothing with Alt held (alt-type1 / alt-type2
     -- are set to a no-op type in Layout); this hook only marks it, and Update re-lays out after
     -- combat (a row is never hidden here: it is a protected button).
@@ -1057,9 +1062,12 @@ end
 
 -- Adds a "missing" row and its key (for the sound; see Update).
 local function AddMissing(entries, missing, e, key)
+    -- A buff that blocks this one (Camp Benefits, a learned one; Blockers.lua): no row.
+    if ns.Blockers and ns.Blockers.Skip(e) then return false end
     e.key = key
     entries[#entries + 1] = e
     missing[key] = true
+    return true
 end
 
 -- A test row: section, coloured text, the resolved spell for icon and label, out of range.

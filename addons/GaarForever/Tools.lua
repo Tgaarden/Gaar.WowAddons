@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.134"] = "notes for GaarXPForever 1.7.0: rested XP is a thin strip along the bottom of the XP bar, above the quest blocks; the bar text shows Rested 34% (+12,450) (option /gxp restedtext on|off)",
         ["3.2.133"] = "notes for GaarPlatesForever 1.5.0: nameplates show elite/rare markers (gold/silver border, 42+ for elite; option /gpf elite on|off)",
         ["3.2.132"] = "notes for GaarWindowsForever 1.2.0: /gwf errors moves Blizzard's red error / info text (Out of range ...) out of the way of tall mobs; hub menu: Move error messages",
         ["3.2.131"] = "notes for GaarXPForever 1.6.0: quests in the log that are not yet complete get a green block on the XP bar right after the orange ready block (option /gxp progbar on|off, colour /gxp progbar color), plus a Quests in progress line in the XP panel",

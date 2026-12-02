@@ -10,8 +10,10 @@
     * xpbarText (on)    text on the XP bar, and only the XP bar (never the reputation bar stacked
                         with it; FindXPBar scans every status-bar container and picks it by key / structure / max). Blizzard's own XP
                         text stays and is supplemented: ours sits to the right of its actual text end
-                        with the extras it lacks ("(89.4%) . rested 6,396 . +3,450 quest"); rested,
-                        then quest, are dropped when it would not fit in the bar. Where Blizzard's
+                        with the extras it lacks ("(89.4%) . Rested 13% (+6,396) . +3,450 quest"; "Rested 150%
+                        (+18,000, 1.2 lvl)" when the rested XP reaches past the level-up); rested, then quest,
+                        are dropped when it would not fit in the bar. xpbarRested (on) switches the rested part
+                        off: /gxp restedtext on|off. Where Blizzard's
                         text is hidden, ours (with cur/max, centred) shows always with xpbarAlways
                         (off), else on hover.
     * levelLog (on)     on level-up, the time played this level and in total (RequestTimePlayed /
@@ -28,15 +30,15 @@
                         fill to fill + quest XP (clamped at the end of the bar). Own frame, child of
                         the bar's StatusBar; follows its size and visibility. Needs questReady.
                         /gxp readybar on|off, /gxp readybar color orange|green|yellow.
-                        While that segment is shown, the rested XP is drawn after it (quest XP comes
-                        first on turn-in and does not use rested): Blizzard's rested overlay and tick
-                        are made invisible (SetAlpha 0, restored when the segment goes) and our own
-                        rested segment + tick are drawn from fill + quest XP. No extra setting.
+                        While a quest block is shown, Blizzard's rested overlay and tick are made invisible
+                        (SetAlpha 0, restored when the blocks go) and the rested strip below replaces them.
     * questProgBar (on) the XP of quests in the log that are NOT yet complete, one combined block drawn
                         directly after the ready (orange) block, same height/opacity/clamping, default
                         green. Also a panel line "Quests in progress: N (+X XP)". Needs questReady and
                         questBar. /gxp progbar on|off, /gxp progbar color green|blue|yellow|orange.
-                        The rested segment is drawn after both blocks.
+                        The rested XP is a thin strip (3px, or a quarter of a small bar) along the BOTTOM edge of
+                        the bar, drawn above both blocks, from the current XP and as long as the rested amount
+                        (clamped at the bar end, a little brighter when it reaches past the level-up).
     * /gxp restcap auto|150|180   the rested XP cap, account-wide: 150% of a level, or 180% with the Well Rested
                         perk. auto (default) uses 180% once more than 150% rested was seen on any character.
     * /gxp reset        resets the session's numbers.
@@ -62,7 +64,7 @@ local _G = _G
 local ADDON_NAME = ...
 ADDON_NAME = ADDON_NAME or "GaarXPForever"
 local DOT = " \194\183 "
-local VERSION = "1.6.0"
+local VERSION = "1.7.0"
 
 local BF = _G.GaarForever
 local A = BF.NewAddon("GaarXPForever", { title = "GaarXPForever", version = VERSION })
@@ -71,7 +73,7 @@ local DEFAULT_MAX_LEVEL = 60
 local MIN_RATE_SECONDS = 60   -- no XP/hour before a minute of session
 
 local DEFAULTS = {
-    enabled = true, panel = true, xpbarText = true, xpbarAlways = false,
+    enabled = true, panel = true, xpbarText = true, xpbarRested = true, xpbarAlways = false,
     levelLog = true, questXP = false, questReady = true, questBar = true, questProgBar = true, locked = true,
 }
 local BAR_COLORS = {          -- /gxp readybar color <name>: r, g, b (alpha is set in SegmentAlpha)
@@ -80,14 +82,15 @@ local BAR_COLORS = {          -- /gxp readybar color <name>: r, g, b (alpha is s
 local PROG_COLORS = {         -- /gxp progbar color <name>: quests in progress (default green)
     green = { 0.2, 0.9, 0.3 }, blue = { 0.3, 0.6, 1 }, yellow = { 1, 0.9, 0.1 }, orange = { 1, 0.5, 0 },
 }
+local REST_COLOR = { 0.35, 0.55, 1.0, 0.9 }   -- the rested strip on the XP bar (classic rested blue)
 local FEATURES = {            -- /gxp <name> on|off  (lower-case aliases map to the saved key)
     panel = "panel", xpbartext = "xpbarText", xpbar = "xpbarText", always = "xpbarAlways",
-    xpbaralways = "xpbarAlways", levellog = "levelLog", level = "levelLog", questxp = "questXP",
+    xpbaralways = "xpbarAlways", restedtext = "xpbarRested", xpbarrested = "xpbarRested", levellog = "levelLog", level = "levelLog", questxp = "questXP",
     quest = "questXP", ready = "questReady", questready = "questReady",
     readybar = "questBar", questbar = "questBar", progbar = "questProgBar", progressbar = "questProgBar",
 }
 local LABELS = {
-    panel = "XP panel", xpbarText = "Text on the XP bar", xpbarAlways = "XP bar text always visible",
+    panel = "XP panel", xpbarText = "Text on the XP bar", xpbarAlways = "XP bar text always visible", xpbarRested = "Rested XP in the XP bar text",
     levelLog = "Time played on level-up", questXP = "Quest XP in tooltips",
     questReady = "Ready quests in the XP panel", questBar = "Ready quest XP on the XP bar",
     questProgBar = "In-progress quest XP on the XP bar",
@@ -322,19 +325,20 @@ local function SegmentGeometry(cur, max, questXP, barWidth)
     return offset, width
 end
 
--- Pure geometry of the rested segment drawn AFTER the quest segment: offset, width and tickX (x of the
--- rested marker), all clamped at the end of the bar. tickX is nil when the marker would be beyond the
--- end. nil when there is nothing to draw (no rested, or quest XP already fills the bar).
-local function RestedGeometry(cur, questXP, rested, max, barWidth)
-    if not (cur and max and rested and barWidth) or max <= 0 or rested <= 0 or barWidth <= 0 then return nil end
+-- Pure geometry of the rested STRIP along the bottom edge of the bar, drawn above the quest blocks: from
+-- the current XP (offset), as wide as the rested amount, clamped at the end of the bar. Returns offset,
+-- width, strip height (3px; max(2, floor(h*0.25)) when the bar is small, never more than the bar) and
+-- reachesEnd (rested goes to or past the level-up). nil when there is nothing to draw.
+local function RestedStripGeometry(cur, rested, max, barWidth, barHeight)
+    if not (cur and max and rested and barWidth and barHeight) or max <= 0 or rested <= 0
+        or barWidth <= 0 or barHeight <= 0 then return nil end
     cur = math.min(math.max(cur, 0), max)
-    questXP = math.max(questXP or 0, 0)
-    local start = math.min(cur + questXP, max)
-    local offset = barWidth * start / max
+    local offset = barWidth * cur / max
     local width = math.min(barWidth * rested / max, barWidth - offset)
     if width <= 0 then return nil end
-    local tickX = (start + rested <= max) and (offset + width) or nil
-    return offset, width, tickX
+    local sh = 3
+    if barHeight < 12 then sh = math.max(2, math.floor(barHeight * 0.25)) end
+    return offset, width, math.min(sh, barHeight), cur + rested >= max
 end
 local readyDirty, lastScan, ignoreLogUntil = true, -10, 0
 local scanNoSelect, scanTimerDue, followDue = false, nil, nil
@@ -716,15 +720,21 @@ local TEXT_GAP = 16      -- px between Blizzard's XP text and ours
 -- Pure: our bar text. withTotals adds "cur/max " in front (used when Blizzard's own text is hidden, else
 -- Blizzard already shows cur/max). fits(s) -> true when s is short enough; parts are dropped in the order
 -- rested, then quest. The percent (and the totals) always stay. nil when there is no XP.
-local function ComposeBarText(cur, max, rested, questXP, withTotals, fits)
+-- showRested == false leaves the rested part out.
+local function RestedText(cur, max, rested)
+    local s = string.format("Rested %.0f%% (+%s", rested / max * 100, Commas(rested))
+    if rested > max - cur then s = s .. string.format(", %.1f lvl", (cur + rested) / max) end
+    return s .. ")"
+end
+local function ComposeBarText(cur, max, rested, questXP, withTotals, fits, showRested)
     if not (cur and max) or max <= 0 then return nil end
     local head = string.format("(%.1f%%)", cur / max * 100)
     if withTotals then head = Commas(cur) .. "/" .. Commas(max) .. " " .. head end
-    local hasR = rested and rested > 0
+    local hasR = rested and rested > 0 and showRested ~= false
     local hasQ = questXP and questXP > 0
     local function build(r, q)
         local s = head
-        if r and hasR then s = s .. DOT .. "rested " .. Commas(rested) end
+        if r and hasR then s = s .. DOT .. RestedText(cur, max, rested) end
         if q and hasQ then s = s .. DOT .. "+" .. Commas(questXP) .. " quest" end
         return s
     end
@@ -1057,11 +1067,11 @@ RefreshBarText = function()
         else
             avail = barW / 2 - sw / 2 - TEXT_GAP
         end
-        txt = ComposeBarText(cur, max, rested, qx, false, fitter(avail))
+        txt = ComposeBarText(cur, max, rested, qx, false, fitter(avail), db.xpbarRested)
     else
         local hover = Call(sb.IsMouseOver, sb) == true
         if db.xpbarAlways or hover then
-            txt = ComposeBarText(cur, max, rested, qx, true, fitter(math.max(barW - 8, 0)))
+            txt = ComposeBarText(cur, max, rested, qx, true, fitter(math.max(barW - 8, 0)), db.xpbarRested)
         end
     end
     if not txt then off(); return end
@@ -1086,7 +1096,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local segFrame, segTex, segBar, progFrame, progTex
-local restTex, tickFrame, tickTex
+local restFrame, restTex
 local restedState = "off"            -- off | on | blizzard-hidden | not-found (for /gxp status)
 
 -- Blizzard's rested visuals: the overlay (bar or texture) and the tick. Retail-engine bars carry
@@ -1120,94 +1130,16 @@ local function FindRestedVisuals(sb, container, classic)
     return over, tick, owners
 end
 
--- Blizzard's rested colour from the (about to be hidden) overlay, else classic rested blue.
-local function RestedColor()
-    for _, r in ipairs(restedRegions.over) do
-        for _, m in ipairs({ "GetStatusBarColor", "GetVertexColor" }) do
-            if type(r[m]) == "function" then
-                local ok, a, b, c = pcall(r[m], r)
-                if ok and Num(a) and Num(b) and Num(c) and not (a == 1 and b == 1 and c == 1) then return a, b, c end
-            end
-        end
-    end
-    return 0.0, 0.39, 0.88
-end
-
 local function SetRestedAlpha(a)
     for _, list in ipairs({ restedRegions.over, restedRegions.tick }) do
         for _, r in ipairs(list) do pcall(r.SetAlpha, r, a) end
     end
 end
 
--- Copy of Blizzard's tick look: atlas when it has one, else file + its 8 tex coords, plus its size.
--- Returns nil when nothing reliable (or anything secret) is found: the caller draws a simple line.
-local function TickSource()
-    for _, r in ipairs(restedRegions.tick) do
-        local cands = { r, Field(r, "Normal"), Field(r, "ExhaustionTickNormal"), Field(r, "Highlight") }
-        if type(r.GetRegions) == "function" then
-            local ok, a, b, c, d = pcall(r.GetRegions, r)
-            if ok then cands[#cands + 1] = a; cands[#cands + 1] = b; cands[#cands + 1] = c; cands[#cands + 1] = d end
-        end
-        for _, t in pairs(cands) do
-            if type(t) == "table" and not Secret(t) then
-                local src
-                if type(t.GetAtlas) == "function" then
-                    local ok, atlas = pcall(t.GetAtlas, t)
-                    if ok and type(atlas) == "string" and atlas ~= "" and not Secret(atlas) then src = { atlas = atlas } end
-                end
-                if not src and type(t.GetTexture) == "function" and type(t.GetTexCoord) == "function" then
-                    local ok, tex = pcall(t.GetTexture, t)
-                    if ok and (type(tex) == "string" or type(tex) == "number") and not Secret(tex) then
-                        local ok2, c1, c2, c3, c4, c5, c6, c7, c8 = pcall(t.GetTexCoord, t)
-                        if ok2 and Num(c1) and Num(c2) and Num(c3) and Num(c4) and Num(c5) and Num(c6) and Num(c7) and Num(c8) then
-                            src = { tex = tex, coords = { c1, c2, c3, c4, c5, c6, c7, c8 } }
-                        end
-                    end
-                end
-                if src then
-                    if type(t.GetSize) == "function" then
-                        local ok, w, h = pcall(t.GetSize, t)
-                        if ok and Num(w) and Num(h) and w > 0 and h > 0 then src.w, src.h = w, h end
-                    end
-                    return src
-                end
-            end
-        end
-    end
-end
-
--- Draw the tick centred on tickX (inside the bar): Blizzard's look when copyable, else a 2px light line.
-local function DrawTick(src, sb, tickX, w, h, lvl)
-    local tw, th = 2, h
-    local ok = false
-    if src and src.w and src.h then
-        if src.atlas then
-            ok = pcall(tickTex.SetAtlas, tickTex, src.atlas, false)
-        elseif src.tex then
-            ok = pcall(tickTex.SetTexture, tickTex, src.tex) and pcall(tickTex.SetTexCoord, tickTex, unpack(src.coords))
-        end
-        if ok then tw, th = src.w, math.min(src.h, h) end
-    end
-    if ok then
-        tickTex:SetVertexColor(1, 1, 1, 1)
-    else
-        pcall(tickTex.SetTexCoord, tickTex, 0, 1, 0, 1)
-        tickTex:SetColorTexture(1, 1, 1, 0.8)
-    end
-    tw = math.min(tw, w)
-    local cx = math.max(tw / 2, math.min(tickX, w - tw / 2))
-    tickFrame:SetFrameLevel(lvl)
-    tickFrame:ClearAllPoints()
-    tickFrame:SetPoint("CENTER", sb, "LEFT", cx, 0)
-    tickFrame:SetSize(tw, th)
-    tickFrame:Show()
-end
-
 local function HideSegment()
     if segFrame then segFrame:Hide() end
     if progFrame then progFrame:Hide() end
-    if restTex then restTex:Hide() end
-    if tickFrame then tickFrame:Hide() end
+    if restFrame then restFrame:Hide() end
 end
 
 -- Give Blizzard's regions their normal look back and hide ours.
@@ -1257,15 +1189,14 @@ RefreshQuestBar = function()
             progTex = progFrame:CreateTexture(nil, "ARTWORK")
             progTex:SetAllPoints(progFrame)
             progTex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            restTex = segFrame:CreateTexture(nil, "ARTWORK")      -- positioned on segFrame's parent bar below
+            restFrame = CreateFrame("Frame", "GaarXPForeverRestedStrip", sb)   -- above both quest blocks
+            restFrame:EnableMouse(false)
+            restTex = restFrame:CreateTexture(nil, "OVERLAY")
+            restTex:SetAllPoints(restFrame)
             restTex:SetTexture("Interface\\Buttons\\WHITE8X8")
-            tickFrame = CreateFrame("Frame", "GaarXPForeverRestedTick", sb)
-            tickFrame:EnableMouse(false)
-            tickTex = tickFrame:CreateTexture(nil, "ARTWORK")
-            tickTex:SetAllPoints(tickFrame)
         else
             -- the XP bar moved to another StatusBar (bars swapped): our frames follow it
-            segFrame:SetParent(sb); progFrame:SetParent(sb); tickFrame:SetParent(sb)
+            segFrame:SetParent(sb); progFrame:SetParent(sb); restFrame:SetParent(sb)
         end
     end
     local cur, max, rested = XPValues()
@@ -1301,35 +1232,29 @@ RefreshQuestBar = function()
         progFrame:Hide()
     end
 
-    -- Rested after the quest segment.
-    local roff, rwid, tickX = RestedGeometry(cur, rx + px, rested, max, w)
+    -- Rested: a thin strip along the bottom edge, above both quest blocks.
+    local roff, rwid, rh, reaches = RestedStripGeometry(cur, rested, max, w, h)
     if not roff then
-        SetRestedAlpha(1)           -- nothing rested to move: leave Blizzard's visuals as stock
+        SetRestedAlpha(1)           -- nothing rested: leave Blizzard's visuals as stock
         restedState = "off"
-        if restTex then restTex:Hide() end
-        if tickFrame then tickFrame:Hide() end
+        if restFrame then restFrame:Hide() end
         return
     end
     local over, tick, owners = FindRestedVisuals(sb, xp.entry, xp.classic)
     restedRegions.over, restedRegions.tick = over, tick
-    local found = #over + #tick > 0
-    local r, g, b = RestedColor()   -- read before hiding
-    if found then
-        SetRestedAlpha(0); HookRested(owners)
+    if #over + #tick > 0 then
+        SetRestedAlpha(0); HookRested(owners)   -- the strip replaces Blizzard's overlay and tick
         restedState = "blizzard-hidden"
     else
         restedState = "not-found"
     end
-    restTex:SetColorTexture(r, g, b, 0.6)
-    restTex:ClearAllPoints()
-    restTex:SetPoint("TOPLEFT", sb, "TOPLEFT", roff, 0)
-    restTex:SetSize(rwid, h)
-    restTex:Show()
-    if tickX then
-        DrawTick(TickSource(), sb, tickX, w, h, lvl)
-    else
-        tickFrame:Hide()
-    end
+    local rc = REST_COLOR
+    restTex:SetColorTexture(rc[1], rc[2], rc[3], reaches and 1 or rc[4])
+    restFrame:SetFrameLevel(lvl + 2)
+    restFrame:ClearAllPoints()
+    restFrame:SetPoint("BOTTOMLEFT", sb, "BOTTOMLEFT", roff, 0)
+    restFrame:SetSize(rwid, rh)
+    restFrame:Show()
 end
 
 -- ---------------------------------------------------------------------------
@@ -1477,7 +1402,7 @@ local function PrintHelp()
     Print(INTRO)
     Print("/gxp  " .. VERSION)
     Print("/gxp on|off - everything on or off")
-    Print("/gxp panel|xpbar|always|levellog|questxp|ready|readybar on|off - one part (no value shows its state)")
+    Print("/gxp panel|xpbar|always|levellog|questxp|restedtext|ready|readybar on|off - one part (no value shows its state)")
     Print("/gxp readybar color orange|green|yellow - colour of the ready-quest segment on the XP bar")
     Print("/gxp progbar on|off - in-progress (not yet complete) quest XP as a green block after the orange one")
     Print("/gxp progbar color green|blue|yellow|orange - colour of that block")
@@ -1492,7 +1417,7 @@ local function PrintStatus()
     local function yn(b) return b and "on" or "off" end
     Print("version " .. VERSION .. DOT .. "enabled " .. yn(db.enabled))
     Print("panel " .. yn(db.panel) .. DOT .. "xpbarText " .. yn(db.xpbarText) .. DOT .. "xpbarAlways "
-        .. yn(db.xpbarAlways) .. DOT .. "levelLog " .. yn(db.levelLog) .. DOT .. "questXP " .. yn(db.questXP)
+        .. yn(db.xpbarAlways) .. DOT .. "restedText " .. yn(db.xpbarRested) .. DOT .. "levelLog " .. yn(db.levelLog) .. DOT .. "questXP " .. yn(db.questXP)
         .. DOT .. "questReady " .. yn(db.questReady) .. DOT .. "questBar " .. yn(db.questBar)
         .. " (" .. (db.questBarColor or "orange") .. ")" .. DOT .. "ready quests " .. ready.count
         .. " (+" .. Commas(ready.xp) .. " xp)"
@@ -1601,6 +1526,7 @@ local function MenuEntries()
         toggle("panel", LABELS.panel),
         toggle("xpbarText", LABELS.xpbarText),
         toggle("xpbarAlways", LABELS.xpbarAlways),
+        toggle("xpbarRested", LABELS.xpbarRested),
         toggle("levelLog", LABELS.levelLog),
         toggle("questXP", LABELS.questXP),
         toggle("questReady", LABELS.questReady),

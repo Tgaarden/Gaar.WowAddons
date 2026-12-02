@@ -134,16 +134,16 @@ function M.Check(units, tankSet, entries, missing, stats)
                 if checkMotw and listMotw and hasM == false then
                     local e = MakeEntry("motw", u, motw, tank)
                     ns.Best.Apply(e, gotw, preferGotw)
-                    ns.AddMissing(entries, missing, e, "motw:" .. guid)
-                    stats.motw = stats.motw + 1
+                    if ns.AddMissing(entries, missing, e, "motw:" .. guid) ~= false then stats.motw = stats.motw + 1 end
                 elseif checkMotw and listMotw and hasM == true and ns.Expiring(leftM) then
                     local e = ns.ExpiringEntry("motw_exp", u, motw, leftM, tank)
                     ns.Best.Apply(e, gotw, preferGotw)
                     entries[#entries + 1] = e
                 end
                 if checkThorns and wantThorns and hasT == false then
-                    ns.AddMissing(entries, missing, MakeEntry("thorns", u, thorns, tank), "thorns:" .. guid)
-                    stats.thorns = stats.thorns + 1
+                    if ns.AddMissing(entries, missing, MakeEntry("thorns", u, thorns, tank), "thorns:" .. guid) ~= false then
+                        stats.thorns = stats.thorns + 1
+                    end
                 elseif checkThorns and wantThorns and hasT == true and ns.Expiring(leftT) then
                     entries[#entries + 1] = ns.ExpiringEntry("thorns_exp", u, thorns, leftT, tank)
                 end

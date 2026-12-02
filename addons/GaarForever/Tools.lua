@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.135"] = "notes for GaarBuffsForever 1.13.0: Alt-click a Missing row hides that buff for that member, Alt-click a header hides the whole group, until it has been on and gone again (or a reload); /gbuff undismiss brings them back",
         ["3.2.134"] = "notes for GaarXPForever 1.7.0: rested XP is a thin strip along the bottom of the XP bar, above the quest blocks; the bar text shows Rested 34% (+12,450) (option /gxp restedtext on|off)",
         ["3.2.133"] = "notes for GaarPlatesForever 1.5.0: nameplates show elite/rare markers (gold/silver border, 42+ for elite; option /gpf elite on|off)",
         ["3.2.132"] = "notes for GaarWindowsForever 1.2.0: /gwf errors moves Blizzard's red error / info text (Out of range ...) out of the way of tall mobs; hub menu: Move error messages",

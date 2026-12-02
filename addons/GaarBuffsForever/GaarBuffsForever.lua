@@ -105,7 +105,7 @@ ADDON_NAME = ADDON_NAME or "GaarBuffsForever"
 ns = ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.12.0"
+local VERSION = "1.13.0"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies).
 local BF = _G.GaarForever
@@ -167,6 +167,7 @@ local holder              -- shown out of combat only (state driver); holds the 
 local box                 -- the visible box, shown only while something is missing
 local rows = {}           -- the secure row buttons, created out of combat only
 local headers = {}        -- the section header font strings
+local headerBtns = {}     -- one plain button per header: Alt-click hides the group (Dismiss.lua)
 local reagentLines = {}   -- plain font strings for the low-reagent lines (not clickable)
 local hint                -- "drag to move" line while unlocked
 local driverOn            -- the visibility state driver is registered
@@ -772,6 +773,7 @@ local function RowTooltip(self)
         if e.rankNote then tip:AddLine(e.rankNote, 0.8, 0.8, 0.8, true) end
         if e.left then tip:AddLine("Expires in " .. Clock(e.left) .. ".", 1, 0.82, 0) end
         if e.far then tip:AddLine("Out of range", 1, 0.3, 0.3) end
+        if e.key then tip:AddLine("Alt-click: hide (until next time)", 0.8, 0.8, 0.8) end
     end
     tip:Show()
 end
@@ -791,9 +793,68 @@ local function NewRow(i)
     if hl then hl:SetVertexColor(1, 1, 1, 0.12) end
     r:HookScript("OnEnter", function(self) pcall(RowTooltip, self) end)
     r:HookScript("OnLeave", function() if _G.GameTooltip then _G.GameTooltip:Hide() end end)
+    -- Alt-click hides the row. The secure click does nothing with Alt held (alt-type1 / alt-type2
+    -- are set to a no-op type in Layout); this hook only marks it, and Update re-lays out after
+    -- combat (a row is never hidden here: it is a protected button).
+    r:HookScript("OnClick", function(self)
+        if not AltDown() then return end
+        local ok, err = pcall(function()
+            local e = self.entry
+            if not e or e.fake or not e.key or not ns.Dismiss then return end
+            ns.Dismiss.SetRow(e.key)
+            if _G.GameTooltip then _G.GameTooltip:Hide() end
+            dirty = true
+            if not InCombat() then ns.Refresh() end
+        end)
+        if not ok then Fail("dismiss", err) end
+    end)
     r:Hide()
     rows[i] = r
     return r
+end
+
+-- The plain (non-secure) button over a header: Alt-click hides the whole group. It passes plain
+-- clicks and drags on to the box (menu, moving).
+local function HeaderButton(i)
+    local b = headerBtns[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, box)
+    b:SetHeight(HEADER_H)
+    b:RegisterForClicks("LeftButtonUp")
+    if type(b.SetPropagateMouseClicks) == "function" then pcall(b.SetPropagateMouseClicks, b, true) end
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function()
+        local f = box:GetScript("OnDragStart")
+        if f then f(box) end
+    end)
+    b:SetScript("OnDragStop", function()
+        local f = box:GetScript("OnDragStop")
+        if f then f(box) end
+    end)
+    b:SetScript("OnClick", function(self)
+        if not AltDown() or not self.dismissable or not ns.Dismiss then return end
+        local ok, err = pcall(function()
+            ns.Dismiss.SetGroup(self.section)
+            if _G.GameTooltip then _G.GameTooltip:Hide() end
+            dirty = true
+            if not InCombat() then ns.Refresh() end
+        end)
+        if not ok then Fail("dismiss", err) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if not tip or not self.dismissable then return end
+        pcall(function()
+            tip:SetOwner(self, "ANCHOR_RIGHT")
+            tip:AddLine(self.title or "?")
+            tip:AddLine("Alt-click: hide this whole group (until next time)", 0.8, 0.8, 0.8)
+            tip:Show()
+        end)
+    end)
+    b:SetScript("OnLeave", function() if _G.GameTooltip then _G.GameTooltip:Hide() end end)
+    b:Hide()
+    headerBtns[i] = b
+    return b
 end
 
 local function Header(i)
@@ -827,6 +888,15 @@ local function Layout(entries, reagents, mod)
             header:SetPoint("TOPLEFT", box, "TOPLEFT", PAD + 2, y)
             header:SetText(sec.title)
             header:Show()
+            local hb = HeaderButton(usedHeaders)
+            hb.section, hb.title, hb.dismissable = sec.key, sec.title, false
+            for _, e in ipairs(entries) do
+                if e.section == sec.key and e.key and not e.fake then hb.dismissable = true break end
+            end
+            hb:ClearAllPoints()
+            hb:SetPoint("TOPLEFT", box, "TOPLEFT", PAD, y)
+            hb:SetPoint("TOPRIGHT", box, "TOPRIGHT", -PAD, y)
+            hb:Show()
             w = math.max(w, (Num(header:GetStringWidth()) or 0) + 2 * PAD + 4)
             y = y - HEADER_H
             for _, e in ipairs(entries) do
@@ -844,6 +914,9 @@ local function Layout(entries, reagents, mod)
                         r:SetAttribute("spell", e.spell)
                         r:SetAttribute("unit", e.unit)
                     end
+                    -- Alt-click is the dismiss gesture: no secure action with Alt held.
+                    r:SetAttribute("alt-type1", "gbuff-noop")
+                    r:SetAttribute("alt-type2", "gbuff-noop")
                     if e.spell2 and not e.fake then
                         r:SetAttribute("type2", "spell")
                         r:SetAttribute("spell2", e.spell2)
@@ -870,7 +943,10 @@ local function Layout(entries, reagents, mod)
             y = y - 4
         end
     end
-    for i = usedHeaders + 1, #headers do headers[i]:Hide() end
+    for i = usedHeaders + 1, #headers do
+        headers[i]:Hide()
+        if headerBtns[i] then headerBtns[i]:Hide() end
+    end
     for i = n + 1, #rows do
         rows[i].entry = nil
         rows[i]:Hide()
@@ -1032,6 +1108,8 @@ local function Update()
 
     stats.expiring = 0
     module.Check(units, tankSet, entries, missing, stats)
+    -- Alt-click dismissals (Dismiss.lua): re-armed rows come back, dismissed ones are dropped.
+    if ns.Dismiss then entries = ns.Dismiss.Apply(entries, missing) end
     -- Members left out for range are not "missing" for the sound either.
     local all = entries
     entries = DropFar(entries)
@@ -1246,6 +1324,7 @@ local function PrintHelp()
     for _, x in ipairs(ns.extras) do
         for _, line in ipairs(x.Help and x.Help() or {}) do Print(line) end
     end
+    Print("Alt-click a row hides that buff for that member, Alt-click a header hides the whole group, until the buff has been on and gone again (or a reload). /gbuff undismiss - bring them all back")
     Print("/gbuff test - show the box with test rows; /gbuff status - the current state")
 end
 
@@ -1362,6 +1441,10 @@ local function OnSlash(msg)
         SetLocked(true)
     elseif cmd == "reset" then
         ResetPosition()
+    elseif cmd == "undismiss" or cmd == "unhide" then
+        if ns.Dismiss then ns.Dismiss.Clear() end
+        Print("hidden rows are back.")
+        Refresh()
     elseif cmd == "test" then
         SetTest(not testMode)
     elseif cmd == "status" then
@@ -1466,6 +1549,9 @@ local function MenuEntries()
     list[#list + 1] = { text = "Test mode", checkbox = true,
         checked = function() return testMode and true or false end,
         func = function() SetTest(not testMode) end }
+    if ns.Dismiss and ns.Dismiss.Any() then
+        list[#list + 1] = { text = "Show hidden rows again", func = function() OnSlash("undismiss") end }
+    end
     list[#list + 1] = { text = "Reset position", func = ResetPosition }
     return list
 end

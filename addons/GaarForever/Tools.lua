@@ -48,7 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
-        ["3.2.146"] = "notes for GaarMerchantForever 1.4.1: fix - the AH sell panel sits higher under Create Auction, so its last line (Deposit is lost ...) no longer overlaps your money display",
+        ["3.2.146"] = "notes for GaarMerchantForever 1.4.1: fix - the AH sell panel is two columns under Create Auction (half as tall), so its deposit note no longer overlaps your money display",
         ["3.2.145"] = "notes for GaarMerchantForever 1.4.0: new - AH sell panel compares with the vendor price (Vendor value, vs vendor; option AH sell: compare with vendor price, /gmerch ahvendor on|off); /gmerch ahdebug shows the item source and vendor numbers",
         ["3.2.144"] = "notes for GaarMerchantForever 1.3.1: fix - the AH net profit lines now actually show under the Create Auction button (they were never refreshed); /gmerch ahdebug also prints the frame state",
         ["3.2.143"] = "notes for GaarMerchantForever 1.3.0: new - under the Auction House Create Auction button: AH cut (5%, 15% at Booty Bay / Gadgetzan / Everlook), what you receive, deposit back and Real profit; option AH sell: show net profit, /gmerch ahprofit on|off, /gmerch ahdebug",

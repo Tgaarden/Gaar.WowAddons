@@ -225,4 +225,15 @@ _G.GaarMerchantForeverDB.ahCost = false
 R, NOTE = refresh()
 check(not labels():find("Break-even", 1, true), "ahCost off: no break-even row")
 
+-- all options on, qty 4, deposit 240, recorded cost and vendor price: 11 rows, Deposit risk is the last one shown
+_G.GaarMerchantForeverDB.ahCost, _G.GaarMerchantForeverDB.ahVendor = true, true
+_G.GaarMerchantForeverDB.ahPerItem, _G.GaarMerchantForeverDB.ahRisk = true, true
+Cost.Forget(1234); Cost.Record(1234, 100, 4)
+QTY, TOTAL = 4, 1732
+R, NOTE = refresh()
+local shown = 0
+for i = 1, 12 do if R[i] and R[i].l.shown ~= false and R[i].l.text ~= "" then shown = shown + 1 end end
+check(shown == 11 and R[11].l.text == "Deposit risk:" and R[11].l.shown ~= false, "all options on shows 11 rows ending in Deposit risk: " .. tostring(shown))
+check(R[12].l.text == "" or R[12].l.shown == false, "no 12th row shown")
+
 if fails == 0 then print("merchant_cost_test: all passed") else os.exit(1) end

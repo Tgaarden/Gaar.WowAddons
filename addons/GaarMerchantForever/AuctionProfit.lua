@@ -388,8 +388,9 @@ local lastFree, lastOffset, lastBlockH
 local dirty, acc = true, 0
 local INTERVAL = 0.2
 -- Two columns side by side, centred under the Create Auction button: left = AH cut, You receive, [Per
--- item], Deposit back; right = Real profit, [Vendor value, vs vendor], [Deposit risk]. Rows are a pool of
--- 8 label/value pairs handed out left column first. The grey deposit note sits on one line below the
+-- item], Deposit back; right = Real profit, [Vendor value, vs vendor], [Bought for, vs cost, Break-even],
+-- [Deposit risk]. Rows are a pool of 12 label/value pairs (the most the panel can show: 4 left + 7 right)
+-- handed out left column first. The grey deposit note sits on one line below the
 -- taller column. Height = taller column's rows * ROW_H + note line + padding. The whole block is centred
 -- vertically between the PostButton's bottom and the sell frame's bottom (minus BORDER_INSET).
 -- Widths are measured from the real text at every refresh (labels / values never wrap, no fixed width):
@@ -398,7 +399,7 @@ local INTERVAL = 0.2
 -- the sell frame minus MARGIN, the compact label set is used.
 local COL_GAP, VAL_GAP, LABEL_PAD, MARGIN = 16, 3, 2, 20
 local ROW_H = 11
-local MAX_ROWS = 10
+local MAX_ROWS = 12
 local BORDER_INSET, MIN_OFFSET = 4, 2
 local NOTE_GAP, NOTE_H, PAD = 3, 12, 4
 

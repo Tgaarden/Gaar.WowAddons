@@ -189,33 +189,37 @@ local function Active()
 end
 
 -- ---- our frame ---------------------------------------------------------------------------------
+-- Root cause of 1.3.0 showing nothing: Refresh() was only driven by the OnUpdate of our own panel, but the
+-- panel was created (and shown) inside Refresh() - so it never ran. The driver is now the always-shown
+-- event frame `ev` (below). The panel is also parented to the active sell frame itself, above it and its
+-- PostButton in frame level, so the sell panel's own background can never cover it.
 local panel, rows, note
 local anchoredTo
+local lastProfitText
 local dirty, acc = true, 0
 local INTERVAL = 0.2
+local COL_W, GAP = 105, 4
 
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
-    panel:SetSize(200, 70)
+    panel:SetSize(COL_W * 2 + GAP, 70)
     panel:Hide()
     rows = {}
     for i = 1, 4 do
         local l = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        l:SetJustifyH("LEFT")
+        l:SetWidth(COL_W)
+        l:SetJustifyH("RIGHT")
         local v = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        v:SetJustifyH("RIGHT")
-        l:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -(i - 1) * 13)
-        v:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -(i - 1) * 13)
+        v:SetWidth(COL_W)
+        v:SetJustifyH("LEFT")
+        l:SetPoint("TOPRIGHT", panel, "TOP", -GAP / 2, -(i - 1) * 13)
+        v:SetPoint("TOPLEFT", panel, "TOP", GAP / 2, -(i - 1) * 13)
         rows[i] = { l = l, v = v }
     end
     note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    note:SetJustifyH("LEFT")
-    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -4 * 13 - 2)
+    note:SetPoint("TOP", panel, "TOP", 0, -4 * 13 - 2)
+    note:SetJustifyH("CENTER")
     note:SetText("|cff9d9d9dDeposit is lost if it doesn't sell|r")
-    panel:SetScript("OnUpdate", function(_, dt)
-        acc = acc + dt
-        if dirty or acc >= INTERVAL then acc = 0; dirty = false; Auction.Refresh() end
-    end)
 end
 
 local function Hide() if panel then panel:Hide() end end
@@ -235,15 +239,19 @@ function Auction.Refresh()
     local rate = CutRate()
     local cut, receive, profit, dep = Auction.NetProfit(info.total, info.deposit, rate)
     if not cut then Hide(); return end
-    if not panel then Build(info.root) end
-    if anchoredTo ~= info.button then
-        panel:SetParent(info.root)
+    if not panel then Build(info.frame) end
+    if anchoredTo ~= info.button or panel:GetParent() ~= info.frame then
+        panel:SetParent(info.frame)
         panel:ClearAllPoints()
-        panel:SetPoint("TOPLEFT", info.button, "BOTTOMLEFT", 2, -6)
-        panel:SetPoint("TOPRIGHT", info.button, "BOTTOMRIGHT", -2, -6)
-        panel:SetFrameLevel((info.button.GetFrameLevel and info.button:GetFrameLevel() or 1) + 1)
+        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -10)
         anchoredTo = info.button
     end
+    -- re-applied every refresh: Blizzard re-levels its children on show
+    if panel.SetFrameStrata and info.frame.GetFrameStrata then panel:SetFrameStrata(info.frame:GetFrameStrata()) end
+    local lvl = math.max(info.frame.GetFrameLevel and info.frame:GetFrameLevel() or 0,
+        info.button.GetFrameLevel and info.button:GetFrameLevel() or 0)
+    panel:SetFrameLevel(lvl + 20)
+    panel:SetAlpha(1)
     local pct = string.format("%g", math.floor(rate * 1000 + 0.5) / 10)
     local lines = {
         { "AH cut (" .. pct .. "%):", "|cffff6060-|r" .. Money(cut) },
@@ -259,6 +267,7 @@ function Auction.Refresh()
             r.v:SetText("|cffffd100" .. Money(profit) .. "|r")
         end
     end
+    lastProfitText = rows[4].v:GetText()
     if dep > 0 then note:Show() else note:Hide() end
     panel:Show()
 end
@@ -294,6 +303,21 @@ function Auction.Debug(print)
             sfs[#sfs + 1] = k .. ": " .. (type(f) == "table" and ("PostButton=" .. tostring(f.PostButton ~= nil) .. " methods " .. table.concat(have, ",")) or "missing")
         end
         print(table.concat(sfs, "; "))
+    end
+    if panel then
+        local function try(f, ...) if type(f) ~= "function" then return "?" end local ok, r = pcall(f, ...) return ok and tostring(r) or "err" end
+        local par = panel:GetParent()
+        local pn = par and (par.GetName and par:GetName()) or nil
+        local sfl = sf and sf.GetFrameLevel and sf:GetFrameLevel()
+        local btn = sf and sf.PostButton
+        print("our frame: parent=" .. tostring(pn or par) .. " shown=" .. try(panel.IsShown, panel) .. " visible=" .. try(panel.IsVisible, panel)
+            .. " strata=" .. try(panel.GetFrameStrata, panel) .. " level=" .. try(panel.GetFrameLevel, panel)
+            .. " (sell frame " .. tostring(sfl) .. ", PostButton " .. tostring(btn and btn.GetFrameLevel and btn:GetFrameLevel()) .. ")")
+        print("  size=" .. try(panel.GetWidth, panel) .. "x" .. try(panel.GetHeight, panel) .. " top=" .. try(panel.GetTop, panel)
+            .. " bottom=" .. try(panel.GetBottom, panel) .. " left=" .. try(panel.GetLeft, panel) .. " alpha=" .. try(panel.GetAlpha, panel)
+            .. " profit line=" .. tostring(lastProfitText))
+    else
+        print("our frame: not created yet (Refresh never reached a positive total)")
     end
     print("classic AuctionFrame: " .. tostring(_G.AuctionFrame ~= nil))
 end
@@ -332,6 +356,15 @@ ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("AUCTION_HOUSE_SHOW")
 ev:RegisterEvent("ZONE_CHANGED")
 ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+-- the driver: this frame is always shown, so its OnUpdate runs even while the panel is hidden
+ev:SetScript("OnUpdate", function(_, dt)
+    acc = acc + dt
+    if dirty or acc >= INTERVAL then
+        acc = 0; dirty = false
+        local ok = pcall(Auction.Refresh)
+        if not ok then Hide() end
+    end
+end)
 ev:SetScript("OnEvent", function(_, event, arg1)
     pcall(function()
         if event == "ADDON_LOADED" and arg1 ~= "Blizzard_AuctionHouseUI" and arg1 ~= "Blizzard_AuctionUI" then return end

@@ -39,7 +39,7 @@ local _G = _G
 local ADDON_NAME = ...
 ADDON_NAME = ADDON_NAME or "GaarMerchantForever"
 local DOT = " \194\183 "
-local VERSION = "1.7.0"
+local VERSION = "1.8.0"
 
 local BATCH = 3               -- items sold per step
 local STEP = 0.2              -- seconds between steps
@@ -47,7 +47,8 @@ local POPUP = "GAARMERCHANTFOREVER_CONFIRM"
 
 local DEFAULTS = { enabled = true, sellJunk = true, sellJunkConfirm = false,
     autoRepair = true, guildRepair = false, summary = true, ahProfit = true, ahVendor = true,
-    ahPerItem = true, ahRisk = true, ahFlip = true, ahCost = true, costTip = true }
+    ahPerItem = true, ahRisk = true, ahFlip = true, ahCost = true, costTip = true,
+    bagFlip = true, flipBorder = true }
 
 -- The switches /gmerch can flip, in menu order: saved key, what to type, label.
 local FEATURES = {
@@ -63,6 +64,8 @@ local FEATURES = {
     { key = "ahFlip", names = { "flip", "ahflip" }, label = "Merchant: AH flip line" },
     { key = "ahCost", names = { "ahcost", "cost" }, label = "AH sell: compare with what you paid" },
     { key = "costTip", names = { "costtip" }, label = "Tooltip: show what you paid" },
+    { key = "bagFlip", names = { "flipbags" }, label = "Tooltip: AH flip in bags" },
+    { key = "flipBorder", names = { "flipborder" }, label = "Tooltip flip border" },
 }
 
 local db                      -- GaarMerchantForeverDB, bound at ADDON_LOADED
@@ -413,6 +416,9 @@ local function PrintHelp()
     Print("/gmerch flip on|off - merchant tooltip: AH flip line (Auctionator price x (1 - AH cut) - vendor buy price)")
     Print("/gmerch cost on|off - AH sell panel: Bought for / vs cost rows from your recorded vendor purchases (needs ahprofit)")
     Print("/gmerch costtip on|off - item tooltip: Paid line")
+    Print("/gmerch flipbags on|off - AH flip line on bag/bank/mail item tooltips (uses what you paid, else the last vendor price)")
+    Print("/gmerch flipborder on|off - green/red border around a tooltip with an AH flip line")
+    Print("/gmerch flipdebug <itemID> - AH price, paid, cached vendor price, chosen source, diff")
     Print("/gmerch costs [reset | forget <itemID>] - the 20 latest recorded vendor prices (shared by all characters), clear all, or forget one")
     Print("/gmerch ahdebug - which AH sell frame / getters were found, values, cut rate")
     Print("/gmerch status - settings and last result")
@@ -451,6 +457,9 @@ local function OnSlash(msg)
         elseif cmd == "costs" then
             local C = _G.GaarMerchantForeverCost
             if C and C.Slash then C.Slash(arg, Print) else Print("CostBasis.lua not loaded.") end
+        elseif cmd == "flipdebug" then
+            local F = _G.GaarMerchantForeverFlip
+            if F and F.Debug then F.Debug(Print, arg) else Print("BagFlip.lua not loaded.") end
         elseif cmd == "ahdebug" then
             local dbg = _G.GaarMerchantForeverAuction and _G.GaarMerchantForeverAuction.Debug
             if dbg then dbg(Print) else Print("AuctionProfit.lua not loaded.") end

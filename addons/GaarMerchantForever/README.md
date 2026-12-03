@@ -37,10 +37,15 @@ Right-click the merchant window's round portrait (top-left) to open this addon's
 - **AH sell: deposit risk %** (`ahRisk`, on by default, since 1.5.0; needs `ahProfit`). Adds `Deposit risk`: the deposit as a percent of Real profit (what you lose if it does not sell). White under 10%, orange 10-25%, red above 25%. Only shown when there is a deposit and a positive profit.
 - Since 1.5.0 the whole AH block is centred vertically between the Create Auction button and the bottom of the sell frame (`/gmerch ahdebug` prints the free space and offset).
 - **Merchant: AH flip line** (`ahFlip`, on by default, since 1.6.0; `/gmerch flip on|off`; needs the optional Auctionator addon). Hover an item in the vendor window and the tooltip gets `AH flip: +1s 23c` (green, profit) or `AH flip: -1s 96c` (red, loss), grey `(AH price - cut - vendor price)` after it: Auctionator's per-item auction price minus the AH cut (5%, 15% at neutral AHs) minus the vendor's buy price per item. Items bought with currency/items or with price 0 get no line; Auctionator loaded but no price gives grey `AH flip: no auction data`; without Auctionator nothing is added.
+- **AH sell: compare with what you paid** (`ahCost`, on by default, since 1.7.0; `/gmerch cost on|off`; needs `ahProfit`). Every vendor purchase is remembered account-wide (see below). When the item you are about to auction has a recorded price, the right column gets `Bought for` (price paid per item x quantity) and `vs cost` (Real profit minus that; green +, red -, grey `same`). When `vs cost` is negative, Real profit turns red and the grey note becomes a red `Selling below what you paid!`.
+- **Tooltip: show what you paid** (`costTip`, on by default, since 1.7.0; `/gmerch costtip on|off`). Item tooltips (bags, etc.) get a grey `Paid: 20s (vendor, Char-Realm)` line when a cost is recorded.
+- **How purchases are recorded.** `BuyMerchantItem` (and `C_MerchantFrame.BuyItem` when the client has it) is hooked with `hooksecurefunc`; the price per item (price / stack size) is read from the merchant, and the purchase is only stored once the bag count of the item has really risen (or, without `GetItemCount`, your money dropped by about the cost) within 6 seconds. Items with an extended cost (currency/items) or price 0 are skipped. The price is a weighted running average over the last 200 units, so old prices fade.
 - **Master switch.** `/gmerch off` turns all of the above off (`/gmerch sell` still works).
 
 Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk`,
-`sellJunkConfirm`, `autoRepair`, `guildRepair`, `summary`, `ahProfit`, `ahFlip`.
+`sellJunkConfirm`, `autoRepair`, `guildRepair`, `summary`, `ahProfit`, `ahFlip`, `ahCost`, `costTip`.
+
+Recorded vendor prices are saved account-wide, shared by all characters, in a separate SavedVariables table `GaarMerchantForeverCostDB` (`costs[itemID] = { paid, n, t, by }`).
 
 ## Commands
 
@@ -57,6 +62,11 @@ Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk
 | `/gmerch summary on\|off` | one-line summary |
 | `/gmerch ahprofit on\|off` | AH net profit lines (`ahProfit`) |
 | `/gmerch ahvendor on\|off` | Vendor comparison under the AH net profit (`ahVendor`) |
+| `/gmerch cost on\|off` | AH sell panel: Bought for / vs cost (`ahCost`) |
+| `/gmerch costtip on\|off` | item tooltip Paid line (`costTip`) |
+| `/gmerch costs` | the 20 latest recorded vendor prices, with who bought |
+| `/gmerch costs reset` | clear all recorded prices |
+| `/gmerch costs forget <itemID>` | forget one item's price |
 | `/gmerch ahperitem on\|off` | Net per item under the AH net profit (`ahPerItem`) |
 | `/gmerch ahrisk on\|off` | Deposit risk % under the AH net profit (`ahRisk`) |
 | `/gmerch ahdebug` | AH sell frame, getters, values, cut rate and zone |

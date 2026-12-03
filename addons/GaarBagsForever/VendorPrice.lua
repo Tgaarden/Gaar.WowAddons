@@ -497,6 +497,9 @@ local function SellPrice(id, link)
     return price
 end
 
+-- Shared with VendorTotal.lua (the bag footer total).
+Vendor.SellPrice = SellPrice
+
 local function GetFontString(button)
     local fs = fontStrings[button]
     if fs then return fs end

@@ -12,8 +12,9 @@
       works exactly as always.
     * formBearLock (on), "Bear form lock in combat (press twice to leave)": in combat and in Bear
       or Dire Bear Form, a press that would take you out of bear - Bear Form again (toggle off),
-      or another form (Cat, Travel, Aquatic, Moonkin) on an action bar or the stance bar - is held
-      back on the first press, with a centred "Press again to leave Bear Form". The next press of
+      another form (Cat, Travel, Aquatic, Moonkin) on an action bar or the stance bar, or (since
+      1.7.1) an action this engine leaves bear for by itself: a caster spell (Healing Touch,
+      Rejuvenation, ...), an item that needs caster form, a mount - is held back on the first press, with a centred "Press again to leave Bear Form". The next press of
       the same button goes through (within 1.5 seconds when the restricted environment has a
       clock; otherwise simply the next press of that button, see "Timing"). Out of combat, or in
       any other form, there is no lock.
@@ -47,7 +48,10 @@
       Blizzard button shows (main bar: (page - 1) * 12 + n; other bars: their fixed slot; stance
       buttons: their form), and sets it up for the mode:
         un:   type "macro", macrotext = the header's "u<slot>" (only slots that need it);
-        lock: type "action", action = slot for a slot holding a form spell ("l<slot>"), or on the
+        lock: type "action", action = slot for a slot holding a form spell or an action that
+              leaves bear ("l<slot>": the unshift rule, live while you are in bear out of
+              combat, else mounts + caster-only names + actions seen leaving bear before,
+              GaarBarsForeverCharDB.formBearSeen; Maul, potions, anything usable in bear: no), or on the
               stance bar type "spell" with the form's spell id (Bear itself: macro "/cancelform");
         off / nothing for this slot: hidden, no type.
       A shown overlay also gets the Blizzard button's keys (GetBindingKey of ACTIONBUTTONn,
@@ -309,6 +313,22 @@ function P.ShouldUnshift(a)
     return false, "usable in this form"
 end
 
+-- Bear lock: would this action take you out of bear (this engine cancels the form itself for a
+-- caster spell, an item that needs caster form, a mount)? In bear (live): the unshift rule on the
+-- real usability. Out of bear (the lock is set up for later): the same rule without usability -
+-- mounts, the caster-only names - plus what was seen leaving bear before (a.bearSeen).
+-- Form spells are the lock's other half and are not asked here.
+function P.BearHold(a, live)
+    if a.formSpell then return false, "form spell" end
+    if live then return P.ShouldUnshift({ kind = a.kind, name = a.name, mount = a.mount, count = a.count,
+        secret = a.secret, usable = a.usable, noMana = a.noMana, casterOK = a.casterOK }) end
+    if a.bearSeen and (a.kind == "spell" or a.kind == "item" or a.kind == "mount") then
+        if a.kind == "item" and a.count ~= nil and a.count <= 0 then return false, "none in your bags" end
+        return true, "seen leaving bear"
+    end
+    return P.ShouldUnshift({ kind = a.kind, name = a.name, mount = a.mount, count = a.count })
+end
+
 -- What kind of form a stance bar spell is: "bear", "moonkin" or "other".
 function P.FormKind(spellID, name)
     if (spellID and IDS.bear[spellID]) or (name and NAMES.bear[name]) then return "bear" end
@@ -371,6 +391,13 @@ function H.CasterOK()
     local d = H.CharDB()
     if type(d.formCasterOK) ~= "table" then d.formCasterOK = {} end
     return d.formCasterOK
+end
+
+-- action key -> true once seen leaving Bear Form (the unshift rule, live, in bear).
+function H.BearSeen()
+    local d = H.CharDB()
+    if type(d.formBearSeen) ~= "table" then d.formBearSeen = {} end
+    return d.formBearSeen
 end
 
 function FM.IsDruid()
@@ -758,15 +785,28 @@ function H.Build()
     lockOn = lockOn and S.bear ~= nil
     if S.cur == 0 then H.LearnCaster() end
 
-    local casterOK = H.CasterOK()
+    local casterOK, bearSeen = H.CasterOK(), H.BearSeen()
     local un, lock, why = {}, {}, {}
     for slot = 1, MAX_SLOT do
         if H.HasAction(slot) then
             local a = H.SlotInfo(slot)
-            if lockOn and a.kind == "spell" and a.formSpell then lock[slot] = true end
+            a.moonkin = S.moonkin
+            a.casterOK = a.key and casterOK[a.key] or nil
+            if lockOn then
+                if a.kind == "spell" and a.formSpell then
+                    lock[slot] = "form"
+                else
+                    -- In bear now: the live rule (and remember it); else the static rule + memory.
+                    local inBear = S.cur > 0 and S.cur == S.bear
+                    a.bearSeen = a.key and bearSeen[a.key] or nil
+                    local hold = P.BearHold(a, inBear)
+                    if hold then
+                        lock[slot] = "cast"
+                        if inBear and a.key then bearSeen[a.key] = true end
+                    end
+                end
+            end
             if unOn and S.cur > 0 then
-                a.moonkin = S.moonkin
-                a.casterOK = a.key and casterOK[a.key] or nil
                 local yes, reason = P.ShouldUnshift(a)
                 local mt = yes and P.MacroText(a) or nil
                 if mt then un[slot] = mt end
@@ -928,7 +968,10 @@ function FM.Debug()
         "yes - second press within " .. WINDOW .. " s" or "no - the very next press of the same button goes through")))
     local un, lk = H.Names("unshift"), H.Names("lock")
     p(string.format("unshift: %d slots, %d overlays: %s", H.Count(S.un), #un, #un > 0 and table.concat(un, ", ") or "-"))
-    p(string.format("bear lock: %d slots, %d overlays: %s", H.Count(S.lock), #lk, #lk > 0 and table.concat(lk, ", ") or "-"))
+    local nf, nc = 0, 0
+    for _, k in pairs(S.lock) do if k == "form" then nf = nf + 1 else nc = nc + 1 end end
+    p(string.format("bear lock: %d slots (%d form spells, %d that leave bear: caster spells, items, mounts), %d overlays: %s",
+        H.Count(S.lock), nf, nc, #lk, #lk > 0 and table.concat(lk, ", ") or "-"))
     local _, shown = H.Names(nil)
     local sh = {}
     for _, o in ipairs(shown) do

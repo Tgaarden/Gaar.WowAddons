@@ -29,7 +29,7 @@ form automatically out of combat and a bear form lock in combat (see [Druid form
 | `bookFrame` | off | The orange frames on spellbook icons that are not about missing spells: the low-rank ring on the book's own entries (from `lowRankWarn`; the ring on the bar buttons stays) and Blizzard's rotation helper frame (`AssistedCombatIconCover`, the spells of the assisted combat rotation). Off hides both in the spellbook; `/gbars bookframe on` shows them |
 | `flyouts` | on | Flyouts on any action button, see [Flyouts](#flyouts) below. `/gbars flyout on\|off`; `/gbars flyouts` (the editor); `/gbars flyout dir up\|down\|left\|right` (default up); `/gbars flyout samekey on\|off` (default on) |
 | `formUnshift` | on | Druids only. **Leave form automatically (out of combat):** in a form, a bar button whose spell, item or mount the form does not allow leaves the form and does it in the same press, mouse or key. Inert in combat. See [Druid forms](#druid-forms). `/gbars unshift on\|off` |
-| `formBearLock` | on | Druids only. **Bear form lock in combat (press twice to leave):** in combat in Bear / Dire Bear Form, Bear Form again or another form is held back once with *Press again to leave Bear Form*. See [Druid forms](#druid-forms). `/gbars bearlock on\|off` |
+| `formBearLock` | on | Druids only. **Bear form lock in combat (press twice to leave):** in combat in Bear / Dire Bear Form, Bear Form again, another form, or (since 1.7.1) a caster spell, an item that needs caster form or a mount is held back once with *Press again to leave Bear Form*. See [Druid forms](#druid-forms). `/gbars bearlock on\|off` |
 
 - **Order.** Out of range wins over no mana. When neither applies, the icon gets its normal
   colour back.
@@ -158,20 +158,25 @@ no overlay shown the bars are exactly Blizzard's.
 - **Bear form lock in combat (press twice to leave)** (`formBearLock`, `/gbars bearlock on|off`,
   default on). In combat and in Bear or Dire Bear Form, a press that would take you out of bear -
   Bear Form again, or Cat, Travel, Aquatic or Moonkin Form on any action bar or the stance bar,
-  mouse or key - is held back once and a centred *Press again to leave Bear Form* shows. The next
+  or (since 1.7.1) an action this client leaves bear for by itself - a caster spell (Healing
+  Touch, Rejuvenation, ...), an item that needs caster form, a mount - mouse or key - is held back once and a centred *Press again to leave Bear Form* shows. The next
   press of the same button goes through. Pressing another such button arms that one instead;
   leaving combat or bear, or the bar paging, disarms. If the game's secure code has a clock
   (`/gbars formdebug` says), the second press must come within 1.5 seconds; without one it is
   simply the next press of that button, whenever it comes (addon code may not change secure
   state in combat, so it cannot time it out). Out of combat, or in any other form, nothing is
-  held back.
+  held back. Which actions leave bear is decided out of combat: while you are in bear, by the
+  same rule as leaving a form automatically (live usability); otherwise mounts, the caster-only
+  names above and anything seen leaving bear before (per character,
+  `GaarBarsForeverCharDB.formBearSeen`). Maul, potions and everything usable in bear stay
+  untouched.
 - **What cannot be blocked:** right-clicking the Bear Form buff off, a `/cancelform` or
   `/cancelaura` macro, your own macros that cast a form, another addon's buttons.
 - **How.** A secure header with two state drivers: the main bar's page (the same conditions as
   the flyouts) and the mode, `[combat,form:<bear>] lock; [combat] off; [form] un; off` (the bear
   index is found out of combat from the stance bar, spell 5487 / 9634 or the name). On every
   change a restricted snippet sets each overlay up: `un` = macro text for the slot its button
-  shows, `lock` = `type action` for a slot holding a form spell (stance bar: the form's spell;
+  shows, `lock` = `type action` for a slot holding a form spell or an action that leaves bear (stance bar: the form's spell;
   Bear itself `/cancelform`), otherwise hidden. A shown overlay also takes the Blizzard button's
   keys as override bindings, so keys are covered. Its click is wrapped
   (`SecureHandlerWrapScript`): in `lock` the first press is cancelled and arms it. A flyout

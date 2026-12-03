@@ -117,6 +117,16 @@ check(SU({ kind = "item", id = 5, mount = true, count = 1 }) == true, "mount ite
 check(SU({ kind = "item", id = 5, count = 0, usable = false, casterOK = true }) == false, "item you have none of -> no")
 check(SU({ kind = "item", id = 5, count = 3, usable = true }) == false, "potion usable in form -> no")
 check(SU({ kind = "macro" }) == false, "macro -> no")
+local BH = function(a, live) return (P.BearHold(a, live)) end
+check(BH({ kind = "spell", name = "Healing Touch" }, false) == true, "bear hold (static): HT")
+check(BH({ kind = "spell", name = "Maul" }, false) == false, "bear hold (static): Maul no")
+check(BH({ kind = "spell", name = "Odd", bearSeen = true }, false) == true, "bear hold (static): seen leaving bear")
+check(BH({ kind = "mount", name = "Horse" }, false) == true, "bear hold: mount")
+check(BH({ kind = "item", id = 1, count = 3 }, false) == false, "bear hold (static): potion no")
+check(BH({ kind = "spell", name = "Bear Form", formSpell = true }, false) == false, "bear hold: form spell is the other half")
+check(BH({ kind = "spell", name = "Odd", usable = false, casterOK = true }, true) == true, "bear hold (live): unusable in bear, caster-usable")
+check(BH({ kind = "spell", name = "Maul", usable = true, casterOK = true }, true) == false, "bear hold (live): usable in bear no")
+check(BH({ kind = "spell", name = "Wrath", moonkin = true, usable = true }, true) == true, "bear hold ignores the moonkin list")
 check(P.FormKind(9634, nil) == "bear" and P.FormKind(nil, "Bear Form") == "bear" and P.FormKind(24858) == "moonkin"
     and P.FormKind(768, "Cat Form") == "other", "form kinds")
 check(P.SlotFor(9, 1, nil) == 97 and P.SlotFor(1, nil, 61) == 61 and P.SlotFor(0, 3, nil) == nil, "slot for page")
@@ -144,7 +154,10 @@ check(cache["spell:5185"] and cache["spell:99"] and cache["item:1234"] and not c
 check(T.drivers.mode == "[combat,form:1] lock; [combat] off; [form] un; off", "mode driver registered: " .. tostring(T.drivers.mode))
 check(T.drivers.page and T.drivers.page:find("%[bonusbar:3%]9"), "page driver registered")
 check(h.attrs.mode == "off", "caster, out of combat: mode off")
-check(h.attrs.l99 and h.attrs.l98 and h.attrs.l3 and h.attrs.l61 and not h.attrs.l97, "lock slots = form spells")
+check(h.attrs.l99 and h.attrs.l98 and h.attrs.l3 and h.attrs.l61, "lock slots: form spells")
+check(h.attrs.l97 and h.attrs.l1 and h.attrs.l2 and h.attrs.l65, "lock slots (caster): caster-only spells by name, mounts")
+check(not h.attrs.l100 and not h.attrs.l64 and not h.attrs.l62 and not h.attrs.l63, "lock slots: not Maul, Claw, potion, macro")
+check(not h.attrs.l66, "lock slots (caster): Odd Spell not yet seen leaving bear")
 check(h.attrs.u97 == nil, "caster: no unshift slots")
 check(h.attrs.rtime == false, "probe: no clock in the restricted stub")
 local ab1, ab2, ab3 = T.FOverlay(G.ActionButton1), T.FOverlay(G.ActionButton2), T.FOverlay(G.ActionButton3)
@@ -175,6 +188,8 @@ ab1 = T.FOverlay(G.ActionButton1)
 check(ab1 and ab1.shown and ab1.attrs.type == "macro" and ab1.attrs.macrotext == h.attrs.u97, "ActionButton1 (slot 97) shows the HT macro")
 check(ab1.bindings["1"] and ab1.bindings["1"][1] == ab1.name and ab1.bindings["1"][2] == "LeftButton", "its key 1 bound to the overlay")
 check(T.Click(ab1, "LeftButton") == "cast macro=nil" and ab1.attrs.macrotext:find("cancelform"), "click runs the macro (un mode never holds back)")
+check(h.attrs.l66 and G.GaarBarsForeverCharDB.formBearSeen["spell:99"], "in bear: Odd Spell seen leaving bear, locked and remembered")
+check(h.attrs.l97 and not h.attrs.l100 and not h.attrs.l62, "in bear (live): HT locked, Maul and potion not")
 check(T.Key(ab1, "1") == "cast macro=nil", "key 1 runs the macro")
 check(not ab3.shown and not st1.shown, "un mode: form buttons untouched")
 local mb6 = T.FOverlay(G.MultiBarBottomLeftButton6)
@@ -184,7 +199,21 @@ check(mb6 and mb6.shown and mb6.attrs.macrotext == h.attrs.u66, "bottom-left but
 T.combat = true
 T.Fire("PLAYER_REGEN_DISABLED")
 T.State("mode", "lock")
-check(not ab1.shown and next(ab1.bindings) == nil, "lock: the unshift overlay is hidden and unbound")
+check(ab1.shown and ab1.attrs.type == "action" and ab1.attrs.action == 97 and ab1.attrs.macrotext == nil,
+    "lock: HT (slot 97) overlaid as type action")
+check(ab1.bindings["1"] and ab1.bindings["1"][2] == "LeftButton", "lock: HT's key bound to the overlay")
+local ab4 = T.FOverlay(G.ActionButton4)
+check(not (ab4 and ab4.shown), "lock: Maul (slot 100) not overlaid")
+local mb2 = T.FOverlay(G.MultiBarBottomLeftButton2)
+check(not (mb2 and mb2.shown), "lock: potion not overlaid")
+check(mb6.shown and mb6.attrs.action == 66, "lock: Odd Spell (multibar, seen leaving bear) overlaid")
+check(T.Click(ab1, "LeftButton") == "cancelled" and h.attrs.armed == ab1.attrs.ovid, "combat bear: HT first press held back")
+ab1.scripts.PostClick(ab1)
+local m1
+for _, f in ipairs(T.frames) do if f.text and f.text.text == "Press again to leave Bear Form" then m1 = f end end
+check(m1 and m1.shown, "HT held: the Press again text shows")
+check(T.Click(ab1, "LeftButton") == "cast action=97" and h.attrs.armed == 0, "HT second press: through (the client casts and leaves bear)")
+check(T.Key(ab1, "1") == "cancelled" and T.Key(ab1, "1") == "cast action=97", "HT by key: press twice")
 check(ab3.shown and ab3.attrs.type == "action" and ab3.attrs.action == 99, "ActionButton3: Bear Form (slot 99), type action")
 check(ab3.bindings["3"] and ab3.bindings["3"][2] == "LeftButton", "ActionButton3's key bound to the overlay")
 check(ab2.shown and ab2.attrs.action == 98, "ActionButton2: Cat Form (slot 98)")
@@ -247,7 +276,7 @@ local shown = 0
 for _, f in ipairs(T.frames) do
     if f.name and f.name:match("^GaarBarsForeverFormOverlay") and f.shown then shown = shown + 1 end
 end
-check(shown == 0, "cat in combat: inert")
+check(shown == 0 and not ab1.shown and next(ab1.bindings) == nil, "cat in combat: inert (HT not held, unbound)")
 
 -- Combat ends (in caster): rebuild.
 T.form = 0
@@ -258,6 +287,7 @@ T.Tick()
 T.State("page", "1")
 T.State("mode", "off")
 check(not T.FM.StatusLine():find("waits"), "rebuilt after combat")
+check(h.attrs.l66, "back in caster: Odd Spell still locked from memory")
 
 -- Switches: unshift off -> no "un" part; both off -> torn down.
 T.db.formUnshift = false

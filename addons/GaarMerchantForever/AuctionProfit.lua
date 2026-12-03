@@ -15,6 +15,9 @@
   "Deposit risk" = deposit as % of Real profit, only when deposit > 0 and profit > 0 (right column, last):
   white under 10%, orange 10-25%, red above 25%.
 
+  Since 1.9.0 (with a recorded cost, ahCost): right column ends with "Break-even: 40c" after vs cost = lowest unit
+  price that nets what was paid (Auction.BreakEven); red below it, green at/above.
+
   Cut rule (one place, NetProfit): cut = floor(total * rate + 0.5), i.e. rounded to the nearest copper,
   half up. receive = total - cut. The deposit is returned when the auction sells, so it nets to zero:
   profit = receive (the deposit line is informational; the grey note says it is gone if the item does not sell).
@@ -62,6 +65,26 @@ function Auction.VendorDiff(profit, perItem, qty)
     qty = (type(qty) == "number" and qty >= 1) and math.floor(qty) or 1
     local total = math.floor(perItem) * qty
     return total, math.floor(profit) - total
+end
+
+-- Pure (since 1.9.0): break-even = the lowest UNIT price (copper) at which the auction nets at least what was paid.
+-- The panel's cut is rounded on the TOTAL, so the test is total - cut(total) >= paid * qty with total = p * qty,
+-- using NetProfit's own rounding. Starts at ceil(paid / (1 - rate)) and nudges down/up to the exact minimum.
+-- paid = copper per item (may be fractional), qty = stack size. Returns nil without a usable paid price.
+function Auction.BreakEven(paid, qty, rate)
+    if type(paid) ~= "number" or paid ~= paid or paid <= 0 then return nil end
+    qty = (type(qty) == "number" and qty >= 1) and math.floor(qty) or 1
+    rate = (type(rate) == "number" and rate > 0 and rate < 1) and rate or NORMAL_RATE
+    local need = math.floor(paid * qty + 0.5) -- same total as Cost.Compare
+    local function passes(p)
+        local _, receive = Auction.NetProfit(p * qty, 0, rate)
+        return receive ~= nil and receive >= need
+    end
+    local p = math.max(1, math.ceil(paid / (1 - rate)))
+    local guard = 0
+    while p > 1 and passes(p - 1) and guard < 100 do p = p - 1; guard = guard + 1 end
+    while not passes(p) and guard < 200 do p = p + 1; guard = guard + 1 end
+    return p
 end
 
 -- Pure: net per item after the cut = floor(receive / qty) copper; only for qty > 1, else nil.
@@ -498,6 +521,12 @@ function Auction.Refresh()
                 warn = diff < 0
                 right[#right + 1] = { { "vs cost:", "vs cost:" }, diff > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(diff) .. "|r")
                     or diff < 0 and ("|cffff6060-|r" .. Money(-diff)) or "|cff9d9d9dsame|r" }
+                local be = Auction.BreakEven(Cost.Get(id).paid, info.qty, rate)
+                if be then
+                    local q = (type(info.qty) == "number" and info.qty >= 1) and math.floor(info.qty) or 1
+                    local colour = (info.total < be * q) and "|cffff6060" or "|cff60ff60"
+                    right[#right + 1] = { { "Break-even:", "Break-even:" }, colour .. Money(be) .. "|r" }
+                end
             end
         end
         if warn then
@@ -595,6 +624,9 @@ function Auction.Debug(print)
             if _G.GaarMerchantForeverCost then
                 local cid = Auction.ResolveItem(info.kind, info.frame)
                 _G.GaarMerchantForeverCost.Debug(print, cid)
+                local ce = _G.GaarMerchantForeverCost.Get(cid)
+                local be = ce and Auction.BreakEven(ce.paid, info.qty, (CutRate()))
+                print("break-even (per item): " .. (be and (tostring(be) .. "c = " .. Money(be)) or "n/a (no recorded cost)"))
             end
             local okv, v = pcall(Auction.Vendor, info, select(3, Auction.NetProfit(info.total, info.deposit, (CutRate()))))
             if okv and v then

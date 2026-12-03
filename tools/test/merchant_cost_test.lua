@@ -175,4 +175,54 @@ _G.GaarMerchantForeverDB.ahCost = false
 R, NOTE = refresh()
 check(not labels():find("vs cost", 1, true) and NOTE.text:find("Deposit is lost", 1, true), "ahCost off: no cost rows, no warning")
 
+-- Break-even (since 1.9.0): pure solver vs brute force with the panel's own rounding
+local function brute(paid, qty, rate)
+    local need = math.floor(paid * qty + 0.5)
+    for p = 1, 10000000 do
+        local _, receive = A.NetProfit(p * qty, 0, rate)
+        if receive >= need then return p end
+    end
+end
+check(A.BreakEven(38, 1, 0.05) == 40, "paid 38c @5% -> 40c: " .. tostring(A.BreakEven(38, 1, 0.05)))
+local _, r40 = A.NetProfit(40, 0, 0.05); local _, r39 = A.NetProfit(39, 0, 0.05)
+check(r40 == 38 and r39 == 37, "40c nets 38, 39c nets 37")
+check(A.BreakEven(2000, 1, 0.05) == brute(2000, 1, 0.05), "paid 20s @5% matches brute force: " .. tostring(A.BreakEven(2000, 1, 0.05)))
+check(A.BreakEven(2000, 1, 0.05) == 2105, "paid 20s @5% = 2105c (2106 would be one too high)")
+check(A.BreakEven(100, 1, 0.15) == brute(100, 1, 0.15) and A.BreakEven(100, 1, 0.15) == 118, "15% rate: " .. tostring(A.BreakEven(100, 1, 0.15)))
+for _, rate in ipairs({ 0.05, 0.15 }) do
+    for _, qty in ipairs({ 1, 2, 3, 5, 10, 20, 200 }) do
+        for _, paid in ipairs({ 1, 7, 38, 50, 123, 2000, 33.5 }) do
+            local got, want = A.BreakEven(paid, qty, rate), brute(paid, qty, rate)
+            check(got == want, "break-even paid " .. paid .. " qty " .. qty .. " rate " .. rate .. ": " .. tostring(got) .. " vs " .. tostring(want))
+            local _, rc = A.NetProfit(got * qty, 0, rate)
+            check(rc >= math.floor(paid * qty + 0.5), "total check at p=" .. got .. " qty " .. qty)
+        end
+    end
+end
+check(A.BreakEven(0, 1, 0.05) == nil and A.BreakEven(nil, 1, 0.05) == nil, "no paid price -> nil")
+
+-- panel row: only with a cost; red below break-even, green at/above
+_G.GaarMerchantForeverDB.ahCost = true
+Cost.Forget(1234)
+QTY, TOTAL = 1, 38
+R, NOTE = refresh()
+check(not labels():find("Break-even", 1, true), "no break-even row without a cost: " .. labels())
+Cost.Record(1234, 38, 1)
+local function be() local row; for i = 1, 12 do if R[i] and R[i].l.text == "Break-even:" then row = i end end return row end
+R, NOTE = refresh()
+local bi = be()
+check(bi and R[bi].v.text:find("40c", 1, true), "break-even row shows 40c: " .. tostring(bi and R[bi].v.text))
+check(bi and R[bi].v.text:find("ff6060", 1, true), "red at 38c < 40c")
+local vi; for i = 1, 12 do if R[i] and R[i].l.text == "vs cost:" then vi = i end end
+check(vi and bi and bi == vi + 1, "break-even directly after vs cost")
+TOTAL = 42
+R, NOTE = refresh(); bi = be()
+check(bi and R[bi].v.text:find("60ff60", 1, true) and not R[bi].v.text:find("ff6060", 1, true), "green at 42c")
+TOTAL = 40
+R, NOTE = refresh(); bi = be()
+check(bi and R[bi].v.text:find("60ff60", 1, true), "green exactly at break-even")
+_G.GaarMerchantForeverDB.ahCost = false
+R, NOTE = refresh()
+check(not labels():find("Break-even", 1, true), "ahCost off: no break-even row")
+
 if fails == 0 then print("merchant_cost_test: all passed") else os.exit(1) end

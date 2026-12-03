@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.154"] = "notes for GaarMerchantForever 1.9.0: new - AH sell panel shows Break-even (lowest price per item that nets what you paid after the cut; red below, green at/above) when a cost is recorded; /gmerch ahdebug prints it",
         ["3.2.153"] = "notes for GaarMerchantForever 1.8.0: new - the AH flip line also on bag/bank/mail item tooltips (buy price = what you paid, else the last vendor price seen) and a green/red tooltip border for flips (/gmerch flipbags, flipborder, flipdebug)",
         ["3.2.152"] = "notes for GaarMerchantForever 1.7.0: new - remembers what you paid at vendors (shared by all your characters) and the Auction House sell panel shows Bought for / vs cost, warns when you sell below it; item tooltips get a Paid line (/gmerch cost, costtip, costs)",
         ["3.2.151"] = "notes for GaarMerchantForever 1.6.0: new - hover an item in the vendor window and the tooltip shows an AH flip line: Auctionator price x (1 - AH cut) - vendor buy price per item, green when buying here and selling on the AH pays, red when it loses (/gmerch flip on|off; Auctionator optional)",

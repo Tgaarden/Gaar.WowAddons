@@ -39,6 +39,13 @@
       combat through secure handlers of our own, never Blizzard's. /gbars flyout dir
       up|down|left|right, /gbars flyout samekey on|off. Off while FallensFlyouts is loaded.
       Flyouts.lua, see there.
+    * formUnshift (on, druids only): out of combat, in a form, a bar button whose spell, item or
+      mount the form does not allow leaves the form and does it in the same press
+      (/cancelform + /cast). Inert in combat. /gbars unshift on|off. Forms.lua, see there.
+    * formBearLock (on, druids only): in combat in Bear / Dire Bear Form, a press that would leave
+      bear (Bear Form again, another form on a bar or the stance bar) is held back once with
+      "Press again to leave Bear Form"; the next press of that button goes through.
+      /gbars bearlock on|off, /gbars formdebug. Forms.lua, see there.
     * A master switch (/gbars on|off) and one switch per feature (/gbars <feature> on|off), all in
       GaarBarsForeverDB (account-wide), and one menu entry each for the hub.
     * /gbars for help, /gbars status for the hooks found, the buttons handled and whether the
@@ -89,7 +96,7 @@ ADDON_NAME = ADDON_NAME or "GaarBarsForever"
 NS = type(NS) == "table" and NS or {} -- shared with BookTab.lua (the spellbook tab)
 local DOT = " \194\183 "
 
-local VERSION = "1.6.3"
+local VERSION = "1.7.0"
 
 local BF = _G.GaarForever
 local A = BF.NewAddon("GaarBarsForever", { title = "GaarBarsForever", version = VERSION })
@@ -124,6 +131,10 @@ local FEATURES = {
       label = "Spellbook: orange frames on spell icons (low-rank ring, rotation helper)" },
     { key = "flyouts", cmd = "flyout", default = true,
       label = "Flyouts on action buttons (drop on the +)" },
+    { key = "formUnshift", cmd = "unshift", default = true, druidOnly = true,
+      label = "Leave form automatically (out of combat)" },
+    { key = "formBearLock", cmd = "bearlock", default = true, druidOnly = true,
+      label = "Bear form lock in combat (press twice to leave)" },
 }
 local FEATURE_BY_CMD = {}
 for _, f in ipairs(FEATURES) do
@@ -1351,6 +1362,11 @@ local function ApplyAll()
         local ok, err = pcall(FO.Apply)
         if not ok then Fail("flyouts", err) end
     end
+    local FM = NS.Forms
+    if FM and type(FM.Apply) == "function" then
+        local ok, err = pcall(FM.Apply)
+        if not ok then Fail("forms", err) end
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1399,13 +1415,18 @@ local function PrintHelp()
     Print(INTRO)
     Print("/gbars on | /gbars off - switch the addon on or off")
     for _, f in ipairs(FEATURES) do
-        Print(string.format("/gbars %s on|off - %s (now %s, default %s)", f.cmd, f.label,
-            db[f.key] and "on" or "off", f.default and "on" or "off"))
+        if not f.druidOnly or (NS.Forms and NS.Forms.IsDruid()) then
+            Print(string.format("/gbars %s on|off - %s (now %s, default %s)", f.cmd, f.label,
+                db[f.key] and "on" or "off", f.default and "on" or "off"))
+        end
     end
     Print("/gbars flyouts - the flyout editor")
     Print("/gbars flyout dir up|down|left|right - which way flyouts open (now " .. tostring(db.flyoutDir or "up") .. ")")
     Print("/gbars flyout samekey on|off - a flyout button's key again while it is open casts entry 1 (now "
         .. (db.flyoutSameKeyCast == false and "off" or "on") .. ")")
+    if NS.Forms and NS.Forms.IsDruid() then
+        Print("/gbars formdebug - forms, bear index, the form overlays, keys, armed state and the restricted timer")
+    end
     Print("/gbars status - the hooks found, the buttons handled and whether the client hid any values")
 end
 
@@ -1452,6 +1473,11 @@ local function PrintStatus()
     else
         Print("flyouts: Flyouts.lua not loaded")
     end
+    local FM = NS.Forms
+    if FM and type(FM.StatusLine) == "function" then
+        local ok, line = pcall(FM.StatusLine)
+        Print(ok and tostring(line) or ("forms: status failed: " .. tostring(line)))
+    end
     local sample = list[1] and list[1].icon
     local cd = list[1] and list[1].cd
     Print("issecretvalue: " .. YesNo(_G.issecretvalue ~= nil)
@@ -1494,6 +1520,12 @@ local function OnSlash(msg)
             SetEnabled(cmd == "on")
         elseif cmd == "status" then
             PrintStatus()
+        elseif cmd == "formdebug" then
+            if NS.Forms and type(NS.Forms.Debug) == "function" then
+                NS.Forms.Debug()
+            else
+                Print("forms: Forms.lua not loaded")
+            end
         elseif FEATURE_BY_CMD[cmd] then
             local f = FEATURE_BY_CMD[cmd]
             if f.key == "flyouts" and cmd == "flyouts" and arg == "" then
@@ -1578,9 +1610,11 @@ local function MenuEntries()
         { divider = true },
     }
     for _, f in ipairs(FEATURES) do
-        entries[#entries + 1] = { text = f.label, checkbox = true,
-            checked = function() return db[f.key] and true or false end,
-            func = function() SetFeature(f, not db[f.key]) end }
+        if not f.druidOnly or (NS.Forms and NS.Forms.IsDruid()) then
+            entries[#entries + 1] = { text = f.label, checkbox = true,
+                checked = function() return db[f.key] and true or false end,
+                func = function() SetFeature(f, not db[f.key]) end }
+        end
     end
     return entries
 end

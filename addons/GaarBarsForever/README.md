@@ -11,7 +11,8 @@ Blizzard's own action buttons easier to read: a red icon when the action is out 
 icon when you lack the mana, energy or rage, big cooldown numbers, short hotkey labels, and macro
 names you can switch off, plus flyouts: named groups of up to 12 spells, items or macros, each
 carried on your bars by a macro of its own, that open from the button and cast with 1-9, 0, -, =
-(made with the + on a button or in the flyout editor, `/gbars flyouts`). Every part can be switched on or off on its own. It needs GaarForever, the family hub, and no other addon or library, and it is not part of the Gaar suite.
+(made with the + on a button or in the flyout editor, `/gbars flyouts`), and for druids: leave a
+form automatically out of combat and a bear form lock in combat (see [Druid forms](#druid-forms)). Every part can be switched on or off on its own. It needs GaarForever, the family hub, and no other addon or library, and it is not part of the Gaar suite.
 
 ## What it does
 
@@ -27,6 +28,8 @@ carried on your bars by a macro of its own, that open from the button and cast w
 | `bookMissingTab` | on | A square icon tab of its own in the spellbook's bottom-left corner, level with the page arrows, in the look of Forever's category icon tabs (a book with a green arrow, the number of entries on it, a glow while open; click it again to go back); tooltip **Missing from bars**. It opens one list, over the spell pages and in the same look (icon frame, name, `Rank 3`, the same grid and paging), of every known, castable, non-passive spell that is on no action bar (**Not on your bars**) or only at a lower rank than the one you know (**Bar has Rank 2 · Rank 3 known**). Hover for the spell tooltip, drag a spell onto a bar, click it to cast. Clicking any Blizzard tab, What's Training?'s **?** tab, the search box or closing the book closes the list; opening the list closes What's Training?'s page. The list never covers the category tab row. Empty: *All your spells are on your bars at their highest rank.* Auto Attack, Auto Shot and Shoot are left out. Opening it is refused in combat; an open list stays as it is in combat and updates afterwards. While the list is open only this tab looks selected: Blizzard's selected category tab is covered by a stand-in of ours (the book's own background, clipped to that tab, under a copy of the tab in its plain look with its icon; click it to go back), the way What's Training? does it; picking any Blizzard tab removes it. Blizzard's own pulsing *not on your action bars* glow on a spellbook icon is hidden for a spell the addon finds on your bars through a flyout or a macro (Blizzard's check cannot see into those), so the book and this list agree |
 | `bookFrame` | off | The orange frames on spellbook icons that are not about missing spells: the low-rank ring on the book's own entries (from `lowRankWarn`; the ring on the bar buttons stays) and Blizzard's rotation helper frame (`AssistedCombatIconCover`, the spells of the assisted combat rotation). Off hides both in the spellbook; `/gbars bookframe on` shows them |
 | `flyouts` | on | Flyouts on any action button, see [Flyouts](#flyouts) below. `/gbars flyout on\|off`; `/gbars flyouts` (the editor); `/gbars flyout dir up\|down\|left\|right` (default up); `/gbars flyout samekey on\|off` (default on) |
+| `formUnshift` | on | Druids only. **Leave form automatically (out of combat):** in a form, a bar button whose spell, item or mount the form does not allow leaves the form and does it in the same press, mouse or key. Inert in combat. See [Druid forms](#druid-forms). `/gbars unshift on\|off` |
+| `formBearLock` | on | Druids only. **Bear form lock in combat (press twice to leave):** in combat in Bear / Dire Bear Form, Bear Form again or another form is held back once with *Press again to leave Bear Form*. See [Druid forms](#druid-forms). `/gbars bearlock on\|off` |
 
 - **Order.** Out of range wins over no mana. When neither applies, the icon gets its normal
   colour back.
@@ -127,6 +130,58 @@ spell.
   anything that changes in combat waits for `PLAYER_REGEN_ENABLED`. Blizzard's buttons keep their own attributes, scripts
   and bindings.
 
+## Druid forms
+
+Since 1.7.0, for druids only (other classes get no frames and no menu entries). Both parts are
+`Forms.lua`; both work through overlays of the addon's own (`SecureActionButtonTemplate`) over
+Blizzard's buttons, so Blizzard's buttons keep their own attributes, scripts and bindings, and with
+no overlay shown the bars are exactly Blizzard's.
+
+- **Leave form automatically (out of combat)** (`formUnshift`, `/gbars unshift on|off`, default
+  on). While you are in Bear, Dire Bear, Cat, Travel, Aquatic or Moonkin Form and out of combat,
+  pressing a bar button (mouse or its key) whose action the form does not allow leaves the form
+  and does the action in the same press: the overlay runs `/cancelform` then `/cast <spell>(Rank N)`
+  (the button's own rank), `/use item:<id>` or `/cast <mount>`. Which actions:
+  - only spells, items and mounts; never macros (flyout macros included), never the form spells;
+  - mounts: always;
+  - druid caster-only spells by name (Healing Touch, Regrowth, Rejuvenation, Tranquility, Rebirth,
+    Swiftmend, Mark / Gift of the Wild, Thorns, Innervate, Remove Curse, Cure / Abolish Poison,
+    Wrath, Moonfire, Starfire, Insect Swarm, Hurricane, Entangling Roots, Nature's Grasp,
+    Hibernate, Soothe Animal, Faerie Fire, Teleport: Moonglade): always in Bear, Cat, Travel and
+    Aquatic Form; in Moonkin Form only the healing / buff ones (Moonkin may cast Balance spells);
+  - anything else only when the client says it is not usable now (and not for lack of mana) and
+    the addon has seen the same action usable in caster form (remembered per character in
+    `GaarBarsForeverCharDB.formCasterOK`). So a cat ability on the bear bar is left alone, and so
+    is a potion you can drink in a form.
+  In combat these overlays are hidden by a state driver, so the Blizzard button underneath works
+  exactly as always.
+- **Bear form lock in combat (press twice to leave)** (`formBearLock`, `/gbars bearlock on|off`,
+  default on). In combat and in Bear or Dire Bear Form, a press that would take you out of bear -
+  Bear Form again, or Cat, Travel, Aquatic or Moonkin Form on any action bar or the stance bar,
+  mouse or key - is held back once and a centred *Press again to leave Bear Form* shows. The next
+  press of the same button goes through. Pressing another such button arms that one instead;
+  leaving combat or bear, or the bar paging, disarms. If the game's secure code has a clock
+  (`/gbars formdebug` says), the second press must come within 1.5 seconds; without one it is
+  simply the next press of that button, whenever it comes (addon code may not change secure
+  state in combat, so it cannot time it out). Out of combat, or in any other form, nothing is
+  held back.
+- **What cannot be blocked:** right-clicking the Bear Form buff off, a `/cancelform` or
+  `/cancelaura` macro, your own macros that cast a form, another addon's buttons.
+- **How.** A secure header with two state drivers: the main bar's page (the same conditions as
+  the flyouts) and the mode, `[combat,form:<bear>] lock; [combat] off; [form] un; off` (the bear
+  index is found out of combat from the stance bar, spell 5487 / 9634 or the name). On every
+  change a restricted snippet sets each overlay up: `un` = macro text for the slot its button
+  shows, `lock` = `type action` for a slot holding a form spell (stance bar: the form's spell;
+  Bear itself `/cancelform`), otherwise hidden. A shown overlay also takes the Blizzard button's
+  keys as override bindings, so keys are covered. Its click is wrapped
+  (`SecureHandlerWrapScript`): in `lock` the first press is cancelled and arms it. A flyout
+  overlay and these never show on the same slot (flyouts are macros). Everything is built out of
+  combat; changes in combat wait for the fight to end.
+- `/gbars formdebug`: class, the forms and their indexes, the form now, the bear index, both
+  switches, combat, the mode and page, the mode driver, the paging check, whether the secure code
+  has a clock, the overlays per feature and on which buttons, the ones shown now with their key
+  overrides, the armed button, why each slot does or does not leave the form, and the last error.
+
 ## How it works
 
 - **A ticker of its own** (5 times a second, visible buttons only) reads `IsUsableAction`,
@@ -186,6 +241,9 @@ one checked first:
 | `/gbars flyouts` | Open (or close) the flyout editor |
 | `/gbars flyout dir up\|down\|left\|right` | Which way flyouts open (all of them; default up) |
 | `/gbars flyout samekey on\|off` | The button's key again while its flyout is open: casts entry 1 (on, default) or closes it (off) |
+| `/gbars unshift on\|off` (or `formUnshift`) | Druids: leave form automatically (out of combat) |
+| `/gbars bearlock on\|off` (or `formBearLock`) | Druids: bear form lock in combat (press twice to leave) |
+| `/gbars formdebug` | Druids: forms, bear index, form overlays per feature and their buttons, keybind overrides, combat, armed state, restricted timer |
 | `/gbars status` | Version, the switches, the buttons handled (action, stance, pet), the hooks found and the ones this client lacks, the secret answers counted, which secret-safe setters and cooldown APIs exist, `countdownForCooldowns`, the client countdown formatter, the missing tab (spells not on a bar, spells on a bar at a lower rank, whether the tab is anchored, the last error), the spellbook marks (whether the rotation helper frame is hidden, and on how many icons each of Blizzard's two marks is hidden now), the flyouts (saved, on bars and the slots holding their macros, buttons with an overlay and how many of them are shown now, direction, what the same key does, the 1.5 conversion's result, whether the main bar's paging matches, and on how many shown overlays right-click casts entry 1) and the last error caught |
 
 A feature command with no `on`/`off` toggles it. `/gaarbarsforever` works as well as `/gbars`.

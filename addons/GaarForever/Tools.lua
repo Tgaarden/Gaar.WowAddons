@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.153"] = "notes for GaarMerchantForever 1.8.0: new - the AH flip line also on bag/bank/mail item tooltips (buy price = what you paid, else the last vendor price seen) and a green/red tooltip border for flips (/gmerch flipbags, flipborder, flipdebug)",
         ["3.2.152"] = "notes for GaarMerchantForever 1.7.0: new - remembers what you paid at vendors (shared by all your characters) and the Auction House sell panel shows Bought for / vs cost, warns when you sell below it; item tooltips get a Paid line (/gmerch cost, costtip, costs)",
         ["3.2.151"] = "notes for GaarMerchantForever 1.6.0: new - hover an item in the vendor window and the tooltip shows an AH flip line: Auctionator price x (1 - AH cut) - vendor buy price per item, green when buying here and selling on the AH pays, red when it loses (/gmerch flip on|off; Auctionator optional)",
         ["3.2.150"] = "notes for GaarBarsForever 1.7.1: fix - the bear form lock in combat now also holds back caster spells (Healing Touch, Rejuvenation, ...), items that need caster form and mounts, which this client casts by leaving Bear Form itself: press twice; Maul, potions and other bear-usable actions are untouched",

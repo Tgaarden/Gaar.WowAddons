@@ -137,6 +137,7 @@ local function AddLine(tt, text, c)
     if LastLineText(tt) == text then return end -- already added for this tooltip fill
     tt:AddLine(text, c[1], c[2], c[3])
     tt:Show() -- resize
+    return true
 end
 
 local function OnMerchantItem(tt, index)
@@ -159,8 +160,13 @@ local function OnMerchantItem(tt, index)
     local text = "AH flip: " .. sign .. Money(math.abs(diff))
         .. " |cff999999(AH " .. Money(ah) .. " - " .. string.format("%g", rate * 100) .. "% - vendor "
         .. Money(math.floor(buy + 0.5)) .. ")|r"
-    AddLine(tt, text, diff > 0 and GREEN or (diff < 0 and RED or GREY))
+    if AddLine(tt, text, diff > 0 and GREEN or (diff < 0 and RED or GREY)) and Flip.ShowBorder then
+        Flip.ShowBorder(tt, diff) -- BagFlip.lua: own coloured border
+    end
 end
+
+-- Shared with BagFlip.lua (item tooltips outside the vendor window)
+Flip.Api, Flip.AhPrice, Flip.Rate, Flip.Money = Api, AhPrice, Rate, Money
 
 if type(_G.hooksecurefunc) == "function" and _G.GameTooltip and _G.GameTooltip.SetMerchantItem then
     _G.hooksecurefunc(_G.GameTooltip, "SetMerchantItem", function(tt, index)

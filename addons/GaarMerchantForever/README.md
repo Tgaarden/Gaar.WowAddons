@@ -39,13 +39,15 @@ Right-click the merchant window's round portrait (top-left) to open this addon's
 - **Merchant: AH flip line** (`ahFlip`, on by default, since 1.6.0; `/gmerch flip on|off`; needs the optional Auctionator addon). Hover an item in the vendor window and the tooltip gets `AH flip: +1s 23c` (green, profit) or `AH flip: -1s 96c` (red, loss), grey `(AH price - cut - vendor price)` after it: Auctionator's per-item auction price minus the AH cut (5%, 15% at neutral AHs) minus the vendor's buy price per item. Items bought with currency/items or with price 0 get no line; Auctionator loaded but no price gives grey `AH flip: no auction data`; without Auctionator nothing is added.
 - **AH sell: compare with what you paid** (`ahCost`, on by default, since 1.7.0; `/gmerch cost on|off`; needs `ahProfit`). Every vendor purchase is remembered account-wide (see below). When the item you are about to auction has a recorded price, the right column gets `Bought for` (price paid per item x quantity) and `vs cost` (Real profit minus that; green +, red -, grey `same`). When `vs cost` is negative, Real profit turns red and the grey note becomes a red `Selling below what you paid!`.
 - **Tooltip: show what you paid** (`costTip`, on by default, since 1.7.0; `/gmerch costtip on|off`). Item tooltips (bags, etc.) get a grey `Paid: 20s (vendor, Char-Realm)` line when a cost is recorded.
+- **Tooltip: AH flip in bags** (`bagFlip`, on by default, since 1.8.0; `/gmerch flipbags on|off`; needs Auctionator). The same `AH flip: +1s 23c (AH x - 5% - paid y)` line on item tooltips outside the vendor window (bags, bank, mail ...), per single item. The buy price is what you paid (recorded purchases, label `paid`), else the last vendor buy price seen (label `vendor`; cached account-wide in `GaarMerchantForeverCostDB.vendorBuy[itemID] = { price, t }` whenever a merchant window is open, extended-cost and price 0 items skipped). Items no vendor you visited sells (loot) get no line. `/gmerch flipdebug <itemID>` prints AH price, paid, cached vendor price, source and difference.
+- **Tooltip flip border** (`flipBorder`, on by default, since 1.8.0; `/gmerch flipborder on|off`). A tooltip with an AH flip line (vendor or bag) gets its own 2 px border, green when the flip is positive, red when negative (none at 0). It is a separate overlay frame; Blizzard's tooltip border is not touched.
 - **How purchases are recorded.** `BuyMerchantItem` (and `C_MerchantFrame.BuyItem` when the client has it) is hooked with `hooksecurefunc`; the price per item (price / stack size) is read from the merchant, and the purchase is only stored once the bag count of the item has really risen (or, without `GetItemCount`, your money dropped by about the cost) within 6 seconds. Items with an extended cost (currency/items) or price 0 are skipped. The price is a weighted running average over the last 200 units, so old prices fade.
 - **Master switch.** `/gmerch off` turns all of the above off (`/gmerch sell` still works).
 
 Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk`,
-`sellJunkConfirm`, `autoRepair`, `guildRepair`, `summary`, `ahProfit`, `ahFlip`, `ahCost`, `costTip`.
+`sellJunkConfirm`, `autoRepair`, `guildRepair`, `summary`, `ahProfit`, `ahFlip`, `ahCost`, `costTip`, `bagFlip`, `flipBorder`.
 
-Recorded vendor prices are saved account-wide, shared by all characters, in a separate SavedVariables table `GaarMerchantForeverCostDB` (`costs[itemID] = { paid, n, t, by }`).
+Recorded vendor prices are saved account-wide, shared by all characters, in a separate SavedVariables table `GaarMerchantForeverCostDB` (`costs[itemID] = { paid, n, t, by }`, and `vendorBuy[itemID] = { price, t }`).
 
 ## Commands
 
@@ -64,6 +66,9 @@ Recorded vendor prices are saved account-wide, shared by all characters, in a se
 | `/gmerch ahvendor on\|off` | Vendor comparison under the AH net profit (`ahVendor`) |
 | `/gmerch cost on\|off` | AH sell panel: Bought for / vs cost (`ahCost`) |
 | `/gmerch costtip on\|off` | item tooltip Paid line (`costTip`) |
+| `/gmerch flipbags on\|off` | AH flip line on bag/bank/mail tooltips (`bagFlip`) |
+| `/gmerch flipborder on\|off` | green/red tooltip border (`flipBorder`) |
+| `/gmerch flipdebug <itemID>` | AH price, paid, vendor cache, source, diff |
 | `/gmerch costs` | the 20 latest recorded vendor prices, with who bought |
 | `/gmerch costs reset` | clear all recorded prices |
 | `/gmerch costs forget <itemID>` | forget one item's price |

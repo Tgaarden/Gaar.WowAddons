@@ -332,11 +332,11 @@ local lastProfitText
 local dirty, acc = true, 0
 local INTERVAL = 0.2
 local COL_W, GAP = 105, 4
-local ROW_H = 12 -- compact: 6 rows + the grey note fit in the ~150px below the button
+local ROW_H = 11 -- compact: 6 rows + the grey note fit in the ~150px below the button
 
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
-    panel:SetSize(COL_W * 2 + GAP, ROW_H * 6 + 16)
+    panel:SetSize(COL_W * 2 + GAP, ROW_H * 6 + 12)
     panel:Hide()
     rows = {}
     for i = 1, 6 do
@@ -378,7 +378,7 @@ function Auction.Refresh()
     if anchoredTo ~= info.button or panel:GetParent() ~= info.frame then
         panel:SetParent(info.frame)
         panel:ClearAllPoints()
-        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -10)
+        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -2)
         anchoredTo = info.button
     end
     -- re-applied every refresh: Blizzard re-levels its children on show
@@ -423,7 +423,7 @@ function Auction.Refresh()
     lastProfitText = rows[4].v:GetText()
     note:ClearAllPoints()
     note:SetPoint("TOP", panel, "TOP", 0, -nrows * ROW_H - 2)
-    panel:SetHeight(nrows * ROW_H + 16)
+    panel:SetHeight(nrows * ROW_H + 12)
     if dep > 0 then note:Show() else note:Hide() end
     panel:Show()
 end

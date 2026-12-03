@@ -5,7 +5,10 @@
       AH cut (5%):     -70c
       You receive:     13s 27c
       Deposit back:    +1s 20c
-      Real profit:     13s 27c        (+ a grey note "Deposit is lost if it doesn't sell")
+      Real profit:     13s 27c
+      Vendor value:    1s 20c         (since 1.4.0: vendor price per item x quantity)
+      vs vendor:       +12s 7c        (green + / red - / grey "same"; Real profit - Vendor value)
+      (+ a grey note "Deposit is lost if it doesn't sell")
 
   Cut rule (one place, NetProfit): cut = floor(total * rate + 0.5), i.e. rounded to the nearest copper,
   half up. receive = total - cut. The deposit is returned when the auction sells, so it nets to zero:
@@ -20,7 +23,11 @@
   (AuctionsCreateAuctionButton, BuyoutPrice / StartPrice) when that is what exists. Taint: only our own
   frame and FontStrings are created; Blizzard frames are only read, hooksecurefunc'd (the hook just marks
   our frame dirty) and used as anchors. A secret value is never compared: it counts as no value.
-  Switch: GaarMerchantForeverDB.ahProfit (default on), /gmerch ahprofit on|off, /gmerch ahdebug.
+  Vendor comparison: the item comes from our SetItem hook (itemLocation), else sellFrame:GetItem(), else
+  sellFrame.ItemDisplay; sell price = 11th return of C_Item.GetItemInfo / GetItemInfo (requested and
+  refreshed on GET_ITEM_INFO_RECEIVED when not cached yet). Price 0 = "can't vendor", no comparison line.
+  Switches: GaarMerchantForeverDB.ahProfit (default on), .ahVendor (default on, needs ahProfit),
+  /gmerch ahprofit on|off, /gmerch ahvendor on|off, /gmerch ahdebug.
 ]]
 
 local _G = _G
@@ -40,6 +47,16 @@ function Auction.NetProfit(total, deposit, rate)
     local receive = total - cut
     -- the deposit comes back when it sells, so it nets to zero against the profit
     return cut, receive, receive, deposit
+end
+
+-- Pure: vs the vendor. perItem = vendor sell price of one item, qty = stack being auctioned.
+-- Returns vendorTotal, diff (profit - vendorTotal); nil when the item can't be vendored (price missing / 0).
+function Auction.VendorDiff(profit, perItem, qty)
+    if type(perItem) ~= "number" or perItem ~= perItem or perItem <= 0 then return nil end
+    if type(profit) ~= "number" or profit ~= profit then return nil end
+    qty = (type(qty) == "number" and qty >= 1) and math.floor(qty) or 1
+    local total = math.floor(perItem) * qty
+    return total, math.floor(profit) - total
 end
 
 if type(_G.CreateFrame) ~= "function" then return end -- headless test: only the pure part
@@ -64,6 +81,11 @@ end
 local function On()
     local db = _G.GaarMerchantForeverDB
     return type(db) == "table" and db.enabled ~= false and db.ahProfit ~= false
+end
+
+local function VendorOn()
+    local db = _G.GaarMerchantForeverDB
+    return On() and type(db) == "table" and db.ahVendor ~= false
 end
 
 local function Money(copper)
@@ -167,6 +189,10 @@ local function ReadClassic()
     local dm = _G.AuctionsDepositMoneyFrame
     local dep = type(dm) == "table" and Num(dm.staticMoney)
     info.deposit = dep or nil
+    if type(_G.GetAuctionSellItemInfo) == "function" then
+        local ok, _, _, count = pcall(_G.GetAuctionSellItemInfo)
+        info.qty = ok and Num(count) or nil
+    end
     return info
 end
 
@@ -188,6 +214,113 @@ local function Active()
     end
 end
 
+-- ---- the item being auctioned / its vendor price ------------------------------------------------------
+local stored = setmetatable({}, { __mode = "k" }) -- sell frame -> what its SetItem hook last received
+local requested = {}
+
+local function Call(obj, name, ...)
+    if type(obj) ~= "table" then return nil end
+    local f = obj[name]
+    if type(f) ~= "function" then return nil end
+    local ok, a = pcall(f, obj, ...)
+    if ok then return Plain(a) end
+    return nil
+end
+
+-- value (ItemLocation table / item link / itemID) -> id, link
+local function FromValue(v)
+    v = Plain(v)
+    if type(v) == "number" and v > 0 then return v, nil end
+    if type(v) == "string" and v ~= "" then
+        return tonumber(v:match("item:(%d+)")), v
+    end
+    if type(v) == "table" then
+        local C = _G.C_Item
+        if type(C) == "table" then
+            if type(C.DoesItemExist) == "function" then
+                local ok, ex = pcall(C.DoesItemExist, v)
+                if ok and ex == false then return nil end
+            end
+            local id, link
+            if type(C.GetItemID) == "function" then
+                local ok, r = pcall(C.GetItemID, v); id = ok and Num(r) or nil
+            end
+            if type(C.GetItemLink) == "function" then
+                local ok, r = pcall(C.GetItemLink, v); link = ok and Str(r) or nil
+            end
+            if id or link then return id or tonumber((link or ""):match("item:(%d+)")), link end
+        end
+        local lid, llink = Num(Call(v, "GetItemID")), Str(Call(v, "GetItemLink"))
+        if lid or llink then return lid, llink end
+    end
+end
+
+-- -> id, link, source ("SetItem hook" / "GetItem()" / "ItemDisplay" / "classic sell slot")
+function Auction.ResolveItem(kind, sf)
+    if kind == "classic" then
+        if type(_G.GetAuctionSellItemInfo) == "function" then
+            local ok, name = pcall(_G.GetAuctionSellItemInfo)
+            name = ok and Str(name)
+            if name and type(_G.GetItemInfo) == "function" then
+                local ok2, _, link = pcall(_G.GetItemInfo, name)
+                link = ok2 and Str(link)
+                if link then return tonumber(link:match("item:(%d+)")), link, "classic sell slot" end
+            end
+        end
+        return nil
+    end
+    local id, link = FromValue(stored[sf])
+    if id or link then return id, link, "SetItem hook" end
+    id, link = FromValue(Call(sf, "GetItem"))
+    if id or link then return id, link, "GetItem()" end
+    local d = type(sf) == "table" and sf.ItemDisplay
+    if type(d) == "table" then
+        id, link = FromValue(Call(d, "GetItemLink"))
+        if id or link then return id, link, "ItemDisplay:GetItemLink()" end
+        id, link = FromValue(Call(d, "GetItemLocation"))
+        if id or link then return id, link, "ItemDisplay:GetItemLocation()" end
+    end
+end
+
+-- vendor sell price of one item -> copper, or nil + "pending" / "unknown"
+local function SellPrice(id, link)
+    local fns = {}
+    if type(_G.C_Item) == "table" and type(_G.C_Item.GetItemInfo) == "function" then fns[#fns + 1] = _G.C_Item.GetItemInfo end
+    if type(_G.GetItemInfo) == "function" then fns[#fns + 1] = _G.GetItemInfo end
+    for _, fn in ipairs(fns) do
+        for _, arg in ipairs({ link or false, id or false }) do
+            if arg then
+                local ok, r1, _, _, _, _, _, _, _, _, _, price = pcall(fn, arg)
+                if ok then
+                    if type(r1) == "table" then price = r1.sellPrice end
+                    price = Num(price)
+                    if price then return price end
+                end
+            end
+        end
+    end
+    if id and not requested[id] then
+        requested[id] = true
+        local C = _G.C_Item
+        if type(C) == "table" and type(C.RequestLoadItemDataByID) == "function" then pcall(C.RequestLoadItemDataByID, id) end
+    end
+    return nil, id and "pending" or "unknown"
+end
+
+-- -> { id, link, source, per, total, diff, status = "ok" | "novendor" | "pending" | "noitem" }
+function Auction.Vendor(info, profit)
+    local id, link, source = Auction.ResolveItem(info.kind, info.frame)
+    local v = { id = id, link = link, source = source }
+    if not (id or link) then v.status = "noitem"; return v end
+    local per, why = SellPrice(id, link)
+    if not per then v.status = why or "pending"; return v end
+    v.per = per
+    if per <= 0 then v.status = "novendor"; return v end
+    v.total, v.diff = Auction.VendorDiff(profit, per, info.qty)
+    v.status = v.total and "ok" or "novendor"
+    return v
+end
+
 -- ---- our frame ---------------------------------------------------------------------------------
 -- Root cause of 1.3.0 showing nothing: Refresh() was only driven by the OnUpdate of our own panel, but the
 -- panel was created (and shown) inside Refresh() - so it never ran. The driver is now the always-shown
@@ -199,30 +332,32 @@ local lastProfitText
 local dirty, acc = true, 0
 local INTERVAL = 0.2
 local COL_W, GAP = 105, 4
+local ROW_H = 12 -- compact: 6 rows + the grey note fit in the ~150px below the button
 
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
-    panel:SetSize(COL_W * 2 + GAP, 70)
+    panel:SetSize(COL_W * 2 + GAP, ROW_H * 6 + 16)
     panel:Hide()
     rows = {}
-    for i = 1, 4 do
+    for i = 1, 6 do
         local l = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         l:SetWidth(COL_W)
         l:SetJustifyH("RIGHT")
         local v = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         v:SetWidth(COL_W)
         v:SetJustifyH("LEFT")
-        l:SetPoint("TOPRIGHT", panel, "TOP", -GAP / 2, -(i - 1) * 13)
-        v:SetPoint("TOPLEFT", panel, "TOP", GAP / 2, -(i - 1) * 13)
+        l:SetPoint("TOPRIGHT", panel, "TOP", -GAP / 2, -(i - 1) * ROW_H)
+        v:SetPoint("TOPLEFT", panel, "TOP", GAP / 2, -(i - 1) * ROW_H)
         rows[i] = { l = l, v = v }
     end
     note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    note:SetPoint("TOP", panel, "TOP", 0, -4 * 13 - 2)
     note:SetJustifyH("CENTER")
     note:SetText("|cff9d9d9dDeposit is lost if it doesn't sell|r")
 end
 
 local function Hide() if panel then panel:Hide() end end
+
+function Auction.PanelRows() return rows, note, panel end -- for the tests
 
 function Auction.Read()
     local kind, sf, btn, root = Active()
@@ -257,17 +392,38 @@ function Auction.Refresh()
         { "AH cut (" .. pct .. "%):", "|cffff6060-|r" .. Money(cut) },
         { "You receive:", Money(receive) },
         { "Deposit back:", dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) },
-        { "Real profit:", Money(profit) },
+        { "|cffffd100Real profit:|r", "|cffffd100" .. Money(profit) .. "|r" },
     }
+    local nrows = 4
+    if VendorOn() then
+        local v = Auction.Vendor(info, profit)
+        if v.status == "ok" then
+            lines[5] = { "Vendor value:", Money(v.total) }
+            local d = v.diff
+            lines[6] = { "vs vendor:", d > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(d) .. "|r")
+                or d < 0 and ("|cffff6060-|r" .. Money(-d)) or "|cff9d9d9dsame|r" }
+            nrows = 6
+        elseif v.status == "novendor" then
+            lines[5] = { "Vendor value:", "\226\128\148  |cff9d9d9d(can't vendor)|r" }
+            nrows = 5
+        elseif v.status == "pending" then
+            lines[5] = { "Vendor value:", "|cff9d9d9d...|r" }
+            nrows = 5
+        end
+    end
     for i, r in ipairs(rows) do
-        r.l:SetText(lines[i][1])
-        r.v:SetText(lines[i][2])
-        if i == 4 then
-            r.l:SetText("|cffffd100" .. lines[i][1] .. "|r")
-            r.v:SetText("|cffffd100" .. Money(profit) .. "|r")
+        if lines[i] then
+            r.l:SetText(lines[i][1]); r.v:SetText(lines[i][2])
+            r.l:Show(); r.v:Show()
+        else
+            r.l:SetText(""); r.v:SetText("")
+            r.l:Hide(); r.v:Hide()
         end
     end
     lastProfitText = rows[4].v:GetText()
+    note:ClearAllPoints()
+    note:SetPoint("TOP", panel, "TOP", 0, -nrows * ROW_H - 2)
+    panel:SetHeight(nrows * ROW_H + 16)
     if dep > 0 then note:Show() else note:Hide() end
     panel:Show()
 end
@@ -284,6 +440,14 @@ function Auction.Debug(print)
         if ok and info then
             print("read: total=" .. tostring(info.total) .. " deposit=" .. tostring(info.deposit) .. " qty=" .. tostring(info.qty))
             print("getters: " .. table.concat(info.names, ", "))
+            local okv, v = pcall(Auction.Vendor, info, select(3, Auction.NetProfit(info.total, info.deposit, (CutRate()))))
+            if okv and v then
+                print("vendor compare option " .. (VendorOn() and "on" or "off") .. ": item id=" .. tostring(v.id) .. " link=" .. tostring(v.link)
+                    .. " from " .. tostring(v.source or "none") .. "; status " .. v.status)
+                print("  vendor per item=" .. tostring(v.per) .. " total=" .. tostring(v.total) .. " (qty " .. tostring(info.qty) .. ") diff=" .. tostring(v.diff))
+            else
+                print("vendor lookup failed: " .. tostring(v))
+            end
         else
             print("read failed: " .. tostring(info))
         end
@@ -334,6 +498,9 @@ local function HookAll()
             local sf = ah[key]
             if type(sf) == "table" and not hooked[sf] then
                 hooked[sf] = true
+                if type(sf.SetItem) == "function" then
+                    pcall(_G.hooksecurefunc, sf, "SetItem", function(_, loc) stored[sf] = loc end)
+                end
                 for _, n in ipairs(HOOK_NAMES) do
                     if type(sf[n]) == "function" then pcall(_G.hooksecurefunc, sf, n, Mark) end
                 end
@@ -354,6 +521,7 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("AUCTION_HOUSE_SHOW")
+ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 ev:RegisterEvent("ZONE_CHANGED")
 ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 -- the driver: this frame is always shown, so its OnUpdate runs even while the panel is hidden
@@ -367,6 +535,7 @@ ev:SetScript("OnUpdate", function(_, dt)
 end)
 ev:SetScript("OnEvent", function(_, event, arg1)
     pcall(function()
+        if event == "GET_ITEM_INFO_RECEIVED" then Mark(); return end
         if event == "ADDON_LOADED" and arg1 ~= "Blizzard_AuctionHouseUI" and arg1 ~= "Blizzard_AuctionUI" then return end
         HookAll()
         Mark()

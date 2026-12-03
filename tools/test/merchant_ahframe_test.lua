@@ -13,7 +13,7 @@ local function Frame(name, parent, level)
     function f:SetFrameLevel(l) self.level = l end
     function f:GetFrameStrata() return self.strata end
     function f:SetFrameStrata(s) self.strata = s end
-    function f:SetSize() end function f:SetWidth() end function f:ClearAllPoints() end function f:SetPoint() end
+    function f:SetSize() end function f:SetHeight(h) self.h = h end function f:SetWidth() end function f:ClearAllPoints() end function f:SetPoint() end
     function f:SetAlpha(a) self.alpha = a end function f:GetAlpha() return self.alpha end
     function f:GetWidth() return 1 end function f:GetHeight() return 1 end
     function f:GetTop() return 1 end function f:GetBottom() return 1 end function f:GetLeft() return 1 end
@@ -21,9 +21,9 @@ local function Frame(name, parent, level)
     function f:RegisterEvent() end
     function f:CreateFontString()
         local t = { text = "" }
-        function t:SetWidth() end function t:SetJustifyH() end function t:SetPoint() end
+        function t:SetWidth() end function t:ClearAllPoints() end function t:SetJustifyH() end function t:SetPoint() end
         function t:SetText(x) self.text = x end function t:GetText() return self.text end
-        function t:Show() end function t:Hide() end
+        function t:Show() self.shown = true end function t:Hide() self.shown = false end
         return t
     end
     return f
@@ -34,9 +34,18 @@ sf.PostButton = Frame("PostButton", sf, 12)
 sf.GetTotalPrice = function() return 1732 end
 sf.GetDepositAmount = function() return 240 end
 sf.GetQuantity = function() return 4 end
+sf.SetItem = function() end
+sf.ItemDisplay = Frame("ItemDisplay", sf, 11)
+_G.C_Item = { GetItemInfo = function() return "x", "l", 1, 1, 1, "t", "s", 1, "", 0, 30 end,
+    GetItemID = function() return 1234 end, GetItemLink = function() return "|cffffffff|Hitem:1234::::::::|h[X]|h|r" end,
+    DoesItemExist = function() return true end }
 ah.CommoditiesSellFrame = sf
 _G.AuctionHouseFrame = ah
 _G.GaarMerchantForeverDB = { enabled = true, ahProfit = true }
+local created = {}
+_G.hooksecurefunc = function(obj, name, fn)
+    local o = obj[name]; obj[name] = function(...) if o then o(...) end fn(...) end
+end
 _G.CreateFrame = function(_, name, parent) return Frame(name, parent, parent and parent:GetFrameLevel() + 1 or 1) end
 local evf
 local orig = _G.CreateFrame
@@ -57,4 +66,33 @@ for _, line in ipairs(out) do local lv = line:match("level=(%d+) %(sell frame (%
     if lv then local a, b, c = line:match("level=(%d+) %(sell frame (%d+), PostButton (%d+)%)"); panel = { tonumber(a), tonumber(b), tonumber(c) } end end
 check(panel and panel[1] > panel[2] and panel[1] > panel[3], "level above sell frame and PostButton")
 check(text:find("profit line=", 1, true) and not text:find("profit line=nil", 1, true), "profit text set")
+-- the SetItem hook supplies the item; vendor 30 x 4 = 120, profit 1645 -> +1525
+sf.SetItem(sf, { loc = true })
+evf.scripts.OnUpdate(evf, 0.5)
+out = {}
+_G.GaarMerchantForeverAuction.Debug(function(s) out[#out + 1] = s end)
+text = table.concat(out, "\n")
+check(text:find("from SetItem hook; status ok", 1, true), "item via SetItem hook:\n" .. text)
+check(text:find("vendor per item=30 total=120 (qty 4) diff=1525", 1, true), "vendor numbers:\n" .. text)
+local A = _G.GaarMerchantForeverAuction
+local function vis(i) local r = A.PanelRows(); return r[i].l.shown ~= false and r[i].l.text ~= "" end
+check(vis(5) and vis(6), "vendor rows shown with toggle on")
+check(A.PanelRows()[5].v.text:find("%S") and A.PanelRows()[6].v.text:find("+", 1, true), "vs vendor is a + line: " .. tostring(A.PanelRows()[6].v.text))
+_G.GaarMerchantForeverDB.ahVendor = false
+evf.scripts.OnUpdate(evf, 0.5)
+out = {}; _G.GaarMerchantForeverAuction.Debug(function(s) out[#out + 1] = s end)
+check(table.concat(out, "\n"):find("vendor compare option off", 1, true), "toggle off reported")
+check(not vis(5) and not vis(6), "vendor rows hidden with toggle off")
+check(vis(4), "profit row still shown with toggle off")
+_G.GaarMerchantForeverDB.ahVendor = true
+-- vendor price 0: can't vendor
+_G.C_Item.GetItemInfo = function() return "x", "l", 1, 1, 1, "t", "s", 1, "", 0, 0 end
+evf.scripts.OnUpdate(evf, 0.5)
+out = {}; _G.GaarMerchantForeverAuction.Debug(function(s) out[#out + 1] = s end)
+check(table.concat(out, "\n"):find("status novendor", 1, true), "novendor status")
+check(vis(5) and A.PanelRows()[5].v.text:find("can't vendor", 1, true) and not vis(6), "can't vendor row, no vs line")
+-- ahProfit off hides everything
+_G.GaarMerchantForeverDB.ahProfit = false
+evf.scripts.OnUpdate(evf, 0.5)
+check(not select(3, A.PanelRows()).shown, "ahProfit off hides the panel")
 if fails == 0 then print("merchant_ahframe_test: all passed") else os.exit(1) end

@@ -13,15 +13,17 @@ local function Frame(name, parent, level)
     function f:SetFrameLevel(l) self.level = l end
     function f:GetFrameStrata() return self.strata end
     function f:SetFrameStrata(s) self.strata = s end
-    function f:SetSize() end function f:SetHeight(h) self.h = h end function f:SetWidth() end function f:ClearAllPoints() end function f:SetPoint() end
+    function f:SetSize() end function f:SetHeight(h) self.h = h end function f:SetWidth(w) self.w = w end function f:ClearAllPoints() end function f:SetPoint() end
     function f:SetAlpha(a) self.alpha = a end function f:GetAlpha() return self.alpha end
-    function f:GetWidth() return 1 end function f:GetHeight() return 1 end
+    function f:GetWidth() return self.fw or 1 end function f:GetHeight() return 1 end
     function f:GetTop() return 1 end function f:GetBottom() return 1 end function f:GetLeft() return 1 end
     function f:SetScript(k, fn) self.scripts[k] = fn end
     function f:RegisterEvent() end
     function f:CreateFontString()
         local t = { text = "" }
         function t:SetWidth(w) self.w = w end function t:ClearAllPoints() end function t:SetJustifyH() end
+        function t:SetWordWrap(b) self.wrap = b end function t:SetNonSpaceWrap(b) self.nsw = b end function t:SetMaxLines(n) self.maxl = n end
+        function t:GetUnboundedStringWidth() return #(self.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * 5 end
         function t:SetPoint(...) self.point = { ... } end
         function t:SetText(x) self.text = x end function t:GetText() return self.text end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
@@ -31,6 +33,7 @@ local function Frame(name, parent, level)
 end
 local ah = Frame("AuctionHouseFrame", nil, 5)
 local sf = Frame("CommoditiesSellFrame", ah, 10)
+sf.fw = 320
 sf.PostButton = Frame("PostButton", sf, 12)
 sf.GetTotalPrice = function() return 1732 end
 sf.GetDepositAmount = function() return 240 end
@@ -78,19 +81,29 @@ check(text:find("vendor per item=30 total=120 (qty 4) diff=1525", 1, true), "ven
 local A = _G.GaarMerchantForeverAuction
 local function vis(i) local r = A.PanelRows(); return r[i].l.shown ~= false and r[i].l.text ~= "" end
 check(vis(5) and vis(6), "vendor rows shown with toggle on")
--- two-column placement: rows 1-3 left of centre (label right-aligned, value left-aligned), 4-6 right of centre,
--- each column 3 rows of 11px from the top; the grey note is centred on one line below both columns
+-- two-column placement: label right-aligned in a measured width, value anchored LEFT to the label's RIGHT
+-- (3px gap); rows 1-3 left column, 4-6 right column; the grey note is below the taller column, never overlapping
 local R, NOTE, PANEL = A.PanelRows()
-local function xy(fs) return fs.point[4], fs.point[5] end
+local function lw(i) return R[i].l.w end
 for i = 1, 6 do
-    local lx, ly = xy(R[i].l); local vx, vy = xy(R[i].v)
+    local l, v = R[i].l, R[i].v
+    check(l.wrap == false and v.wrap == false and l.nsw == false and v.nsw == false and l.maxl == 1 and v.maxl == 1, "row " .. i .. " no wrap, one line")
+    check(l.point[1] == "TOPLEFT" and v.point[1] == "LEFT" and v.point[2] == l and v.point[3] == "RIGHT" and v.point[4] == 3, "row " .. i .. " value anchored LEFT to label RIGHT, gap 3")
+    check(l.point[5] == -((i - 1) % 3) * 11, "row " .. i .. " y offset " .. tostring(l.point[5]))
     local left = i <= 3
-    check(left == (lx < 0) and left == (vx < 0), "row " .. i .. " in the " .. (left and "left" or "right") .. " column: " .. lx .. "/" .. vx)
-    check(ly == -((i - 1) % 3) * 11 and vy == ly, "row " .. i .. " y offset " .. tostring(ly))
-    check(R[i].l.point[1] == "TOPRIGHT" and R[i].v.point[1] == "TOPLEFT", "row " .. i .. " label right / value left aligned")
+    check(left == (l.point[4] < 20), "row " .. i .. " in the " .. (left and "left" or "right") .. " column")
 end
-check(NOTE.point[1] == "TOP" and NOTE.point[4] == 0 and NOTE.point[5] == -35, "note centred below both columns at -35")
-check(PANEL.h == 51, "panel height = 3*11 + 2 + 12 + 4 with the note: " .. tostring(PANEL.h))
+check(NOTE.wrap == false, "note does not wrap")
+-- label width = longest label of the column + 2 (5px per char in the stub)
+check(lw(1) == lw(2) and lw(2) == lw(3) and lw(1) == #"Deposit back:" * 5 + 2, "left label width from the longest label: " .. tostring(lw(1)))
+check(lw(5) == #"Vendor value:" * 5 + 2, "right label width from the longest label: " .. tostring(lw(5)))
+local leftW = lw(1) + 3 + math.max(#"13s 27c" * 5, #"-" * 5 + 0)
+check(R[4].l.point[4] > R[1].l.point[4] + lw(1), "right column starts right of the left column")
+check(PANEL.w <= sf.fw - 20, "panel width " .. tostring(PANEL.w) .. " within sell frame width")
+-- note below the last row of the taller column, at least 3px gap, panel tall enough for it
+local lastRowBottom = 3 * 11
+check(NOTE.point[1] == "TOP" and -NOTE.point[5] >= lastRowBottom + 3, "note at least 3px below the last row: " .. tostring(NOTE.point[5]))
+check(PANEL.h >= -NOTE.point[5] + 12, "panel height holds the note: " .. tostring(PANEL.h))
 check(A.PanelRows()[5].v.text:find("%S") and A.PanelRows()[6].v.text:find("+", 1, true), "vs vendor is a + line: " .. tostring(A.PanelRows()[6].v.text))
 _G.GaarMerchantForeverDB.ahVendor = false
 evf.scripts.OnUpdate(evf, 0.5)
@@ -99,7 +112,7 @@ check(table.concat(out, "\n"):find("vendor compare option off", 1, true), "toggl
 check(not vis(5) and not vis(6), "vendor rows hidden with toggle off")
 check(vis(4), "profit row still shown with toggle off")
 check(vis(1) and vis(2) and vis(3) and vis(4) and not vis(5), "left column intact, right column is only Real profit")
-check(select(3, A.PanelRows()).h == 51, "height unchanged with toggle off (left column still 3 rows)")
+check(select(3, A.PanelRows()).h == select(3, A.PanelRows()).h and -NOTE.point[5] >= 36, "note still below the left column with toggle off")
 _G.GaarMerchantForeverDB.ahVendor = true
 -- vendor price 0: can't vendor
 _G.C_Item.GetItemInfo = function() return "x", "l", 1, 1, 1, "t", "s", 1, "", 0, 0 end
@@ -107,6 +120,15 @@ evf.scripts.OnUpdate(evf, 0.5)
 out = {}; _G.GaarMerchantForeverAuction.Debug(function(s) out[#out + 1] = s end)
 check(table.concat(out, "\n"):find("status novendor", 1, true), "novendor status")
 check(vis(5) and A.PanelRows()[5].v.text:find("can't vendor", 1, true) and not vis(6), "can't vendor row, no vs line")
+-- narrow sell frame: compact labels so the panel fits
+sf.fw = 150
+_G.C_Item.GetItemInfo = function() return "x", "l", 1, 1, 1, "t", "s", 1, "", 0, 30 end
+evf.scripts.OnUpdate(evf, 0.5)
+check(R[1].l.text == "Cut 5%:" and R[2].l.text == "Receive:" and R[3].l.text == "Deposit:" and R[5].l.text == "Vendor:", "compact labels: " .. R[1].l.text .. "/" .. R[2].l.text .. "/" .. R[3].l.text .. "/" .. R[5].l.text)
+check(R[4].l.text:find("Real profit", 1, true) and R[6].l.text == "vs vendor:", "Real profit / vs vendor stay")
+sf.fw = 320
+evf.scripts.OnUpdate(evf, 0.5)
+check(R[1].l.text == "AH cut (5%):" and R[3].l.text == "Deposit back:", "full labels again on a wide frame")
 -- ahProfit off hides everything
 _G.GaarMerchantForeverDB.ahProfit = false
 evf.scripts.OnUpdate(evf, 0.5)

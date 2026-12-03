@@ -2,7 +2,7 @@
   GaarMerchantForever - AuctionProfit.lua: what an auction really nets, shown under the "Create Auction"
   button of the Auction House sell tab.
 
-      Two columns, centred under the button (since 1.4.1):
+      Two columns, centred under the button (since 1.4.1; widths measured, no wrapping, since 1.4.2):
 
       AH cut (5%):  -70c          | Real profit:  13s 27c
       You receive:  13s 27c       | Vendor value: 1s 20c    (since 1.4.0: vendor price per item x quantity)
@@ -333,36 +333,47 @@ local INTERVAL = 0.2
 -- Two columns side by side, centred under the Create Auction button: rows 1-3 (AH cut, You receive,
 -- Deposit back) on the left, rows 4-6 (Real profit, Vendor value, vs vendor) on the right. The grey
 -- deposit note sits on one line below both. Height = 3 rows * ROW_H + note line + padding.
-local PANEL_W, COL_W, GAP = 300, 150, 4
+-- Widths are measured from the real text at every refresh (labels / values never wrap, no fixed width):
+-- label width = longest label of the column + 2, value anchored LEFT to the label's RIGHT with 3px gap,
+-- column = label + 3 + longest value, panel = left column + COL_GAP + right column. If that is wider than
+-- the sell frame minus MARGIN, the compact label set is used.
+local COL_GAP, VAL_GAP, LABEL_PAD, MARGIN = 16, 3, 2, 20
 local ROW_H = 11
 local ROWS_PER_COL = 3
-local NOTE_H, PAD = 12, 4
+local NOTE_GAP, NOTE_H, PAD = 3, 12, 4
 
--- x (centre of the column) and y of row i (1..6)
-local function RowPos(i)
-    local cx = (i <= ROWS_PER_COL) and -COL_W / 2 or COL_W / 2
-    return cx, -((i - 1) % ROWS_PER_COL) * ROW_H
+local function NoWrap(fs)
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    if fs.SetNonSpaceWrap then fs:SetNonSpaceWrap(false) end
+    if fs.SetMaxLines then fs:SetMaxLines(1) end
+end
+
+local function TextW(fs)
+    local w
+    if fs.GetUnboundedStringWidth then w = fs:GetUnboundedStringWidth()
+    elseif fs.GetStringWidth then w = fs:GetStringWidth() end
+    w = Num(w)
+    if not w then w = #(fs:GetText() or "") * 5 end
+    return w
 end
 
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
-    panel:SetSize(PANEL_W, ROWS_PER_COL * ROW_H + 2 + NOTE_H + PAD)
+    panel:SetSize(300, ROWS_PER_COL * ROW_H + 2 + NOTE_H + PAD)
     panel:Hide()
     rows = {}
     for i = 1, 6 do
-        local cx, y = RowPos(i)
         local l = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        l:SetWidth(COL_W / 2 - GAP)
         l:SetJustifyH("RIGHT")
+        NoWrap(l)
         local v = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        v:SetWidth(COL_W / 2 - GAP)
         v:SetJustifyH("LEFT")
-        l:SetPoint("TOPRIGHT", panel, "TOP", cx - GAP / 2, y)
-        v:SetPoint("TOPLEFT", panel, "TOP", cx + GAP / 2, y)
+        NoWrap(v)
         rows[i] = { l = l, v = v }
     end
     note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     note:SetJustifyH("CENTER")
+    NoWrap(note)
     note:SetText("|cff9d9d9dDeposit is lost if it doesn't sell|r")
 end
 
@@ -399,28 +410,68 @@ function Auction.Refresh()
     panel:SetFrameLevel(lvl + 20)
     panel:SetAlpha(1)
     local pct = string.format("%g", math.floor(rate * 1000 + 0.5) / 10)
-    local lines = {
-        { "AH cut (" .. pct .. "%):", "|cffff6060-|r" .. Money(cut) },
-        { "You receive:", Money(receive) },
-        { "Deposit back:", dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) },
-        { "|cffffd100Real profit:|r", "|cffffd100" .. Money(profit) .. "|r" },
-    }
-    if VendorOn() then
-        local v = Auction.Vendor(info, profit)
-        if v.status == "ok" then
-            lines[5] = { "Vendor value:", Money(v.total) }
-            local d = v.diff
-            lines[6] = { "vs vendor:", d > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(d) .. "|r")
-                or d < 0 and ("|cffff6060-|r" .. Money(-d)) or "|cff9d9d9dsame|r" }
-        elseif v.status == "novendor" then
-            lines[5] = { "Vendor value:", "\226\128\148  |cff9d9d9d(can't vendor)|r" }
-        elseif v.status == "pending" then
-            lines[5] = { "Vendor value:", "|cff9d9d9d...|r" }
+    -- label = { full, compact }
+    local function lines_for()
+        local lines = {
+            { { "AH cut (" .. pct .. "%):", "Cut " .. pct .. "%:" }, "|cffff6060-|r" .. Money(cut) },
+            { { "You receive:", "Receive:" }, Money(receive) },
+            { { "Deposit back:", "Deposit:" }, dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) },
+            { { "|cffffd100Real profit:|r", "|cffffd100Real profit:|r" }, "|cffffd100" .. Money(profit) .. "|r" },
+        }
+        if VendorOn() then
+            local v = Auction.Vendor(info, profit)
+            local VL = { "Vendor value:", "Vendor:" }
+            if v.status == "ok" then
+                lines[5] = { VL, Money(v.total) }
+                local d = v.diff
+                lines[6] = { { "vs vendor:", "vs vendor:" }, d > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(d) .. "|r")
+                    or d < 0 and ("|cffff6060-|r" .. Money(-d)) or "|cff9d9d9dsame|r" }
+            elseif v.status == "novendor" then
+                lines[5] = { VL, "\226\128\148  |cff9d9d9d(can't vendor)|r" }
+            elseif v.status == "pending" then
+                lines[5] = { VL, "|cff9d9d9d...|r" }
+            end
         end
+        return lines
     end
+    local lines = lines_for()
+    local noteW = dep > 0 and TextW(note) or 0
+    local leftN, rightN = 0, 0
+    for i = 1, 6 do
+        if lines[i] then if i <= ROWS_PER_COL then leftN = leftN + 1 else rightN = rightN + 1 end end
+    end
+    local colW, panelW
+    local function layout(compact)
+        local maxL, maxV = { 0, 0 }, { 0, 0 }
+        for i, r in ipairs(rows) do
+            local ln = lines[i]
+            if ln then
+                r.l:SetText(ln[1][compact and 2 or 1]); r.v:SetText(ln[2])
+                local c = (i <= ROWS_PER_COL) and 1 or 2
+                maxL[c] = math.max(maxL[c], TextW(r.l))
+                maxV[c] = math.max(maxV[c], TextW(r.v))
+            end
+        end
+        colW = {}
+        for c = 1, 2 do colW[c] = (maxL[c] > 0) and (maxL[c] + LABEL_PAD + VAL_GAP + maxV[c]) or 0 end
+        panelW = colW[1] + ((colW[2] > 0) and (COL_GAP + colW[2]) or 0)
+        return maxL
+    end
+    local maxL = layout(false)
+    local fw = info.frame.GetWidth and Num(info.frame:GetWidth()) or nil
+    if fw and fw > 0 and panelW > fw - MARGIN then maxL = layout(true) end
+    local contentW = panelW
+    panelW = math.max(panelW, noteW)
+    local off = (panelW - contentW) / 2
     for i, r in ipairs(rows) do
-        if lines[i] then
-            r.l:SetText(lines[i][1]); r.v:SetText(lines[i][2])
+        local ln = lines[i]
+        if ln then
+            local c = (i <= ROWS_PER_COL) and 1 or 2
+            local x = off + ((c == 2) and (colW[1] + COL_GAP) or 0)
+            r.l:SetWidth(maxL[c] + LABEL_PAD)
+            r.l:ClearAllPoints(); r.v:ClearAllPoints()
+            r.l:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -((i - 1) % ROWS_PER_COL) * ROW_H)
+            r.v:SetPoint("LEFT", r.l, "RIGHT", VAL_GAP, 0)
             r.l:Show(); r.v:Show()
         else
             r.l:SetText(""); r.v:SetText("")
@@ -428,9 +479,11 @@ function Auction.Refresh()
         end
     end
     lastProfitText = rows[4].v:GetText()
+    local nrows = math.max(leftN, rightN)
     note:ClearAllPoints()
-    note:SetPoint("TOP", panel, "TOP", 0, -ROWS_PER_COL * ROW_H - 2)
-    panel:SetHeight(ROWS_PER_COL * ROW_H + PAD + (dep > 0 and (2 + NOTE_H) or 0))
+    note:SetPoint("TOP", panel, "TOP", 0, -(nrows * ROW_H + NOTE_GAP))
+    panel:SetWidth(panelW)
+    panel:SetHeight(nrows * ROW_H + PAD + (dep > 0 and (NOTE_GAP + NOTE_H) or 0))
     if dep > 0 then note:Show() else note:Hide() end
     panel:Show()
 end

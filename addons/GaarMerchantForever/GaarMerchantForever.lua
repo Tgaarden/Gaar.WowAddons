@@ -39,14 +39,14 @@ local _G = _G
 local ADDON_NAME = ...
 ADDON_NAME = ADDON_NAME or "GaarMerchantForever"
 local DOT = " \194\183 "
-local VERSION = "1.2.2"
+local VERSION = "1.3.0"
 
 local BATCH = 3               -- items sold per step
 local STEP = 0.2              -- seconds between steps
 local POPUP = "GAARMERCHANTFOREVER_CONFIRM"
 
 local DEFAULTS = { enabled = true, sellJunk = true, sellJunkConfirm = false,
-    autoRepair = true, guildRepair = false, summary = true }
+    autoRepair = true, guildRepair = false, summary = true, ahProfit = true }
 
 -- The switches /gmerch can flip, in menu order: saved key, what to type, label.
 local FEATURES = {
@@ -55,6 +55,7 @@ local FEATURES = {
     { key = "autoRepair", names = { "autorepair", "repair" }, label = "Auto repair" },
     { key = "guildRepair", names = { "guildrepair", "guild" }, label = "Repair from guild funds first" },
     { key = "summary", names = { "summary" }, label = "One-line summary" },
+    { key = "ahProfit", names = { "ahprofit", "ah" }, label = "AH sell: show net profit" },
 }
 
 local db                      -- GaarMerchantForeverDB, bound at ADDON_LOADED
@@ -398,6 +399,8 @@ local function PrintHelp()
     Print("/gmerch on | off - master switch (now " .. OnOff(Enabled()) .. ")")
     Print("/gmerch sell - sell the junk now (merchant must be open)")
     Print("/gmerch junk | confirm | repair | guild | summary on|off - one feature each")
+    Print("/gmerch ahprofit on|off - net profit under the Auction House Create Auction button")
+    Print("/gmerch ahdebug - which AH sell frame / getters were found, values, cut rate")
     Print("/gmerch status - settings and last result")
 end
 
@@ -431,6 +434,9 @@ local function OnSlash(msg)
             SellNow()
         elseif cmd == "status" then
             PrintStatus()
+        elseif cmd == "ahdebug" then
+            local dbg = _G.GaarMerchantForeverAuction and _G.GaarMerchantForeverAuction.Debug
+            if dbg then dbg(Print) else Print("AuctionProfit.lua not loaded.") end
         elseif FindFeature(cmd) then
             local f = FindFeature(cmd)
             if arg == "on" or arg == "off" then

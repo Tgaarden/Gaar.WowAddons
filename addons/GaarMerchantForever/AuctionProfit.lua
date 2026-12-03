@@ -1,0 +1,342 @@
+--[[
+  GaarMerchantForever - AuctionProfit.lua: what an auction really nets, shown under the "Create Auction"
+  button of the Auction House sell tab.
+
+      AH cut (5%):     -70c
+      You receive:     13s 27c
+      Deposit back:    +1s 20c
+      Real profit:     13s 27c        (+ a grey note "Deposit is lost if it doesn't sell")
+
+  Cut rule (one place, NetProfit): cut = floor(total * rate + 0.5), i.e. rounded to the nearest copper,
+  half up. receive = total - cut. The deposit is returned when the auction sells, so it nets to zero:
+  profit = receive (the deposit line is informational; the grey note says it is gone if the item does not sell).
+  Rate: 5% normally, 15% at the neutral auction houses (Booty Bay, Gadgetzan, Everlook). A client API
+  that reports the cut is used first when one exists (tried defensively); otherwise the zone / sub-zone
+  names decide.
+
+  Frames: the retail sell frames AuctionHouseFrame.ItemSellFrame and .CommoditiesSellFrame
+  (Blizzard_AuctionHouseUI, load-on-demand), read through their pure getters (every name is
+  type-checked and pcall'd; fallbacks read the price / quantity inputs); and the classic AuctionFrame
+  (AuctionsCreateAuctionButton, BuyoutPrice / StartPrice) when that is what exists. Taint: only our own
+  frame and FontStrings are created; Blizzard frames are only read, hooksecurefunc'd (the hook just marks
+  our frame dirty) and used as anchors. A secret value is never compared: it counts as no value.
+  Switch: GaarMerchantForeverDB.ahProfit (default on), /gmerch ahprofit on|off, /gmerch ahdebug.
+]]
+
+local _G = _G
+local Auction = {}
+_G.GaarMerchantForeverAuction = Auction
+
+local NEUTRAL_RATE, NORMAL_RATE = 0.15, 0.05
+
+-- Pure: copper in, copper out. total <= 0 (or not a number) -> nil (nothing to show).
+-- Returns cut, receive, profit, deposit.
+function Auction.NetProfit(total, deposit, rate)
+    if type(total) ~= "number" or total ~= total or total <= 0 then return nil end
+    deposit = (type(deposit) == "number" and deposit == deposit and deposit > 0) and math.floor(deposit) or 0
+    rate = (type(rate) == "number" and rate > 0 and rate < 1) and rate or NORMAL_RATE
+    total = math.floor(total)
+    local cut = math.floor(total * rate + 0.5)
+    local receive = total - cut
+    -- the deposit comes back when it sells, so it nets to zero against the profit
+    return cut, receive, receive, deposit
+end
+
+if type(_G.CreateFrame) ~= "function" then return end -- headless test: only the pure part
+
+local BF = _G.GaarForever
+local function Plain(v)
+    local f = _G.issecretvalue
+    if type(f) == "function" and f(v) then return nil end
+    return v
+end
+local function Num(v)
+    v = Plain(v)
+    if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
+    return v
+end
+local function Str(v)
+    v = Plain(v)
+    if type(v) ~= "string" or v == "" then return nil end
+    return v
+end
+
+local function On()
+    local db = _G.GaarMerchantForeverDB
+    return type(db) == "table" and db.enabled ~= false and db.ahProfit ~= false
+end
+
+local function Money(copper)
+    copper = math.floor(Num(copper) or 0)
+    local s
+    if type(_G.GetCoinTextureString) == "function" then
+        local ok, r = pcall(_G.GetCoinTextureString, copper)
+        if ok and type(r) == "string" and r ~= "" then s = r end
+    end
+    if s then return s end
+    if BF and type(BF.Coins) == "function" then return BF.Coins(copper) end
+    return copper .. "c"
+end
+
+-- ---- cut rate ------------------------------------------------------------------------------------
+local NEUTRAL_NAMES = { "booty bay", "gadgetzan", "everlook" }
+
+local function ZoneNames()
+    local out = {}
+    for _, fn in ipairs({ "GetRealZoneText", "GetZoneText", "GetSubZoneText", "GetMinimapZoneText" }) do
+        local f = _G[fn]
+        if type(f) == "function" then
+            local ok, r = pcall(f)
+            r = ok and Str(r)
+            if r then out[#out + 1] = r end
+        end
+    end
+    return out
+end
+
+local function IsNeutralZone()
+    for _, z in ipairs(ZoneNames()) do
+        local l = z:lower()
+        for _, n in ipairs(NEUTRAL_NAMES) do
+            if l:find(n, 1, true) then return true, z end
+        end
+    end
+    return false
+end
+
+-- API guess first (names unverified on this client), the zone names otherwise. -> rate, source
+local function CutRate()
+    local c = _G.C_AuctionHouse
+    if type(c) == "table" then
+        for _, name in ipairs({ "GetAuctionHouseCutRate", "GetCutRate", "GetAuctionCutRate" }) do
+            if type(c[name]) == "function" then
+                local ok, r = pcall(c[name])
+                r = ok and Num(r)
+                if r and r > 1 and r < 100 then r = r / 100 end
+                if r and r > 0 and r < 1 then return r, "C_AuctionHouse." .. name end
+            end
+        end
+    end
+    local neutral, z = IsNeutralZone()
+    if neutral then return NEUTRAL_RATE, "zone " .. tostring(z) end
+    return NORMAL_RATE, "default"
+end
+
+-- ---- reading the sell frames -----------------------------------------------------------------------
+local function Getter(obj, name, ...)
+    if type(obj) ~= "table" then return nil end
+    local f = obj[name]
+    if type(f) ~= "function" then return nil end
+    local ok, r = pcall(f, obj, ...)
+    if ok then return Num(r) end
+    return nil
+end
+
+local function ReadRetail(sf)
+    local info = { names = {} }
+    local function try(label, obj, name)
+        local v = Getter(obj, name)
+        info.names[#info.names + 1] = label .. "=" .. (v ~= nil and tostring(v) or "-")
+        return v
+    end
+    local qty = try("GetQuantity", sf, "GetQuantity") or try("QuantityInput:GetQuantity", sf.QuantityInput, "GetQuantity") or 1
+    local total = try("GetTotalPrice", sf, "GetTotalPrice")
+    if not total then
+        local unit = try("GetUnitPrice", sf, "GetUnitPrice") or try("GetPrice", sf, "GetPrice")
+            or try("PriceInput:GetAmount", sf.PriceInput, "GetAmount")
+        if unit then total = unit * math.max(qty, 1) end
+    end
+    local dep = try("GetDepositAmount", sf, "GetDepositAmount")
+        or (type(sf.Deposit) == "table" and try("Deposit.MoneyDisplayFrame:GetAmount", sf.Deposit.MoneyDisplayFrame, "GetAmount"))
+    info.total, info.deposit, info.qty = total, dep, qty
+    return info
+end
+
+local function ReadClassic()
+    local info = { names = {} }
+    local get = _G.MoneyInputFrame_GetCopper
+    if type(get) ~= "function" then return info end
+    local function copper(f)
+        if type(f) ~= "table" then return nil end
+        local ok, r = pcall(get, f)
+        return ok and Num(r) or nil
+    end
+    local buy, start = copper(_G.BuyoutPrice), copper(_G.StartPrice)
+    info.names[#info.names + 1] = "buyout=" .. tostring(buy) .. " start=" .. tostring(start)
+    info.total = (buy and buy > 0) and buy or start
+    local dm = _G.AuctionsDepositMoneyFrame
+    local dep = type(dm) == "table" and Num(dm.staticMoney)
+    info.deposit = dep or nil
+    return info
+end
+
+-- Which sell UI is up. -> kind ("item"/"commodities"/"classic"), frame, anchor button
+local function Active()
+    local ah = _G.AuctionHouseFrame
+    if type(ah) == "table" and type(ah.IsShown) == "function" and ah:IsShown() then
+        for _, key in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
+            local sf = ah[key]
+            if type(sf) == "table" and type(sf.IsShown) == "function" and sf:IsShown() and sf.PostButton then
+                return key, sf, sf.PostButton, ah
+            end
+        end
+    end
+    local af, btn = _G.AuctionFrame, _G.AuctionsCreateAuctionButton
+    local ac = _G.AuctionFrameAuctions
+    if type(af) == "table" and af:IsShown() and btn and type(ac) == "table" and ac:IsShown() then
+        return "classic", ac, btn, af
+    end
+end
+
+-- ---- our frame ---------------------------------------------------------------------------------
+local panel, rows, note
+local anchoredTo
+local dirty, acc = true, 0
+local INTERVAL = 0.2
+
+local function Build(parent)
+    panel = CreateFrame("Frame", nil, parent)
+    panel:SetSize(200, 70)
+    panel:Hide()
+    rows = {}
+    for i = 1, 4 do
+        local l = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        l:SetJustifyH("LEFT")
+        local v = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        v:SetJustifyH("RIGHT")
+        l:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -(i - 1) * 13)
+        v:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -(i - 1) * 13)
+        rows[i] = { l = l, v = v }
+    end
+    note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    note:SetJustifyH("LEFT")
+    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -4 * 13 - 2)
+    note:SetText("|cff9d9d9dDeposit is lost if it doesn't sell|r")
+    panel:SetScript("OnUpdate", function(_, dt)
+        acc = acc + dt
+        if dirty or acc >= INTERVAL then acc = 0; dirty = false; Auction.Refresh() end
+    end)
+end
+
+local function Hide() if panel then panel:Hide() end end
+
+function Auction.Read()
+    local kind, sf, btn, root = Active()
+    if not kind then return nil end
+    local info = (kind == "classic") and ReadClassic() or ReadRetail(sf)
+    info.kind, info.frame, info.button, info.root = kind, sf, btn, root
+    return info
+end
+
+function Auction.Refresh()
+    if not On() then Hide(); return end
+    local ok, info = pcall(Auction.Read)
+    if not ok or not info then Hide(); return end
+    local rate = CutRate()
+    local cut, receive, profit, dep = Auction.NetProfit(info.total, info.deposit, rate)
+    if not cut then Hide(); return end
+    if not panel then Build(info.root) end
+    if anchoredTo ~= info.button then
+        panel:SetParent(info.root)
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT", info.button, "BOTTOMLEFT", 2, -6)
+        panel:SetPoint("TOPRIGHT", info.button, "BOTTOMRIGHT", -2, -6)
+        panel:SetFrameLevel((info.button.GetFrameLevel and info.button:GetFrameLevel() or 1) + 1)
+        anchoredTo = info.button
+    end
+    local pct = string.format("%g", math.floor(rate * 1000 + 0.5) / 10)
+    local lines = {
+        { "AH cut (" .. pct .. "%):", "|cffff6060-|r" .. Money(cut) },
+        { "You receive:", Money(receive) },
+        { "Deposit back:", dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) },
+        { "Real profit:", Money(profit) },
+    }
+    for i, r in ipairs(rows) do
+        r.l:SetText(lines[i][1])
+        r.v:SetText(lines[i][2])
+        if i == 4 then
+            r.l:SetText("|cffffd100" .. lines[i][1] .. "|r")
+            r.v:SetText("|cffffd100" .. Money(profit) .. "|r")
+        end
+    end
+    if dep > 0 then note:Show() else note:Hide() end
+    panel:Show()
+end
+
+function Auction.Debug(print)
+    print = print or _G.print
+    local kind, sf = Active()
+    print("AH profit: option " .. (On() and "on" or "off") .. ", sell UI: " .. tostring(kind or "none found")
+        .. (_G.AuctionHouseFrame and "" or " (AuctionHouseFrame not loaded)"))
+    local rate, src = CutRate()
+    print("cut rate " .. rate * 100 .. "% from " .. src .. "; zones: " .. table.concat(ZoneNames(), " / "))
+    if kind then
+        local ok, info = pcall(Auction.Read)
+        if ok and info then
+            print("read: total=" .. tostring(info.total) .. " deposit=" .. tostring(info.deposit) .. " qty=" .. tostring(info.qty))
+            print("getters: " .. table.concat(info.names, ", "))
+        else
+            print("read failed: " .. tostring(info))
+        end
+    end
+    local sfs = {}
+    local ah = _G.AuctionHouseFrame
+    if type(ah) == "table" then
+        for _, k in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
+            local f = ah[k]
+            local have = {}
+            if type(f) == "table" then
+                for _, n in ipairs({ "GetQuantity", "GetUnitPrice", "GetPrice", "GetTotalPrice", "GetDepositAmount",
+                    "UpdateTotalPrice", "UpdatePostState", "SetItem", "OnDurationUpdated" }) do
+                    if type(f[n]) == "function" then have[#have + 1] = n end
+                end
+            end
+            sfs[#sfs + 1] = k .. ": " .. (type(f) == "table" and ("PostButton=" .. tostring(f.PostButton ~= nil) .. " methods " .. table.concat(have, ",")) or "missing")
+        end
+        print(table.concat(sfs, "; "))
+    end
+    print("classic AuctionFrame: " .. tostring(_G.AuctionFrame ~= nil))
+end
+
+-- ---- hooks and events -----------------------------------------------------------------------------
+local hooked = {}
+local HOOK_NAMES = { "UpdateTotalPrice", "UpdatePostState", "SetItem", "OnDurationUpdated", "UpdateDeposit", "SetQuantity" }
+local function Mark() dirty = true end
+
+local function HookAll()
+    local ah = _G.AuctionHouseFrame
+    if type(ah) == "table" and type(_G.hooksecurefunc) == "function" then
+        for _, key in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
+            local sf = ah[key]
+            if type(sf) == "table" and not hooked[sf] then
+                hooked[sf] = true
+                for _, n in ipairs(HOOK_NAMES) do
+                    if type(sf[n]) == "function" then pcall(_G.hooksecurefunc, sf, n, Mark) end
+                end
+                if type(sf.HookScript) == "function" then
+                    pcall(sf.HookScript, sf, "OnShow", Mark)
+                    pcall(sf.HookScript, sf, "OnHide", Mark)
+                end
+            end
+        end
+    end
+    local ac = _G.AuctionFrameAuctions
+    if type(ac) == "table" and not hooked[ac] and type(ac.HookScript) == "function" then
+        hooked[ac] = true
+        pcall(ac.HookScript, ac, "OnShow", Mark)
+    end
+end
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("ADDON_LOADED")
+ev:RegisterEvent("AUCTION_HOUSE_SHOW")
+ev:RegisterEvent("ZONE_CHANGED")
+ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+ev:SetScript("OnEvent", function(_, event, arg1)
+    pcall(function()
+        if event == "ADDON_LOADED" and arg1 ~= "Blizzard_AuctionHouseUI" and arg1 ~= "Blizzard_AuctionUI" then return end
+        HookAll()
+        Mark()
+    end)
+end)
+pcall(HookAll)

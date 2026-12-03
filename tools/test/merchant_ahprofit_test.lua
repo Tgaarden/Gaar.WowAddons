@@ -17,4 +17,11 @@ cut, rec, prof, dep = N(100, nil, nil)
 eq(cut, 5, "default rate 5%"); eq(dep, 0, "no deposit")
 cut = N(10, 0, 0.05); eq(cut, 1, "0.5c rounds half up")
 cut = N(9, 0, 0.05); eq(cut, 0, "0.45c rounds down")
+-- vendor diff
+local V = _G.GaarMerchantForeverAuction.VendorDiff
+local vt, d = V(1645, 30, 4); eq(vt, 120, "vendor total 30x4"); eq(d, 1525, "profit 1645 vs 120 = +1525")
+vt, d = V(100, 200, 1); eq(vt, 200, "vendor total"); eq(d, -100, "profit 100 vs 200 = -100")
+eq(V(100, 0, 1), nil, "vendor 0 -> no comparison"); eq(V(100, nil, 1), nil, "vendor nil -> no comparison")
+vt, d = V(120, 30, 4); eq(d, 0, "same")
+vt = V(50, 7, nil); eq(vt, 7, "qty defaults to 1")
 if fails == 0 then print("merchant_ahprofit_test: all passed") else os.exit(1) end

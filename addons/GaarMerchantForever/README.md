@@ -32,6 +32,7 @@ Right-click the merchant window's round portrait (top-left) to open this addon's
 - **Summary** (on by default). One chat line, e.g. `sold 12 junk items for 3s 40c; repaired for 1g 2s`, with coin icons like Blizzard's own loot lines (since 1.1.2; plain `1g 2s 3c` text if the client has no coin API).
   With it off, each part prints its own line.
 - **AH sell: show net profit** (`ahProfit`, on by default, since 1.3.0; 1.3.1 fixed it not showing, `/gmerch ahdebug` prints the frame state). Under the Auction House's Create Auction button (retail-style Sell tab; the classic Auctions tab too) it shows `AH cut (5%)`, `You receive`, `Deposit back` and a gold `Real profit` line, plus a grey note that the deposit is lost if the item does not sell. The cut is 5%, or 15% at the neutral auction houses (Booty Bay, Gadgetzan, Everlook, found from the zone name); rounded to the nearest copper. Hidden when no item is placed or the price is 0.
+- **AH sell: compare with vendor price** (`ahVendor`, on by default, since 1.4.0; needs `ahProfit`). Adds `Vendor value` (vendor sell price per item x quantity) and `vs vendor` (Real profit minus Vendor value: green `+` when the auction beats the vendor, red `-` when the vendor pays more, grey `same`). Items that cannot be vendored show `Vendor value: - (can't vendor)`. `/gmerch ahdebug` prints which source gave the item.
 - **Master switch.** `/gmerch off` turns all of the above off (`/gmerch sell` still works).
 
 Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk`,
@@ -51,6 +52,7 @@ Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk
 | `/gmerch guild on\|off` | guild funds first (`guildRepair`) |
 | `/gmerch summary on\|off` | one-line summary |
 | `/gmerch ahprofit on\|off` | AH net profit lines (`ahProfit`) |
+| `/gmerch ahvendor on\|off` | Vendor comparison under the AH net profit (`ahVendor`) |
 | `/gmerch ahdebug` | AH sell frame, getters, values, cut rate and zone |
 | `/gmerch sell` | sell the junk now, while a merchant is open |
 | `/gmerch status` | settings, BBF lock count and the last result |

@@ -100,6 +100,10 @@
       {
         "slug": "gaarbagsforever",
         "type": "optionalDependency"
+      },
+      {
+        "slug": "auctionator",
+        "type": "optionalDependency"
       }
     ],
     "GaarPlatesForever": [

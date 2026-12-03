@@ -174,6 +174,7 @@ local function CutRate()
     if neutral then return NEUTRAL_RATE, "zone " .. tostring(z) end
     return NORMAL_RATE, "default"
 end
+Auction.CutRate = CutRate -- used by MerchantFlip.lua
 
 -- ---- reading the sell frames -----------------------------------------------------------------------
 local function Getter(obj, name, ...)

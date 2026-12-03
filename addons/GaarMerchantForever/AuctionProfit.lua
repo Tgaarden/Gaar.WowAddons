@@ -2,13 +2,12 @@
   GaarMerchantForever - AuctionProfit.lua: what an auction really nets, shown under the "Create Auction"
   button of the Auction House sell tab.
 
-      AH cut (5%):     -70c
-      You receive:     13s 27c
-      Deposit back:    +1s 20c
-      Real profit:     13s 27c
-      Vendor value:    1s 20c         (since 1.4.0: vendor price per item x quantity)
-      vs vendor:       +12s 7c        (green + / red - / grey "same"; Real profit - Vendor value)
-      (+ a grey note "Deposit is lost if it doesn't sell")
+      Two columns, centred under the button (since 1.4.1):
+
+      AH cut (5%):  -70c          | Real profit:  13s 27c
+      You receive:  13s 27c       | Vendor value: 1s 20c    (since 1.4.0: vendor price per item x quantity)
+      Deposit back: +1s 20c       | vs vendor:    +12s 7c   (green + / red - / grey "same"; Real profit - Vendor value)
+                 Deposit is lost if it doesn't sell        (grey note, centred below both)
 
   Cut rule (one place, NetProfit): cut = floor(total * rate + 0.5), i.e. rounded to the nearest copper,
   half up. receive = total - cut. The deposit is returned when the auction sells, so it nets to zero:
@@ -331,23 +330,35 @@ local anchoredTo
 local lastProfitText
 local dirty, acc = true, 0
 local INTERVAL = 0.2
-local COL_W, GAP = 105, 4
-local ROW_H = 12 -- compact: 6 rows + the grey note fit in the ~150px below the button
+-- Two columns side by side, centred under the Create Auction button: rows 1-3 (AH cut, You receive,
+-- Deposit back) on the left, rows 4-6 (Real profit, Vendor value, vs vendor) on the right. The grey
+-- deposit note sits on one line below both. Height = 3 rows * ROW_H + note line + padding.
+local PANEL_W, COL_W, GAP = 300, 150, 4
+local ROW_H = 11
+local ROWS_PER_COL = 3
+local NOTE_H, PAD = 12, 4
+
+-- x (centre of the column) and y of row i (1..6)
+local function RowPos(i)
+    local cx = (i <= ROWS_PER_COL) and -COL_W / 2 or COL_W / 2
+    return cx, -((i - 1) % ROWS_PER_COL) * ROW_H
+end
 
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
-    panel:SetSize(COL_W * 2 + GAP, ROW_H * 6 + 16)
+    panel:SetSize(PANEL_W, ROWS_PER_COL * ROW_H + 2 + NOTE_H + PAD)
     panel:Hide()
     rows = {}
     for i = 1, 6 do
+        local cx, y = RowPos(i)
         local l = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        l:SetWidth(COL_W)
+        l:SetWidth(COL_W / 2 - GAP)
         l:SetJustifyH("RIGHT")
         local v = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        v:SetWidth(COL_W)
+        v:SetWidth(COL_W / 2 - GAP)
         v:SetJustifyH("LEFT")
-        l:SetPoint("TOPRIGHT", panel, "TOP", -GAP / 2, -(i - 1) * ROW_H)
-        v:SetPoint("TOPLEFT", panel, "TOP", GAP / 2, -(i - 1) * ROW_H)
+        l:SetPoint("TOPRIGHT", panel, "TOP", cx - GAP / 2, y)
+        v:SetPoint("TOPLEFT", panel, "TOP", cx + GAP / 2, y)
         rows[i] = { l = l, v = v }
     end
     note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -378,7 +389,7 @@ function Auction.Refresh()
     if anchoredTo ~= info.button or panel:GetParent() ~= info.frame then
         panel:SetParent(info.frame)
         panel:ClearAllPoints()
-        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -10)
+        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -2)
         anchoredTo = info.button
     end
     -- re-applied every refresh: Blizzard re-levels its children on show
@@ -394,7 +405,6 @@ function Auction.Refresh()
         { "Deposit back:", dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) },
         { "|cffffd100Real profit:|r", "|cffffd100" .. Money(profit) .. "|r" },
     }
-    local nrows = 4
     if VendorOn() then
         local v = Auction.Vendor(info, profit)
         if v.status == "ok" then
@@ -402,13 +412,10 @@ function Auction.Refresh()
             local d = v.diff
             lines[6] = { "vs vendor:", d > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(d) .. "|r")
                 or d < 0 and ("|cffff6060-|r" .. Money(-d)) or "|cff9d9d9dsame|r" }
-            nrows = 6
         elseif v.status == "novendor" then
             lines[5] = { "Vendor value:", "\226\128\148  |cff9d9d9d(can't vendor)|r" }
-            nrows = 5
         elseif v.status == "pending" then
             lines[5] = { "Vendor value:", "|cff9d9d9d...|r" }
-            nrows = 5
         end
     end
     for i, r in ipairs(rows) do
@@ -422,8 +429,8 @@ function Auction.Refresh()
     end
     lastProfitText = rows[4].v:GetText()
     note:ClearAllPoints()
-    note:SetPoint("TOP", panel, "TOP", 0, -nrows * ROW_H - 2)
-    panel:SetHeight(nrows * ROW_H + 16)
+    note:SetPoint("TOP", panel, "TOP", 0, -ROWS_PER_COL * ROW_H - 2)
+    panel:SetHeight(ROWS_PER_COL * ROW_H + PAD + (dep > 0 and (2 + NOTE_H) or 0))
     if dep > 0 then note:Show() else note:Hide() end
     panel:Show()
 end

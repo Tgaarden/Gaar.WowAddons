@@ -21,7 +21,8 @@ local function Frame(name, parent, level)
     function f:RegisterEvent() end
     function f:CreateFontString()
         local t = { text = "" }
-        function t:SetWidth() end function t:ClearAllPoints() end function t:SetJustifyH() end function t:SetPoint() end
+        function t:SetWidth(w) self.w = w end function t:ClearAllPoints() end function t:SetJustifyH() end
+        function t:SetPoint(...) self.point = { ... } end
         function t:SetText(x) self.text = x end function t:GetText() return self.text end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         return t
@@ -77,6 +78,19 @@ check(text:find("vendor per item=30 total=120 (qty 4) diff=1525", 1, true), "ven
 local A = _G.GaarMerchantForeverAuction
 local function vis(i) local r = A.PanelRows(); return r[i].l.shown ~= false and r[i].l.text ~= "" end
 check(vis(5) and vis(6), "vendor rows shown with toggle on")
+-- two-column placement: rows 1-3 left of centre (label right-aligned, value left-aligned), 4-6 right of centre,
+-- each column 3 rows of 11px from the top; the grey note is centred on one line below both columns
+local R, NOTE, PANEL = A.PanelRows()
+local function xy(fs) return fs.point[4], fs.point[5] end
+for i = 1, 6 do
+    local lx, ly = xy(R[i].l); local vx, vy = xy(R[i].v)
+    local left = i <= 3
+    check(left == (lx < 0) and left == (vx < 0), "row " .. i .. " in the " .. (left and "left" or "right") .. " column: " .. lx .. "/" .. vx)
+    check(ly == -((i - 1) % 3) * 11 and vy == ly, "row " .. i .. " y offset " .. tostring(ly))
+    check(R[i].l.point[1] == "TOPRIGHT" and R[i].v.point[1] == "TOPLEFT", "row " .. i .. " label right / value left aligned")
+end
+check(NOTE.point[1] == "TOP" and NOTE.point[4] == 0 and NOTE.point[5] == -35, "note centred below both columns at -35")
+check(PANEL.h == 51, "panel height = 3*11 + 2 + 12 + 4 with the note: " .. tostring(PANEL.h))
 check(A.PanelRows()[5].v.text:find("%S") and A.PanelRows()[6].v.text:find("+", 1, true), "vs vendor is a + line: " .. tostring(A.PanelRows()[6].v.text))
 _G.GaarMerchantForeverDB.ahVendor = false
 evf.scripts.OnUpdate(evf, 0.5)
@@ -84,6 +98,8 @@ out = {}; _G.GaarMerchantForeverAuction.Debug(function(s) out[#out + 1] = s end)
 check(table.concat(out, "\n"):find("vendor compare option off", 1, true), "toggle off reported")
 check(not vis(5) and not vis(6), "vendor rows hidden with toggle off")
 check(vis(4), "profit row still shown with toggle off")
+check(vis(1) and vis(2) and vis(3) and vis(4) and not vis(5), "left column intact, right column is only Real profit")
+check(select(3, A.PanelRows()).h == 51, "height unchanged with toggle off (left column still 3 rows)")
 _G.GaarMerchantForeverDB.ahVendor = true
 -- vendor price 0: can't vendor
 _G.C_Item.GetItemInfo = function() return "x", "l", 1, 1, 1, "t", "s", 1, "", 0, 0 end

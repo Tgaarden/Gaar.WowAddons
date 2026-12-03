@@ -36,10 +36,11 @@ Right-click the merchant window's round portrait (top-left) to open this addon's
 - **AH sell: net per item** (`ahPerItem`, on by default, since 1.5.0; needs `ahProfit`). When you sell more than one, adds `Per item`: what you receive after the AH cut divided by the quantity, rounded down (left column, after `You receive`).
 - **AH sell: deposit risk %** (`ahRisk`, on by default, since 1.5.0; needs `ahProfit`). Adds `Deposit risk`: the deposit as a percent of Real profit (what you lose if it does not sell). White under 10%, orange 10-25%, red above 25%. Only shown when there is a deposit and a positive profit.
 - Since 1.5.0 the whole AH block is centred vertically between the Create Auction button and the bottom of the sell frame (`/gmerch ahdebug` prints the free space and offset).
+- **Merchant: AH flip line** (`ahFlip`, on by default, since 1.6.0; `/gmerch flip on|off`; needs the optional Auctionator addon). Hover an item in the vendor window and the tooltip gets `AH flip: +1s 23c` (green, profit) or `AH flip: -1s 96c` (red, loss), grey `(AH price - cut - vendor price)` after it: Auctionator's per-item auction price minus the AH cut (5%, 15% at neutral AHs) minus the vendor's buy price per item. Items bought with currency/items or with price 0 get no line; Auctionator loaded but no price gives grey `AH flip: no auction data`; without Auctionator nothing is added.
 - **Master switch.** `/gmerch off` turns all of the above off (`/gmerch sell` still works).
 
 Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk`,
-`sellJunkConfirm`, `autoRepair`, `guildRepair`, `summary`, `ahProfit`.
+`sellJunkConfirm`, `autoRepair`, `guildRepair`, `summary`, `ahProfit`, `ahFlip`.
 
 ## Commands
 

@@ -2,12 +2,18 @@
   GaarMerchantForever - AuctionProfit.lua: what an auction really nets, shown under the "Create Auction"
   button of the Auction House sell tab.
 
-      Two columns, centred under the button (since 1.4.1; widths measured, no wrapping, since 1.4.2):
+      Two columns, centred under the button (since 1.4.1; widths measured, no wrapping, since 1.4.2;
+      block centred vertically between the button and the bottom of the sell frame since 1.5.0):
 
       AH cut (5%):  -70c          | Real profit:  13s 27c
       You receive:  13s 27c       | Vendor value: 1s 20c    (since 1.4.0: vendor price per item x quantity)
-      Deposit back: +1s 20c       | vs vendor:    +12s 7c   (green + / red - / grey "same"; Real profit - Vendor value)
+      Per item:     411c          | vs vendor:    +12s 7c   (green + / red - / grey "same"; Real profit - Vendor value)
+      Deposit back: +1s 20c       | Deposit risk: 14.6%     (since 1.5.0; see below)
                  Deposit is lost if it doesn't sell        (grey note, centred below both)
+
+  Since 1.5.0: "Per item" = floor(receive / qty), only when qty > 1 (left column, after You receive).
+  "Deposit risk" = deposit as % of Real profit, only when deposit > 0 and profit > 0 (right column, last):
+  white under 10%, orange 10-25%, red above 25%.
 
   Cut rule (one place, NetProfit): cut = floor(total * rate + 0.5), i.e. rounded to the nearest copper,
   half up. receive = total - cut. The deposit is returned when the auction sells, so it nets to zero:
@@ -25,8 +31,8 @@
   Vendor comparison: the item comes from our SetItem hook (itemLocation), else sellFrame:GetItem(), else
   sellFrame.ItemDisplay; sell price = 11th return of C_Item.GetItemInfo / GetItemInfo (requested and
   refreshed on GET_ITEM_INFO_RECEIVED when not cached yet). Price 0 = "can't vendor", no comparison line.
-  Switches: GaarMerchantForeverDB.ahProfit (default on), .ahVendor (default on, needs ahProfit),
-  /gmerch ahprofit on|off, /gmerch ahvendor on|off, /gmerch ahdebug.
+  Switches: GaarMerchantForeverDB.ahProfit (default on), .ahVendor, .ahPerItem, .ahRisk (default on, need
+  ahProfit), /gmerch ahprofit|ahvendor|ahperitem|ahrisk on|off, /gmerch ahdebug.
 ]]
 
 local _G = _G
@@ -58,6 +64,22 @@ function Auction.VendorDiff(profit, perItem, qty)
     return total, math.floor(profit) - total
 end
 
+-- Pure: net per item after the cut = floor(receive / qty) copper; only for qty > 1, else nil.
+function Auction.PerItem(receive, qty)
+    if type(receive) ~= "number" or receive ~= receive or receive < 0 then return nil end
+    if type(qty) ~= "number" or qty ~= qty or qty <= 1 then return nil end
+    return math.floor(receive / math.floor(qty))
+end
+
+-- Pure: deposit as a percent of Real profit. Only when deposit > 0 and profit > 0, else nil.
+-- Returns pct, level: "low" (< 10), "mid" (10 - 25, orange), "high" (> 25, red).
+function Auction.DepositRisk(deposit, profit)
+    if type(deposit) ~= "number" or deposit ~= deposit or deposit <= 0 then return nil end
+    if type(profit) ~= "number" or profit ~= profit or profit <= 0 then return nil end
+    local pct = deposit / profit * 100
+    return pct, (pct > 25 and "high") or (pct >= 10 and "mid") or "low"
+end
+
 if type(_G.CreateFrame) ~= "function" then return end -- headless test: only the pure part
 
 local BF = _G.GaarForever
@@ -85,6 +107,16 @@ end
 local function VendorOn()
     local db = _G.GaarMerchantForeverDB
     return On() and type(db) == "table" and db.ahVendor ~= false
+end
+
+local function PerItemOn()
+    local db = _G.GaarMerchantForeverDB
+    return On() and type(db) == "table" and db.ahPerItem ~= false
+end
+
+local function RiskOn()
+    local db = _G.GaarMerchantForeverDB
+    return On() and type(db) == "table" and db.ahRisk ~= false
 end
 
 local function Money(copper)
@@ -328,18 +360,22 @@ end
 local panel, rows, note
 local anchoredTo
 local lastProfitText
+local lastFree, lastOffset, lastBlockH
 local dirty, acc = true, 0
 local INTERVAL = 0.2
--- Two columns side by side, centred under the Create Auction button: rows 1-3 (AH cut, You receive,
--- Deposit back) on the left, rows 4-6 (Real profit, Vendor value, vs vendor) on the right. The grey
--- deposit note sits on one line below both. Height = 3 rows * ROW_H + note line + padding.
+-- Two columns side by side, centred under the Create Auction button: left = AH cut, You receive, [Per
+-- item], Deposit back; right = Real profit, [Vendor value, vs vendor], [Deposit risk]. Rows are a pool of
+-- 8 label/value pairs handed out left column first. The grey deposit note sits on one line below the
+-- taller column. Height = taller column's rows * ROW_H + note line + padding. The whole block is centred
+-- vertically between the PostButton's bottom and the sell frame's bottom (minus BORDER_INSET).
 -- Widths are measured from the real text at every refresh (labels / values never wrap, no fixed width):
 -- label width = longest label of the column + 2, value anchored LEFT to the label's RIGHT with 3px gap,
 -- column = label + 3 + longest value, panel = left column + COL_GAP + right column. If that is wider than
 -- the sell frame minus MARGIN, the compact label set is used.
 local COL_GAP, VAL_GAP, LABEL_PAD, MARGIN = 16, 3, 2, 20
 local ROW_H = 11
-local ROWS_PER_COL = 3
+local MAX_ROWS = 8
+local BORDER_INSET, MIN_OFFSET = 4, 2
 local NOTE_GAP, NOTE_H, PAD = 3, 12, 4
 
 local function NoWrap(fs)
@@ -359,10 +395,10 @@ end
 
 local function Build(parent)
     panel = CreateFrame("Frame", nil, parent)
-    panel:SetSize(300, ROWS_PER_COL * ROW_H + 2 + NOTE_H + PAD)
+    panel:SetSize(300, 3 * ROW_H + 2 + NOTE_H + PAD)
     panel:Hide()
     rows = {}
-    for i = 1, 6 do
+    for i = 1, MAX_ROWS do
         local l = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         l:SetJustifyH("RIGHT")
         NoWrap(l)
@@ -379,7 +415,17 @@ end
 
 local function Hide() if panel then panel:Hide() end end
 
-function Auction.PanelRows() return rows, note, panel end -- for the tests
+function Auction.PanelRows() return rows, note, panel end
+function Auction.Vertical() return lastFree, lastOffset, lastBlockH end
+
+-- Pure: vertical offset below the button. free = button bottom - sell frame bottom (inset already taken
+-- off by the caller), h = block height. nil / non-numbers -> MIN_OFFSET; never less than MIN_OFFSET.
+function Auction.CenterOffset(free, h)
+    if type(free) ~= "number" or free ~= free or type(h) ~= "number" or h ~= h then return MIN_OFFSET end
+    local off = (free - h) / 2
+    off = math.floor(off * 2 + 0.5) / 2
+    return math.max(MIN_OFFSET, off)
+end -- for the tests
 
 function Auction.Read()
     local kind, sf, btn, root = Active()
@@ -400,8 +446,9 @@ function Auction.Refresh()
     if anchoredTo ~= info.button or panel:GetParent() ~= info.frame then
         panel:SetParent(info.frame)
         panel:ClearAllPoints()
-        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -2)
+        panel:SetPoint("TOP", info.button, "BOTTOM", 0, -MIN_OFFSET)
         anchoredTo = info.button
+        lastOffset = MIN_OFFSET
     end
     -- re-applied every refresh: Blizzard re-levels its children on show
     if panel.SetFrameStrata and info.frame.GetFrameStrata then panel:SetFrameStrata(info.frame:GetFrameStrata()) end
@@ -412,34 +459,45 @@ function Auction.Refresh()
     local pct = string.format("%g", math.floor(rate * 1000 + 0.5) / 10)
     -- label = { full, compact }
     local function lines_for()
-        local lines = {
+        local left = {
             { { "AH cut (" .. pct .. "%):", "Cut " .. pct .. "%:" }, "|cffff6060-|r" .. Money(cut) },
             { { "You receive:", "Receive:" }, Money(receive) },
-            { { "Deposit back:", "Deposit:" }, dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) },
+        }
+        local per = PerItemOn() and Auction.PerItem(receive, info.qty)
+        if per then left[#left + 1] = { { "Per item:", "Per item:" }, Money(per) } end
+        left[#left + 1] = { { "Deposit back:", "Deposit:" }, dep > 0 and ("|cff60ff60+|r" .. Money(dep)) or Money(0) }
+        local right = {
             { { "|cffffd100Real profit:|r", "|cffffd100Real profit:|r" }, "|cffffd100" .. Money(profit) .. "|r" },
         }
         if VendorOn() then
             local v = Auction.Vendor(info, profit)
             local VL = { "Vendor value:", "Vendor:" }
             if v.status == "ok" then
-                lines[5] = { VL, Money(v.total) }
+                right[#right + 1] = { VL, Money(v.total) }
                 local d = v.diff
-                lines[6] = { { "vs vendor:", "vs vendor:" }, d > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(d) .. "|r")
+                right[#right + 1] = { { "vs vendor:", "vs vendor:" }, d > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(d) .. "|r")
                     or d < 0 and ("|cffff6060-|r" .. Money(-d)) or "|cff9d9d9dsame|r" }
             elseif v.status == "novendor" then
-                lines[5] = { VL, "\226\128\148  |cff9d9d9d(can't vendor)|r" }
+                right[#right + 1] = { VL, "\226\128\148  |cff9d9d9d(can't vendor)|r" }
             elseif v.status == "pending" then
-                lines[5] = { VL, "|cff9d9d9d...|r" }
+                right[#right + 1] = { VL, "|cff9d9d9d...|r" }
             end
         end
-        return lines
+        local risk, level = nil, nil
+        if RiskOn() then risk, level = Auction.DepositRisk(dep, profit) end
+        if risk then
+            local txt = string.format("%g", math.floor(risk * 10 + 0.5) / 10) .. "%"
+            local colour = (level == "high" and "|cffff6060") or (level == "mid" and "|cffff9020") or nil
+            right[#right + 1] = { { "Deposit risk:", "Risk:" }, colour and (colour .. txt .. "|r") or txt }
+        end
+        -- flatten: left column first, remembering the column of each row
+        local out = {}
+        for _, ln in ipairs(left) do ln.col = 1; out[#out + 1] = ln end
+        for _, ln in ipairs(right) do ln.col = 2; out[#out + 1] = ln end
+        return out, #left, #right
     end
-    local lines = lines_for()
+    local lines, leftN, rightN = lines_for()
     local noteW = dep > 0 and TextW(note) or 0
-    local leftN, rightN = 0, 0
-    for i = 1, 6 do
-        if lines[i] then if i <= ROWS_PER_COL then leftN = leftN + 1 else rightN = rightN + 1 end end
-    end
     local colW, panelW
     local function layout(compact)
         local maxL, maxV = { 0, 0 }, { 0, 0 }
@@ -447,7 +505,7 @@ function Auction.Refresh()
             local ln = lines[i]
             if ln then
                 r.l:SetText(ln[1][compact and 2 or 1]); r.v:SetText(ln[2])
-                local c = (i <= ROWS_PER_COL) and 1 or 2
+                local c = ln.col
                 maxL[c] = math.max(maxL[c], TextW(r.l))
                 maxV[c] = math.max(maxV[c], TextW(r.v))
             end
@@ -466,11 +524,11 @@ function Auction.Refresh()
     for i, r in ipairs(rows) do
         local ln = lines[i]
         if ln then
-            local c = (i <= ROWS_PER_COL) and 1 or 2
+            local c = ln.col
             local x = off + ((c == 2) and (colW[1] + COL_GAP) or 0)
             r.l:SetWidth(maxL[c] + LABEL_PAD)
             r.l:ClearAllPoints(); r.v:ClearAllPoints()
-            r.l:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -((i - 1) % ROWS_PER_COL) * ROW_H)
+            r.l:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -((ln.col == 1 and i or (i - leftN)) - 1) * ROW_H)
             r.v:SetPoint("LEFT", r.l, "RIGHT", VAL_GAP, 0)
             r.l:Show(); r.v:Show()
         else
@@ -478,12 +536,21 @@ function Auction.Refresh()
             r.l:Hide(); r.v:Hide()
         end
     end
-    lastProfitText = rows[4].v:GetText()
+    lastProfitText = rows[leftN + 1].v:GetText()
     local nrows = math.max(leftN, rightN)
     note:ClearAllPoints()
     note:SetPoint("TOP", panel, "TOP", 0, -(nrows * ROW_H + NOTE_GAP))
     panel:SetWidth(panelW)
-    panel:SetHeight(nrows * ROW_H + PAD + (dep > 0 and (NOTE_GAP + NOTE_H) or 0))
+    local blockH = nrows * ROW_H + PAD + (dep > 0 and (NOTE_GAP + NOTE_H) or 0)
+    panel:SetHeight(blockH)
+    -- centre vertically between the button's bottom and the sell frame's bottom (minus the border inset)
+    local bb = info.button.GetBottom and Num(info.button:GetBottom()) or nil
+    local fb = info.frame.GetBottom and Num(info.frame:GetBottom()) or nil
+    local free = (bb and fb) and (bb - fb - BORDER_INSET) or nil
+    local off = Auction.CenterOffset(free, blockH)
+    lastFree, lastOffset, lastBlockH = free, off, blockH
+    panel:ClearAllPoints()
+    panel:SetPoint("TOP", info.button, "BOTTOM", 0, -off)
     if dep > 0 then note:Show() else note:Hide() end
     panel:Show()
 end
@@ -494,6 +561,9 @@ function Auction.Debug(print)
     print("AH profit: option " .. (On() and "on" or "off") .. ", sell UI: " .. tostring(kind or "none found")
         .. (_G.AuctionHouseFrame and "" or " (AuctionHouseFrame not loaded)"))
     local rate, src = CutRate()
+    print("options: net per item " .. (PerItemOn() and "on" or "off") .. ", deposit risk " .. (RiskOn() and "on" or "off"))
+    print("vertical centring: free space=" .. tostring(lastFree) .. " block height=" .. tostring(lastBlockH)
+        .. " offset=" .. tostring(lastOffset) .. " (min " .. MIN_OFFSET .. ", border inset " .. BORDER_INSET .. ")")
     print("cut rate " .. rate * 100 .. "% from " .. src .. "; zones: " .. table.concat(ZoneNames(), " / "))
     if kind then
         local ok, info = pcall(Auction.Read)

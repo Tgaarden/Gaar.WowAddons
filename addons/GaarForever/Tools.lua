@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.148"] = "notes for GaarMerchantForever 1.5.0: new - the AH sell block is centred vertically under Create Auction; new rows Per item (net per item after the cut, when selling more than one) and Deposit risk (deposit as % of Real profit, orange 10-25%, red above 25%); options AH sell: net per item and AH sell: deposit risk %, /gmerch ahperitem and ahrisk on|off",
         ["3.2.147"] = "notes for GaarMerchantForever 1.4.2: fix - the AH sell panel labels (Deposit back, Vendor value, vs vendor) no longer wrap or overlap the note: column widths are measured from the text, compact labels on narrow frames",
         ["3.2.146"] = "notes for GaarMerchantForever 1.4.1: fix - the AH sell panel is two columns under Create Auction (half as tall), so its deposit note no longer overlaps your money display",
         ["3.2.145"] = "notes for GaarMerchantForever 1.4.0: new - AH sell panel compares with the vendor price (Vendor value, vs vendor; option AH sell: compare with vendor price, /gmerch ahvendor on|off); /gmerch ahdebug shows the item source and vendor numbers",

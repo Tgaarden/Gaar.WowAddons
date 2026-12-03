@@ -33,6 +33,9 @@ Right-click the merchant window's round portrait (top-left) to open this addon's
   With it off, each part prints its own line.
 - **AH sell: show net profit** (`ahProfit`, on by default, since 1.3.0; 1.3.1 fixed it not showing, `/gmerch ahdebug` prints the frame state). Under the Auction House's Create Auction button (retail-style Sell tab; the classic Auctions tab too) it shows `AH cut (5%)`, `You receive`, `Deposit back` and a gold `Real profit` line, plus a grey note that the deposit is lost if the item does not sell. The cut is 5%, or 15% at the neutral auction houses (Booty Bay, Gadgetzan, Everlook, found from the zone name); rounded to the nearest copper. Hidden when no item is placed or the price is 0.
 - **AH sell: compare with vendor price** (`ahVendor`, on by default, since 1.4.0; needs `ahProfit`). Adds `Vendor value` (vendor sell price per item x quantity) and `vs vendor` (Real profit minus Vendor value: green `+` when the auction beats the vendor, red `-` when the vendor pays more, grey `same`). Items that cannot be vendored show `Vendor value: - (can't vendor)`. `/gmerch ahdebug` prints which source gave the item.
+- **AH sell: net per item** (`ahPerItem`, on by default, since 1.5.0; needs `ahProfit`). When you sell more than one, adds `Per item`: what you receive after the AH cut divided by the quantity, rounded down (left column, after `You receive`).
+- **AH sell: deposit risk %** (`ahRisk`, on by default, since 1.5.0; needs `ahProfit`). Adds `Deposit risk`: the deposit as a percent of Real profit (what you lose if it does not sell). White under 10%, orange 10-25%, red above 25%. Only shown when there is a deposit and a positive profit.
+- Since 1.5.0 the whole AH block is centred vertically between the Create Auction button and the bottom of the sell frame (`/gmerch ahdebug` prints the free space and offset).
 - **Master switch.** `/gmerch off` turns all of the above off (`/gmerch sell` still works).
 
 Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk`,
@@ -53,6 +56,8 @@ Settings are saved account-wide in `GaarMerchantForeverDB`: `enabled`, `sellJunk
 | `/gmerch summary on\|off` | one-line summary |
 | `/gmerch ahprofit on\|off` | AH net profit lines (`ahProfit`) |
 | `/gmerch ahvendor on\|off` | Vendor comparison under the AH net profit (`ahVendor`) |
+| `/gmerch ahperitem on\|off` | Net per item under the AH net profit (`ahPerItem`) |
+| `/gmerch ahrisk on\|off` | Deposit risk % under the AH net profit (`ahRisk`) |
 | `/gmerch ahdebug` | AH sell frame, getters, values, cut rate and zone |
 | `/gmerch sell` | sell the junk now, while a merchant is open |
 | `/gmerch status` | settings, BBF lock count and the last result |

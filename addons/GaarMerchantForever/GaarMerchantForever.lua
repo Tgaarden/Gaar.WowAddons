@@ -39,14 +39,15 @@ local _G = _G
 local ADDON_NAME = ...
 ADDON_NAME = ADDON_NAME or "GaarMerchantForever"
 local DOT = " \194\183 "
-local VERSION = "1.4.2"
+local VERSION = "1.5.0"
 
 local BATCH = 3               -- items sold per step
 local STEP = 0.2              -- seconds between steps
 local POPUP = "GAARMERCHANTFOREVER_CONFIRM"
 
 local DEFAULTS = { enabled = true, sellJunk = true, sellJunkConfirm = false,
-    autoRepair = true, guildRepair = false, summary = true, ahProfit = true, ahVendor = true }
+    autoRepair = true, guildRepair = false, summary = true, ahProfit = true, ahVendor = true,
+    ahPerItem = true, ahRisk = true }
 
 -- The switches /gmerch can flip, in menu order: saved key, what to type, label.
 local FEATURES = {
@@ -57,6 +58,8 @@ local FEATURES = {
     { key = "summary", names = { "summary" }, label = "One-line summary" },
     { key = "ahProfit", names = { "ahprofit", "ah" }, label = "AH sell: show net profit" },
     { key = "ahVendor", names = { "ahvendor", "vendor" }, label = "AH sell: compare with vendor price" },
+    { key = "ahPerItem", names = { "ahperitem", "peritem" }, label = "AH sell: net per item" },
+    { key = "ahRisk", names = { "ahrisk", "risk" }, label = "AH sell: deposit risk %" },
 }
 
 local db                      -- GaarMerchantForeverDB, bound at ADDON_LOADED
@@ -402,6 +405,8 @@ local function PrintHelp()
     Print("/gmerch junk | confirm | repair | guild | summary on|off - one feature each")
     Print("/gmerch ahprofit on|off - net profit under the Auction House Create Auction button")
     Print("/gmerch ahvendor on|off - also compare with the vendor price (needs ahprofit)")
+    Print("/gmerch ahperitem on|off - net per item after the AH cut when selling more than one (needs ahprofit)")
+    Print("/gmerch ahrisk on|off - deposit as % of Real profit, orange 10-25%, red above 25% (needs ahprofit)")
     Print("/gmerch ahdebug - which AH sell frame / getters were found, values, cut rate")
     Print("/gmerch status - settings and last result")
 end

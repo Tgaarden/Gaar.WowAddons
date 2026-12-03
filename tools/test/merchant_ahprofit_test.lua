@@ -24,4 +24,14 @@ vt, d = V(100, 200, 1); eq(vt, 200, "vendor total"); eq(d, -100, "profit 100 vs 
 eq(V(100, 0, 1), nil, "vendor 0 -> no comparison"); eq(V(100, nil, 1), nil, "vendor nil -> no comparison")
 vt, d = V(120, 30, 4); eq(d, 0, "same")
 vt = V(50, 7, nil); eq(vt, 7, "qty defaults to 1")
+-- per item
+local A = _G.GaarMerchantForeverAuction
+eq(A.PerItem(1645, 4), 411, "per item 1645/4 -> 411"); eq(A.PerItem(1645, 1), nil, "qty 1 -> nil")
+eq(A.PerItem(1645, nil), nil, "qty nil -> nil"); eq(A.PerItem(nil, 4), nil, "receive nil -> nil")
+-- deposit risk
+local pct, lvl = A.DepositRisk(240, 1645)
+eq(string.format("%.1f", pct), "14.6", "risk 240/1645 = 14.6%"); eq(lvl, "mid", "14.6% orange")
+eq(select(2, A.DepositRisk(50, 1000)), "low", "5% low"); eq(select(2, A.DepositRisk(100, 1000)), "mid", "10% orange")
+eq(select(2, A.DepositRisk(250, 1000)), "mid", "25% still orange"); eq(select(2, A.DepositRisk(251, 1000)), "high", ">25% red")
+eq(A.DepositRisk(0, 1645), nil, "deposit 0 -> nil"); eq(A.DepositRisk(240, 0), nil, "profit 0 -> nil"); eq(A.DepositRisk(nil, 100), nil, "nil -> nil")
 if fails == 0 then print("merchant_ahprofit_test: all passed") else os.exit(1) end

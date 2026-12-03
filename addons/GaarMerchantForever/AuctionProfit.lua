@@ -375,9 +375,12 @@ local INTERVAL = 0.2
 -- the sell frame minus MARGIN, the compact label set is used.
 local COL_GAP, VAL_GAP, LABEL_PAD, MARGIN = 16, 3, 2, 20
 local ROW_H = 11
-local MAX_ROWS = 8
+local MAX_ROWS = 10
 local BORDER_INSET, MIN_OFFSET = 4, 2
 local NOTE_GAP, NOTE_H, PAD = 3, 12, 4
+
+local NOTE_DEPOSIT = "|cff9d9d9dDeposit is lost if it doesn't sell|r"
+local NOTE_BELOW = "|cffff6060Selling below what you paid!|r"
 
 local function NoWrap(fs)
     if fs.SetWordWrap then fs:SetWordWrap(false) end
@@ -411,7 +414,7 @@ local function Build(parent)
     note = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     note:SetJustifyH("CENTER")
     NoWrap(note)
-    note:SetText("|cff9d9d9dDeposit is lost if it doesn't sell|r")
+    note:SetText(NOTE_DEPOSIT)
 end
 
 local function Hide() if panel then panel:Hide() end end
@@ -458,6 +461,7 @@ function Auction.Refresh()
     panel:SetFrameLevel(lvl + 20)
     panel:SetAlpha(1)
     local pct = string.format("%g", math.floor(rate * 1000 + 0.5) / 10)
+    local warn = false
     -- label = { full, compact }
     local function lines_for()
         local left = {
@@ -484,6 +488,21 @@ function Auction.Refresh()
                 right[#right + 1] = { VL, "|cff9d9d9d...|r" }
             end
         end
+        warn = false
+        local Cost = _G.GaarMerchantForeverCost
+        if Cost and Cost.PanelOn() then
+            local id = Auction.ResolveItem(info.kind, info.frame)
+            local total, diff = Cost.Compare(Cost.Get(id), info.qty, profit)
+            if total then
+                right[#right + 1] = { { "Bought for:", "Cost:" }, Money(total) }
+                warn = diff < 0
+                right[#right + 1] = { { "vs cost:", "vs cost:" }, diff > 0 and ("|cff60ff60+|r|cff60ff60" .. Money(diff) .. "|r")
+                    or diff < 0 and ("|cffff6060-|r" .. Money(-diff)) or "|cff9d9d9dsame|r" }
+            end
+        end
+        if warn then
+            right[1] = { { "|cffff6060Real profit:|r", "|cffff6060Real profit:|r" }, "|cffff6060" .. Money(profit) .. "|r" }
+        end
         local risk, level = nil, nil
         if RiskOn() then risk, level = Auction.DepositRisk(dep, profit) end
         if risk then
@@ -498,7 +517,9 @@ function Auction.Refresh()
         return out, #left, #right
     end
     local lines, leftN, rightN = lines_for()
-    local noteW = dep > 0 and TextW(note) or 0
+    local showNote = dep > 0 or warn
+    note:SetText(warn and NOTE_BELOW or NOTE_DEPOSIT)
+    local noteW = showNote and TextW(note) or 0
     local colW, panelW
     local function layout(compact)
         local maxL, maxV = { 0, 0 }, { 0, 0 }
@@ -542,7 +563,7 @@ function Auction.Refresh()
     note:ClearAllPoints()
     note:SetPoint("TOP", panel, "TOP", 0, -(nrows * ROW_H + NOTE_GAP))
     panel:SetWidth(panelW)
-    local blockH = nrows * ROW_H + PAD + (dep > 0 and (NOTE_GAP + NOTE_H) or 0)
+    local blockH = nrows * ROW_H + PAD + (showNote and (NOTE_GAP + NOTE_H) or 0)
     panel:SetHeight(blockH)
     -- centre vertically between the button's bottom and the sell frame's bottom (minus the border inset)
     local bb = info.button.GetBottom and Num(info.button:GetBottom()) or nil
@@ -552,7 +573,7 @@ function Auction.Refresh()
     lastFree, lastOffset, lastBlockH = free, off, blockH
     panel:ClearAllPoints()
     panel:SetPoint("TOP", info.button, "BOTTOM", 0, -off)
-    if dep > 0 then note:Show() else note:Hide() end
+    if showNote then note:Show() else note:Hide() end
     panel:Show()
 end
 
@@ -571,6 +592,10 @@ function Auction.Debug(print)
         if ok and info then
             print("read: total=" .. tostring(info.total) .. " deposit=" .. tostring(info.deposit) .. " qty=" .. tostring(info.qty))
             print("getters: " .. table.concat(info.names, ", "))
+            if _G.GaarMerchantForeverCost then
+                local cid = Auction.ResolveItem(info.kind, info.frame)
+                _G.GaarMerchantForeverCost.Debug(print, cid)
+            end
             local okv, v = pcall(Auction.Vendor, info, select(3, Auction.NetProfit(info.total, info.deposit, (CutRate()))))
             if okv and v then
                 print("vendor compare option " .. (VendorOn() and "on" or "off") .. ": item id=" .. tostring(v.id) .. " link=" .. tostring(v.link)

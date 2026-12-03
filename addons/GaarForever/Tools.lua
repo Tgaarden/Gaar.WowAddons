@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.144"] = "notes for GaarMerchantForever 1.3.1: fix - the AH net profit lines now actually show under the Create Auction button (they were never refreshed); /gmerch ahdebug also prints the frame state",
         ["3.2.143"] = "notes for GaarMerchantForever 1.3.0: new - under the Auction House Create Auction button: AH cut (5%, 15% at Booty Bay / Gadgetzan / Everlook), what you receive, deposit back and Real profit; option AH sell: show net profit, /gmerch ahprofit on|off, /gmerch ahdebug",
         ["3.2.142"] = "notes for GaarWindowsForever 1.3.1: fix - the dark background behind the red error / info text now shows (UIErrorsFrame does not expose its lines on this client: the background now follows the messages itself, from the error events and AddMessage, in the frame's font, insert order and fade); new /gwf errors debug and /gwf errors test",
         ["3.2.141"] = "notes for GaarBuffsForever 1.16.1: fix - a Well Fed buff whose tooltip says it gives experience now counts as the XP food buff (a first, incomplete tooltip read no longer hides it for the session)",

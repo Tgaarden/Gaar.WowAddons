@@ -43,7 +43,8 @@
       mount the form does not allow leaves the form and does it in the same press
       (/cancelform + /cast). Inert in combat. /gbars unshift on|off. Forms.lua, see there.
     * formBearLock (on, druids only): in combat in Bear / Dire Bear Form, a press that would leave
-      bear (Bear Form again, another form on a bar or the stance bar) is held back once with
+      bear (Bear Form again, another form on a bar or the stance bar, a caster spell, an item
+      that needs caster form, a mount) is held back once with
       "Press again to leave Bear Form"; the next press of that button goes through.
       /gbars bearlock on|off, /gbars formdebug. Forms.lua, see there.
     * A master switch (/gbars on|off) and one switch per feature (/gbars <feature> on|off), all in
@@ -96,7 +97,7 @@ ADDON_NAME = ADDON_NAME or "GaarBarsForever"
 NS = type(NS) == "table" and NS or {} -- shared with BookTab.lua (the spellbook tab)
 local DOT = " \194\183 "
 
-local VERSION = "1.7.0"
+local VERSION = "1.7.1"
 
 local BF = _G.GaarForever
 local A = BF.NewAddon("GaarBarsForever", { title = "GaarBarsForever", version = VERSION })

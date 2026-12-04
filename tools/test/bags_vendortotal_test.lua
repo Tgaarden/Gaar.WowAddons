@@ -51,4 +51,60 @@ r = VT.Sum({ { id = 1, name = "s", count = "SECRET", price = 10, quality = 1 }, 
 eq(r.total, 7, "secret skipped")
 _G.issecretvalue = nil
 
+-- ---- auction total (1.30.0) ----
+local a = VT.AuctionSum({
+    { id = 1, name = "Linen", count = 20, ah = 30 },             -- stack x price
+    { id = 2, name = "Bound Sword", count = 1, ah = 99999, bound = true }, -- skipped, counted as bound
+    { id = 3, name = "Quest Thing", count = 2, ah = nil },        -- no AH data
+    { id = 4, name = "Zero", count = 1, ah = 0 },                 -- no AH data
+    { id = 1, name = "Linen", count = 5, ah = 30 },               -- same item merges in top
+    { id = 5, name = "Gem", count = 1, ah = 5000 },
+})
+eq(a.total, 25 * 30 + 5000, "ah total"); eq(a.priced, 26, "ah priced")
+eq(a.noData, 3, "ah no data"); eq(a.bound, 1, "ah bound")
+eq(a.top[1].name, "Gem", "ah top 1"); eq(a.top[2].count, 25, "ah top merged count")
+eq(VT.AuctionSum(nil).total, 0, "ah nil rows")
+
+local function coins(c) return "<" .. c .. ">" end
+local function compact(c) return "[" .. c .. "]" end
+local function B(o) o.coins, o.compact, o.color = coins, compact, "ff9933"; return VT.BuildText(o) end
+eq(B({ vendor = true, auction = true, vTotal = 10, aTotal = 20 }),
+    "|cffffd100Sell to vendor:|r |cffffffff<10>|r |cffff9933(AH <20>)|r", "both on")
+eq(B({ vendor = true, auction = true, vTotal = 10, aTotal = 20, level = 1 }),
+    "|cffffd100Vendor:|r |cffffffff<10>|r |cffff9933(AH <20>)|r", "both short")
+eq(B({ vendor = true, auction = true, vTotal = 10, aTotal = 20, level = 2 }),
+    "|cffffd100Vendor:|r |cffffffff<10>|r |cffff9933(AH [20])|r", "both compact")
+eq(B({ vendor = false, auction = true, aTotal = 20 }), "|cffffd100Sell on auction:|r |cffff9933<20>|r", "only auction")
+eq(B({ vendor = false, auction = true, aTotal = 20, level = 2 }), "|cffff9933AH:|r |cffff9933[20]|r", "only auction compact")
+eq(B({ vendor = true, auction = false, vTotal = 10 }), "|cffffd100Sell to vendor:|r |cffffffff<10>|r", "only vendor / no Auctionator")
+eq(B({ vendor = false, auction = false }), nil, "neither / auction only without Auctionator hidden")
+
+-- Scan: isBound, C_Item.IsBound fallback, hasNoValue, Auctionator lookup
+ns.Vendor = { SellPrice = function(id) return id * 10 end }
+ns.Auction = { Lookup = function(id) if id == 3 then return nil end return id * 100 end }
+local items = {
+    [0] = {
+        { itemID = 1, stackCount = 2, isBound = true },
+        { itemID = 2, stackCount = 3, isBound = false },
+        { itemID = 3, stackCount = 1 },                   -- isBound missing -> C_Item.IsBound false -> sellable, no data
+        { itemID = 4, stackCount = 1, hasNoValue = true, isBound = "SECRET" }, -- secret -> C_Item.IsBound true
+    },
+}
+_G.C_Container = { GetContainerNumSlots = function(b) return items[b] and #items[b] or 0 end,
+    GetContainerItemInfo = function(b, s) return items[b][s] end }
+_G.ItemLocation = { CreateFromBagAndSlot = function(_, b, s) return { b, s } end }
+_G.C_Item = { IsBound = function(loc) return loc[2] == 4 end }
+_G.issecretvalue = function(v) return v == "SECRET" end
+local rows = VT.Scan({ 0 }, true)
+eq(#rows, 4, "scan rows")
+eq(rows[1].bound, true, "bound by field"); eq(rows[2].bound, false, "unbound"); eq(rows[2].ah, 200, "ah price")
+eq(rows[3].bound, false, "bound fallback false"); eq(rows[3].ah, nil, "no ah data")
+eq(rows[4].bound, true, "secret isBound uses C_Item"); eq(rows[4].price, nil, "hasNoValue no vendor price")
+a = VT.AuctionSum(rows)
+eq(a.total, 600, "scan ah total"); eq(a.bound, 3, "scan bound count (2 + 1)"); eq(a.noData, 1, "scan no data")
+eq(VT.Sum(rows).total, 20 + 60 + 30, "vendor still counts bound items")
+rows = VT.Scan({ 0 }, false)
+eq(rows[2].ah, nil, "no AH lookup when auction off")
+_G.issecretvalue = nil
+
 if fails == 0 then print("bags_vendortotal_test: all ok") else os.exit(1) end

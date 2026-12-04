@@ -136,6 +136,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   no mouse (motion and clicks pass through to the button) and above the button. `/gbf hover` tells what the
   hover saw last.
   **Vendor total in the bag footer** (`/gbf vendortotal on|off`, since 1.29.0, default on, checkbox "Show vendor total in bag footer"): "Sell to vendor: 1g 23s 45c" on the LEFT of the Combined Backpack's bottom bar, level with your money on the right, same font and coin icons (label gold, value white). It is the sum of vendor sell price x stack count over every slot of the bags shown in that window (backpack, bags 1-4, and the reagent bag only if that window holds it; bank not included; items without a sell price count 0). Hover it for the split (junk / other items) and the top 5 items by value; the number is what a merchant pays. Updates on bag changes and when item data arrives (throttled to 0.2 s).
+  **Auction total in the bag footer** (`/gbf auctiontotal on|off`, since 1.30.0, default on, checkbox "Show auction total in bag footer", needs Auctionator): the same footer shows "Sell to vendor: 1g 68s 67c (AH 5g 12s 30c)", the AH part in your auction colour; with only the auction total on it reads "Sell on auction: 5g 12s 30c". It is Auctionator's price per item x stack count over the sellable items: bound items are skipped, items without an AH price count 0 (both are counted in the tooltip, which also lists the top 5). Without Auctionator the AH part is left out. If the footer gets crowded the labels shorten ("Vendor: ... (AH ...)", "AH: ...") and the AH value drops to its largest coin.
 
   **Auction must beat vendor by (%)** (`/gbf threshold <0-100>`, since 1.28.0, default 20, slider in the menu, step 5): in only-highest mode the auction label wins only when auction > vendor x (1 + threshold/100), since the auction house takes a cut; otherwise the vendor label is shown. Vendor 0/unknown: auction always wins when present.
 
@@ -279,6 +280,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
 | `/gbf side`, `/gbf side left`, `/gbf side right` | (since 1.25.0) Toggle or set the side of the item the price labels sit on (default left) |
 | `/gbf highest`, `/gbf highest on`, `/gbf highest off` | (since 1.24.0) Toggle or set showing only the higher of the vendor and auction price (default on) |
+| `/gbf auctiontotal on\|off` | (since 1.30.0) Auctionator total (unbound items) in the bag footer after the vendor total (default on) |
 | `/gbf vendortotal on\|off` | (since 1.29.0) "Sell to vendor" total in the Combined Backpack's bottom bar, left of your money (default on) |
 | `/gbf threshold <0-100>` | (since 1.28.0) Auction must beat vendor by this many percent to count as the better price in only-highest mode (default 20) |
 | `/gbf stack`, `/gbf stack on`, `/gbf stack off` | (since 1.23.0) Toggle or set showing the stack's total price on the labels (default on; off = per item, the stack on hover) |

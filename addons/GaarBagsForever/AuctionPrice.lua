@@ -149,6 +149,7 @@ local function Queue()
     local function run()
         scheduled = false
         pcall(Auction.QueueRefresh)
+        if ns.VendorTotal then pcall(ns.VendorTotal.Queue) end
     end
     if after then after(0.5, run) else run() end
 end

@@ -49,6 +49,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
+        ["3.2.157"] = "notes for GaarBagsForever 1.30.0: new - auction total in the Combined Backpack footer: \"Sell to vendor: ... (AH ...)\" = Auctionator price x stack of the items you can auction (bound ones skipped; tooltip shows priced / no AH data / bound and the top 5); /gbf auctiontotal on|off",
         ["3.2.156"] = "notes for GaarBagsForever 1.29.0: new - \"Sell to vendor\" total (sum of vendor prices of everything in your bags) in the Combined Backpack footer, left of your money; /gbf vendortotal on|off",
         ["3.2.154"] = "notes for GaarMerchantForever 1.9.0: new - AH sell panel shows Break-even (lowest price per item that nets what you paid after the cut; red below, green at/above) when a cost is recorded; /gmerch ahdebug prints it",
         ["3.2.153"] = "notes for GaarMerchantForever 1.8.0: new - the AH flip line also on bag/bank/mail item tooltips (buy price = what you paid, else the last vendor price seen) and a green/red tooltip border for flips (/gmerch flipbags, flipborder, flipdebug)",

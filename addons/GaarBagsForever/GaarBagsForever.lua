@@ -68,7 +68,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.29.0"
+local VERSION = "1.30.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -96,6 +96,7 @@ local DEFAULTS = {
     stackPrice = true,
     highestOnly = true,
     vendorTotal = true,
+    auctionTotal = true,
     ahThreshold = 20,
     priceSide = "left",
     priceFontSize = 12,
@@ -109,7 +110,7 @@ local DEFAULTS = {
 local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, reverse = true,
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
-                     priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, vendorTotal = true, ahThreshold = true, priceSide = true, countRowMigrated = true, priceFontSize = true, coinText = true,
+                     priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, vendorTotal = true, auctionTotal = true, ahThreshold = true, priceSide = true, countRowMigrated = true, priceFontSize = true, coinText = true,
                      vendorColor = true, auctionColor = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
@@ -2184,6 +2185,19 @@ function ns.SetVendorTotal(on)
     if ns.VendorTotal then pcall(ns.VendorTotal.Refresh) end
 end
 
+function ns.AuctionTotalOn()
+    return db == nil or db.auctionTotal ~= false
+end
+
+function ns.SetAuctionTotal(on)
+    if not db then return end
+    if on == nil then on = not ns.AuctionTotalOn() end
+    db.auctionTotal = on and true or false
+    Print("auction total in the bag footer: " .. OnOff(db.auctionTotal)
+        .. (db.auctionTotal and " (needs Auctionator; after the vendor total in the Combined Backpack)" or ""))
+    if ns.VendorTotal then pcall(ns.VendorTotal.Refresh) end
+end
+
 function ns.HighestOnlyOn()
     return db == nil or db.highestOnly ~= false
 end
@@ -4225,6 +4239,7 @@ local function PrintHelp()
     Print("/gbf count on | off - the stack count in a middle row between the prices; Blizzard's own count is hidden meanwhile (now: " .. OnOff(ns.CountRowOn()) .. ")")
     Print("/gbf stack on | off - show the stack's total price (off = per item, the stack's value on hover; /gbf stack toggles) (now: " .. OnOff(ns.StackPriceOn()) .. ")")
     Print("/gbf vendortotal on | off - \"Sell to vendor\" total of everything in the bags, left of your money in the Combined Backpack; /gbf vendortotal toggles (now: " .. OnOff(ns.VendorTotalOn()) .. ")")
+    Print("/gbf auctiontotal on | off - Auctionator total of the sellable (unbound) bag items, after the vendor total in the Combined Backpack footer; /gbf auctiontotal toggles (now: " .. OnOff(ns.AuctionTotalOn()) .. ")")
     Print("/gbf highest on | off - show only the higher of the vendor and auction price, in the top row; /gbf highest toggles (now: " .. OnOff(ns.HighestOnlyOn()) .. ")")
     Print("/gbf threshold <0-100> - auction must beat vendor by this many percent to count as the better price in only-highest mode (now: " .. ns.Threshold() .. "%)")
     Print("/gbf side left | right - the price labels (and the count row) on the left or the right side of the item; /gbf side toggles (now: " .. ns.PriceSide() .. ")")
@@ -4327,6 +4342,10 @@ local function OnSlash(msg)
         ns.SetHighestOnly(msg == "highest on")
     elseif msg == "vendortotal" then
         ns.SetVendorTotal(nil)
+    elseif msg == "auctiontotal" then
+        ns.SetAuctionTotal(nil)
+    elseif msg == "auctiontotal on" or msg == "auctiontotal off" then
+        ns.SetAuctionTotal(msg == "auctiontotal on")
     elseif msg == "vendortotal on" or msg == "vendortotal off" then
         ns.SetVendorTotal(msg == "vendortotal on")
     elseif msg == "stack" then
@@ -4393,6 +4412,7 @@ local function StatusLine()
         .. " \194\183 count row " .. OnOff(ns.CountRowOn())
         .. " \194\183 stack price " .. OnOff(ns.StackPriceOn())
         .. " \194\183 vendor total " .. OnOff(ns.VendorTotalOn())
+        .. " \194\183 auction total " .. OnOff(ns.AuctionTotalOn())
         .. " \194\183 only highest price " .. OnOff(ns.HighestOnlyOn())
         .. " \194\183 auction must beat vendor by " .. ns.Threshold() .. "%"
         .. " \194\183 price side " .. ns.PriceSide()
@@ -4435,6 +4455,8 @@ local function MenuEntries()
           func = function() ns.SetPriceSide(ns.PriceSide() == "right" and "left" or "right") end },
         { text = "Show vendor total in bag footer", checkbox = true, checked = ns.VendorTotalOn,
           func = function() ns.SetVendorTotal(not ns.VendorTotalOn()) end },
+        { text = "Show auction total in bag footer", checkbox = true, checked = ns.AuctionTotalOn,
+          func = function() ns.SetAuctionTotal(not ns.AuctionTotalOn()) end },
         { text = "Only the highest price (vendor or auction)", checkbox = true, checked = ns.HighestOnlyOn,
           func = function() ns.SetHighestOnly(not ns.HighestOnlyOn()) end },
         { text = "Auction must beat vendor by (%)", slider = true, min = 0, max = 100, step = 5,
@@ -4504,6 +4526,7 @@ local function BindSavedVariables()
     if type(db.stackPrice) ~= "boolean" then db.stackPrice = true end
     if type(db.highestOnly) ~= "boolean" then db.highestOnly = true end
     if type(db.vendorTotal) ~= "boolean" then db.vendorTotal = true end
+    if type(db.auctionTotal) ~= "boolean" then db.auctionTotal = true end
     db.ahThreshold = ns.Threshold()
     if db.priceSide ~= "left" and db.priceSide ~= "right" then db.priceSide = "left" end
     if ns.Vendor and ns.Auction then
@@ -4554,7 +4577,7 @@ if ns.Vendor then
     ns.Vendor.CoinText = ns.CoinTextOn
     ns.Vendor.GetFontSize = function() return ns.FontSize() end
 end
-if ns.VendorTotal then ns.VendorTotal.IsOn = ns.VendorTotalOn end
+if ns.VendorTotal then ns.VendorTotal.IsOn = ns.VendorTotalOn; ns.VendorTotal.AuctionIsOn = ns.AuctionTotalOn end
 if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
 if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end
 events:RegisterEvent("ADDON_LOADED")

@@ -1,4 +1,7 @@
 -- GaarBagsForever: "Sell to vendor: <coins>" in the bottom bar of the Combined Backpack (since 1.29.0).
+-- Since 1.30.0 also the auction total "(AH <coins>)" / "Sell on auction: <coins>" (Auctionator price x
+-- stack count over every item that can be auctioned: bound items are skipped, items without an AH price
+-- are only counted), own option auctionTotal.
 --
 -- The total vendor sell value of everything in the bags shown in that window (sum of sellPrice x
 -- stack count over every slot; items without a sell price count 0; bank not included). It sits on
@@ -19,9 +22,10 @@ local VT = {}
 ns.VendorTotal = VT
 
 VT.IsOn = function() return true end        -- replaced by the main file (setting vendorTotal)
+VT.AuctionIsOn = function() return true end -- replaced by the main file (setting auctionTotal)
 VT.THROTTLE = 0.2
 VT.TOP = 5
-local LABEL, SHORT_LABEL = "Sell to vendor:", "Vendor:"
+local LABEL, SHORT_LABEL, AUCTION_LABEL = "Sell to vendor:", "Vendor:", "Sell on auction:"
 
 local function Plain(v)
     local f = _G.issecretvalue
@@ -70,6 +74,66 @@ function VT.Sum(rows, top)
     return r
 end
 
+-- Pure: rows of { id, name, count, ah (per-item AH price or nil), bound } -> the auction totals. A bound
+-- row is only counted (bound); a row with no usable AH price is counted (noData); the rest is
+-- price x count. Top list as in Sum.
+function VT.AuctionSum(rows, top)
+    top = top or VT.TOP
+    local r = { total = 0, priced = 0, noData = 0, bound = 0, top = {} }
+    local byId, order = {}, {}
+    for _, row in ipairs(type(rows) == "table" and rows or {}) do
+        local count = PlainNumber(row.count) or 1
+        if count < 1 then count = 1 end
+        if row.bound == true then
+            r.bound = r.bound + count
+        else
+            local price = PlainNumber(row.ah)
+            if price and price > 0 then
+                local value = price * count
+                r.total = r.total + value
+                r.priced = r.priced + count
+                local key = row.id or row.name or (#order + 1)
+                local e = byId[key]
+                if not e then
+                    e = { id = row.id, name = row.name or "?", count = 0, value = 0 }
+                    byId[key] = e
+                    order[#order + 1] = e
+                end
+                e.count, e.value = e.count + count, e.value + value
+            else
+                r.noData = r.noData + count
+            end
+        end
+    end
+    table.sort(order, function(a, b)
+        if a.value ~= b.value then return a.value > b.value end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    for i = 1, math.min(top, #order) do r.top[i] = order[i] end
+    return r
+end
+
+-- Pure: the footer text. o = { vendor = bool, auction = bool (option AND Auctionator present),
+-- vTotal, aTotal (copper), level = 0 full labels / 1 short labels / 2 short + compact AH value,
+-- coins = function(copper) -> string, compact = function(copper) -> string, color = "ff9933" }.
+-- Returns nil when nothing is to be shown.
+function VT.BuildText(o)
+    local gold, white = "|cffffd100", "|cffffffff"
+    local level = o.level or 0
+    local coins = o.coins or tostring
+    local ahValue = (level >= 2 and o.compact) and o.compact(o.aTotal or 0) or coins(o.aTotal or 0)
+    local col = "|cff" .. (o.color or "ff9933")
+    if o.vendor then
+        local text = gold .. (level >= 1 and SHORT_LABEL or LABEL) .. "|r " .. white .. coins(o.vTotal or 0) .. "|r"
+        if o.auction then text = text .. " " .. col .. "(AH " .. ahValue .. ")|r" end
+        return text
+    elseif o.auction then
+        if level >= 1 then return col .. "AH:|r " .. col .. ahValue .. "|r" end
+        return gold .. AUCTION_LABEL .. "|r " .. col .. ahValue .. "|r"
+    end
+    return nil
+end
+
 -- ---- reading the bags -----------------------------------------------------------------------
 
 -- The bags the window shows: backpack and bags 1-4, plus the reagent bag (5) only if the window
@@ -88,13 +152,33 @@ function VT.Bags(window)
     return list
 end
 
-function VT.Scan(bags)
+-- Is the item in bag/slot bound? true / false; nil when it cannot be told (then it counts as sellable).
+local function IsBound(info, bag, slot)
+    local b = Plain(info.isBound)
+    if type(b) == "boolean" then return b end
+    local I, L = _G.C_Item, _G.ItemLocation
+    if type(I) == "table" and type(I.IsBound) == "function" and type(L) == "table"
+        and type(L.CreateFromBagAndSlot) == "function" then
+        local ok, loc = pcall(L.CreateFromBagAndSlot, L, bag, slot)
+        if ok and loc then
+            local ok2, r = pcall(I.IsBound, loc)
+            r = ok2 and Plain(r) or nil
+            if type(r) == "boolean" then return r end
+        end
+    end
+    return nil
+end
+
+-- Rows for both totals: { id, name, count, price (vendor), quality, ah (Auctionator per item), bound }.
+-- A hasNoValue item has no vendor price but may still have an AH price.
+function VT.Scan(bags, wantAH)
     local rows = {}
     local C = _G.C_Container
     local get = type(C) == "table" and C.GetContainerItemInfo
     local slotsOf = type(C) == "table" and C.GetContainerNumSlots
     local price = ns.Vendor and ns.Vendor.SellPrice
     if type(get) ~= "function" or type(slotsOf) ~= "function" or type(price) ~= "function" then return rows end
+    local A = ns.Auction
     for _, bag in ipairs(bags) do
         local okN, n = pcall(slotsOf, bag)
         n = okN and PlainNumber(n) or 0
@@ -102,11 +186,20 @@ function VT.Scan(bags)
             local ok, info = pcall(get, bag, slot)
             if ok and type(info) == "table" then
                 local id = PlainNumber(info.itemID)
-                if id and Plain(info.hasNoValue) ~= true then
+                if id then
                     local link = Plain(info.hyperlink)
-                    local p = price(id, type(link) == "string" and link or nil)
-                    rows[#rows + 1] = { id = id, name = type(link) == "string" and link or ("item:" .. id),
-                        count = PlainNumber(info.stackCount) or 1, price = p, quality = PlainNumber(info.quality) }
+                    link = type(link) == "string" and link or nil
+                    local row = { id = id, name = link or ("item:" .. id),
+                        count = PlainNumber(info.stackCount) or 1, quality = PlainNumber(info.quality) }
+                    if Plain(info.hasNoValue) ~= true then row.price = price(id, link) end
+                    if wantAH and A and A.Lookup then
+                        row.bound = IsBound(info, bag, slot) == true
+                        if not row.bound then
+                            local okA, p = pcall(A.Lookup, id, link)
+                            row.ah = okA and PlainNumber(p) or nil
+                        end
+                    end
+                    rows[#rows + 1] = row
                 end
             end
         end
@@ -175,19 +268,37 @@ function VT.Layout()
     VT.maxWidth = (PlainNumber(window:GetWidth()) or 0) - mw - 30
 end
 
+local function AuctionWanted()
+    local A = ns.Auction
+    return VT.AuctionIsOn() and A ~= nil and type(A.Available) == "function" and A.Available() == true
+end
+
+local function AuctionHex()
+    local A = ns.Auction
+    local c = A and A.GetColor and A.GetColor() or { 1, 0.6, 0.2 }
+    local function h(v) return string.format("%02x", math.max(0, math.min(255, math.floor((PlainNumber(v) or 1) * 255 + 0.5)))) end
+    return h(c[1]) .. h(c[2]) .. h(c[3])
+end
+
 function VT.Render()
     local f, fs = VT.frame, VT.fs
     if not f or not fs then return end
-    if not VT.IsOn() or not VT.window or not VT.window:IsShown() then f:Hide(); return end
+    local vendorOn, ahOn = VT.IsOn(), AuctionWanted()
+    if (not vendorOn and not ahOn) or not VT.window or not VT.window:IsShown() then f:Hide(); return end
     VT.Layout()
-    local r = VT.Sum(VT.Scan(VT.Bags(VT.window)))
-    state.result = r
+    local rows = VT.Scan(VT.Bags(VT.window), ahOn)
+    local r = VT.Sum(rows)
+    local a = ahOn and VT.AuctionSum(rows) or nil
+    state.result, state.auction = r, a
+    state.vendorOn = vendorOn
     local size = PlainNumber(VT.fontSize) or 12
-    local value = "|cffffffff" .. Coins(r.total, size) .. "|r"
-    local text = "|cffffd100" .. LABEL .. "|r " .. value
-    fs:SetText(text)
-    if VT.maxWidth and VT.maxWidth > 40 and (PlainNumber(fs:GetStringWidth()) or 0) > VT.maxWidth then
-        fs:SetText("|cffffd100" .. SHORT_LABEL .. "|r " .. value)
+    local o = { vendor = vendorOn, auction = ahOn, vTotal = r.total, aTotal = a and a.total or 0, color = AuctionHex(),
+        coins = function(c) return Coins(c, size) end,
+        compact = function(c) return (ns.Vendor and ns.Vendor.Compact and ns.Vendor.Compact(c)) or Coins(c, size) end }
+    for level = 0, 2 do
+        o.level = level
+        fs:SetText(VT.BuildText(o))
+        if not (VT.maxWidth and VT.maxWidth > 40) or (PlainNumber(fs:GetStringWidth()) or 0) <= VT.maxWidth then break end
     end
     f:SetSize(math.max(16, (PlainNumber(fs:GetStringWidth()) or 0) + 2), 16)
     f:Show()
@@ -195,7 +306,7 @@ end
 
 -- One redraw per THROTTLE seconds however many events arrive.
 function VT.Queue()
-    if state.scheduled or not VT.frame or not VT.IsOn() then return end
+    if state.scheduled or not VT.frame or not (VT.IsOn() or VT.AuctionIsOn()) then return end
     if not (VT.window and VT.window:IsShown()) then return end
     state.scheduled = true
     local after = type(_G.C_Timer) == "table" and _G.C_Timer.After
@@ -208,21 +319,40 @@ function VT.Queue()
 end
 
 function VT.Tooltip(owner)
-    local tip, r = _G.GameTooltip, state.result
+    local tip, r, a = _G.GameTooltip, state.result, state.auction
     if type(tip) ~= "table" or not r then return end
     tip:SetOwner(owner, "ANCHOR_TOPLEFT")
-    tip:AddLine("Sell to vendor", 1, 0.82, 0)
-    tip:AddDoubleLine("Junk (grey): " .. r.junkItems .. " items", Coins(r.junk), 0.62, 0.62, 0.62, 1, 1, 1)
-    tip:AddDoubleLine("Other items: " .. r.otherItems, Coins(r.other), 1, 1, 1, 1, 1, 1)
-    if #r.top > 0 then
-        tip:AddLine(" ")
-        tip:AddLine("Most valuable:", 1, 0.82, 0)
-        for _, e in ipairs(r.top) do
-            tip:AddDoubleLine(e.name .. (e.count > 1 and (" x" .. e.count) or ""), Coins(e.value), 1, 1, 1, 1, 1, 1)
+    if state.vendorOn then
+        tip:AddLine("Sell to vendor", 1, 0.82, 0)
+        tip:AddDoubleLine("Junk (grey): " .. r.junkItems .. " items", Coins(r.junk), 0.62, 0.62, 0.62, 1, 1, 1)
+        tip:AddDoubleLine("Other items: " .. r.otherItems, Coins(r.other), 1, 1, 1, 1, 1, 1)
+        if #r.top > 0 then
+            tip:AddLine(" ")
+            tip:AddLine("Most valuable:", 1, 0.82, 0)
+            for _, e in ipairs(r.top) do
+                tip:AddDoubleLine(e.name .. (e.count > 1 and (" x" .. e.count) or ""), Coins(e.value), 1, 1, 1, 1, 1, 1)
+            end
         end
+        tip:AddLine(" ")
+        tip:AddLine("What a merchant pays for it, not the auction value.", 0.7, 0.7, 0.7, true)
     end
-    tip:AddLine(" ")
-    tip:AddLine("What a merchant pays for it, not the auction value.", 0.7, 0.7, 0.7, true)
+    if a then
+        if state.vendorOn then tip:AddLine(" ") end
+        tip:AddLine("Auction", 1, 0.82, 0)
+        tip:AddDoubleLine("Total", Coins(a.total), 1, 1, 1, 1, 1, 1)
+        tip:AddDoubleLine("Items priced", tostring(a.priced), 1, 1, 1, 1, 1, 1)
+        tip:AddDoubleLine("No AH data", a.noData .. " items", 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+        tip:AddDoubleLine("Bound (can't auction)", a.bound .. " items", 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+        if #a.top > 0 then
+            tip:AddLine(" ")
+            tip:AddLine("Most valuable on the AH:", 1, 0.82, 0)
+            for _, e in ipairs(a.top) do
+                tip:AddDoubleLine(e.name .. (e.count > 1 and (" x" .. e.count) or ""), Coins(e.value), 1, 1, 1, 1, 1, 1)
+            end
+        end
+        tip:AddLine(" ")
+        tip:AddLine("Auctionator's price per item x stack; before the AH cut.", 0.7, 0.7, 0.7, true)
+    end
     tip:Show()
 end
 
@@ -251,7 +381,7 @@ end
 -- Setting toggled: draw or hide now.
 function VT.Refresh()
     if not VT.frame then return end
-    if VT.IsOn() then pcall(VT.Render) else VT.frame:Hide() end
+    if VT.IsOn() or VT.AuctionIsOn() then pcall(VT.Render) else VT.frame:Hide() end
 end
 
 -- Always-existing event frame (a hidden frame would never run OnUpdate; events need none).

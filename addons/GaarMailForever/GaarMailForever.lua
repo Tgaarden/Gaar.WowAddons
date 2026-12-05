@@ -7,7 +7,8 @@
 
     hideBlizzOpenAll (default on) "Use GaarMail's Open All instead of Blizzard's": our button sits where
                  Blizzard's is (anchors and size copied at MAIL_SHOW) and Blizzard's is hidden (hide + OnShow
-                 hook, no script replaced); off, or addon/Open All off: Blizzard's shows, ours is hidden.
+                 hook, no script replaced); off, or addon/Open All off: ours is hidden and Blizzard's is
+                 shown again only if we hid it (another addon or UI that hides it, e.g. ShestakUI, keeps it hidden).
     openAll      (default on)   "Open All" button on the inbox. Takes money and then items from
                                 one mail at a time and waits for MAIL_INBOX_UPDATE / MAIL_SUCCESS
                                 between actions (0.3 s apart at the fastest). Shift-click on the
@@ -370,9 +371,11 @@ local BTN_FALLBACK_Y = 80    -- fallback only: bottom-centre of the Inbox frame,
 
 -- Blizzard's own Open All button (OpenAllMail from Blizzard_MailFrame; the other names are
 -- fallbacks). Exactly one of the two buttons shows: with the option on (and the addon and Open All
--- enabled) ours replaces Blizzard's, otherwise Blizzard's shows and ours is hidden. Blizzard's is
+-- enabled) ours replaces Blizzard's, otherwise ours is hidden and Blizzard's is shown again only
+-- if we were the ones who hid it (a UI such as ShestakUI hides it for its own buttons). Blizzard's is
 -- hidden without touching its scripts: Hide() plus an OnShow hook that re-hides it.
 local blizzBtn, blizzHooked
+local blizzHiddenByUs = false -- true only while Blizzard's button is hidden because of us
 local function FindBlizzOpenAll()
     local inbox = _G.InboxFrame
     local b = _G.OpenAllMail or _G.OpenAllMailButton or (type(inbox) == "table" and inbox.OpenAllMail) or nil
@@ -436,7 +439,12 @@ local function UpdateBlizzOpenAll()
     end
     if UseOurs() then
         b:Hide()
-    elseif mailOpen then
+        blizzHiddenByUs = true
+    elseif blizzHiddenByUs and mailOpen then
+        -- Give back only what we took: show Blizzard's button again if we hid it (if the mailbox
+        -- is closed now, this runs at the next MAIL_SHOW). If something else hid it (a UI with its
+        -- own Open All buttons), leave it hidden.
+        blizzHiddenByUs = false
         b:Show()
     end
 end

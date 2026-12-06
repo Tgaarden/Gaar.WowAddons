@@ -147,11 +147,8 @@ no overlay shown the bars are exactly Blizzard's.
   - druid caster-only spells by name (Healing Touch, Regrowth, Rejuvenation, Tranquility, Rebirth,
     Swiftmend, Mark / Gift of the Wild, Thorns, Innervate, Remove Curse, Cure / Abolish Poison,
     Wrath, Moonfire, Starfire, Insect Swarm, Hurricane, Entangling Roots, Nature's Grasp,
-    Hibernate, Soothe Animal, Faerie Fire, Teleport: Moonglade): always in Bear, Cat, Travel and
-    Aquatic Form; in Moonkin Form only the healing / buff ones (Moonkin may cast Balance spells).
-    Exception (since 1.7.2): Faerie Fire never leaves Bear or Cat Form - with Faerie Fire (Feral)
-    known the button casts that instead (`/cast Faerie Fire (Feral)`, no `/cancelform`), otherwise
-    it is left alone. The match is on the exact name, so Faerie Fire (Feral) is never caster-only;
+    Hibernate, Soothe Animal, Teleport: Moonglade): always in Bear, Cat, Travel and
+    Aquatic Form; in Moonkin Form only the healing / buff ones (Moonkin may cast Balance spells);
   - anything else only when the client says it is not usable now (and not for lack of mana) and
     the addon has seen the same action usable in caster form (remembered per character in
     `GaarBarsForeverCharDB.formCasterOK`). So a cat ability on the bear bar is left alone, and so

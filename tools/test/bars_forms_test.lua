@@ -128,7 +128,7 @@ check(BH({ kind = "spell", name = "Odd", usable = false, casterOK = true }, true
 check(BH({ kind = "spell", name = "Maul", usable = true, casterOK = true }, true) == false, "bear hold (live): usable in bear no")
 check(BH({ kind = "spell", name = "Wrath", moonkin = true, usable = true }, true) == true, "bear hold ignores the moonkin list")
 check(P.FormKind(9634, nil) == "bear" and P.FormKind(nil, "Bear Form") == "bear" and P.FormKind(24858) == "moonkin"
-    and P.FormKind(768, "Cat Form") == "cat" and P.FormKind(1066, "Aquatic Form") == "other", "form kinds")
+    and P.FormKind(768, "Cat Form") == "other", "form kinds")
 check(P.SlotFor(9, 1, nil) == 97 and P.SlotFor(1, nil, 61) == 61 and P.SlotFor(0, 3, nil) == nil, "slot for page")
 
 -- The secure part -----------------------------------------------------------------------------
@@ -307,23 +307,15 @@ for _, f in ipairs(T.frames) do
 end
 check(shown == 0, "both off: every overlay hidden")
 
--- Faerie Fire (1.7.2): in Bear / Cat Form it never leaves the form; with Feral known it casts
--- Faerie Fire (Feral) instead; in caster form it behaves as before.
-check(SU({ kind = "spell", name = "Faerie Fire", feralForm = true }) == false, "FF in bear/cat: no unshift")
-check(SU({ kind = "spell", name = "Faerie Fire" }) == true, "FF in caster/other form: unshift as before")
-check(SU({ kind = "spell", name = "Faerie Fire (Feral)" }) == false, "FF (Feral): not casterOnly")
-check(SU({ kind = "spell", name = "Faerie Fire(Rank 1)" }) == false, "rank suffix: no casterOnly match")
-check(P.FeralMacro({ kind = "spell", name = "Faerie Fire", feralForm = true, feralKnown = true }) == "/cast Faerie Fire (Feral)", "FF + Feral known: cast Feral")
-check(P.FeralMacro({ kind = "spell", name = "Faerie Fire", feralForm = true, feralKnown = false }) == nil, "FF, Feral unknown: nothing")
-check(P.FeralMacro({ kind = "spell", name = "Faerie Fire (Feral)", feralForm = true, feralKnown = true }) == nil, "FF (Feral): nothing")
-check(P.FeralMacro({ kind = "spell", name = "Faerie Fire", feralKnown = true }) == nil, "FF in caster: nothing")
+-- Faerie Fire (1.7.3): one spell on this client, castable in and out of form: never casterOnly.
+check(SU({ kind = "spell", name = "Faerie Fire" }) == false, "FF: no unshift")
+check(SU({ kind = "spell", name = "Faerie Fire", moonkin = true }) == false, "FF in moonkin: no unshift")
 check(BH({ kind = "spell", name = "Faerie Fire" }, false) == false, "bear hold: FF never held")
 
-local function FFClient(form, known)
+local function FFClient(form)
     local F = Client()
-    F.spellNames[770], F.spellNames[16857] = "Faerie Fire", "Faerie Fire (Feral)"
-    F.G.IsSpellKnown = function(id) return known and id == 16857 or false end
-    F.actions = { [1] = { "spell", 770 }, [2] = { "spell", 16857 }, [97] = { "spell", 770 }, [98] = { "spell", 16857 } }
+    F.spellNames[770] = "Faerie Fire"
+    F.actions = { [1] = { "spell", 770 }, [97] = { "spell", 770 }, [73] = { "spell", 770 } }
     F.SetPage(1)
     F.Fire("ADDON_LOADED", "GaarBarsForever")
     F.Fire("PLAYER_ENTERING_WORLD")
@@ -331,19 +323,12 @@ local function FFClient(form, known)
     if form > 0 then F.Shift(form, form == 1 and 9 or 7) end
     return F
 end
-local F1 = FFClient(1, true)
-check(F1.FHeader().attrs.u97 == "/cast Faerie Fire (Feral)", "bear, Feral known: FF casts Feral, no cancelform")
-check(F1.FHeader().attrs.u98 == nil, "bear: FF (Feral) button gets no overlay")
-local F2 = FFClient(1, false)
-check(F2.FHeader().attrs.u97 == nil, "bear, Feral unknown: FF gets no overlay")
-check(F2.FHeader().attrs.u98 == nil, "bear, Feral unknown: FF (Feral) gets no overlay")
-local F3 = FFClient(3, true)
-check(F3.FHeader().attrs.u1 == "/cast Faerie Fire (Feral)" or F3.FHeader().attrs.u97 == "/cast Faerie Fire (Feral)"
-    or F3.FHeader().attrs.u73 == "/cast Faerie Fire (Feral)", "cat, Feral known: FF casts Feral")
-local F4 = FFClient(4, true)
-check(F4.FHeader().attrs.u1 == "/cancelform\n/cast Faerie Fire", "travel form: FF unchanged (cancelform + cast)")
-local F5 = FFClient(0, true)
-check(F5.FHeader().attrs.u1 == nil and F5.FHeader().attrs.mode == "off", "caster form: FF button untouched")
+for _, c in ipairs({ { 1, "bear" }, { 3, "cat" }, { 0, "caster" } }) do
+    local F = FFClient(c[1])
+    local at = F.FHeader().attrs
+    check(at.u1 == nil and at.u97 == nil and at.u73 == nil, c[2] .. ": FF gets no overlay")
+    check(at.l97 == nil and at.l1 == nil and at.l73 == nil, c[2] .. ": FF not held by the bear lock")
+end
 
 -- Not a druid: nothing at all.
 local W = Client("WARRIOR")

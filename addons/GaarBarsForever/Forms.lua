@@ -114,15 +114,10 @@ local BARS = {
 local IDS = {
     bear = { [5487] = true, [9634] = true },
     moonkin = { [24858] = true },
-    cat = { [768] = true },
 }
--- Faerie Fire (Feral): the feral version castable in Bear / Cat Form (rank 1..5 spell ids).
-local FERAL_FF = "Faerie Fire (Feral)"
-local FERAL_FF_IDS = { 16857, 17390, 17391, 17392, 27011 }
 local NAMES = {
     bear = { ["Bear Form"] = true, ["Dire Bear Form"] = true },
     moonkin = { ["Moonkin Form"] = true },
-    cat = { ["Cat Form"] = true },
     form = { ["Bear Form"] = true, ["Dire Bear Form"] = true, ["Cat Form"] = true, ["Travel Form"] = true,
         ["Aquatic Form"] = true, ["Moonkin Form"] = true },
     -- Caster-only druid spells (vanilla rules): blocked in Bear, Cat, Travel and Aquatic Form.
@@ -134,7 +129,7 @@ local NAMES = {
         ["Abolish Poison"] = true, ["Wrath"] = true, ["Moonfire"] = true, ["Starfire"] = true,
         ["Insect Swarm"] = true, ["Hurricane"] = true, ["Entangling Roots"] = true,
         ["Nature's Grasp"] = true, ["Hibernate"] = true, ["Soothe Animal"] = true,
-        ["Faerie Fire"] = true, ["Teleport: Moonglade"] = true,
+        ["Teleport: Moonglade"] = true,
     },
     -- Moonkin Form may cast Balance spells and Remove Curse; these it may not.
     moonkinBlocked = {
@@ -300,24 +295,13 @@ function P.MacroText(a)
     return line and ("/cancelform\n" .. line) or nil
 end
 
--- Faerie Fire in Bear / Cat Form: never leave the form. The exact name only, so "Faerie Fire
--- (Feral)" and rank suffixes never match. With Feral known the button casts it instead:
--- returns the macro text, or nil (leave the button alone).
-function P.FeralMacro(a)
-    if a.kind == "spell" and a.name == "Faerie Fire" and a.feralForm and a.feralKnown then
-        return "/cast " .. FERAL_FF
-    end
-    return nil
-end
-
 -- Does this action need the form left first? (Only asked while in a form, out of combat.)
--- a = { kind, name, formSpell, moonkin, feralForm, secret, usable, noMana, casterOK, count }
+-- a = { kind, name, formSpell, moonkin, secret, usable, noMana, casterOK, count }
 function P.ShouldUnshift(a)
     if a.kind ~= "spell" and a.kind ~= "item" and a.kind ~= "mount" then return false, "not a spell, item or mount" end
     if a.formSpell then return false, "form spell" end
     if a.kind == "item" and a.count ~= nil and a.count <= 0 then return false, "none in your bags" end
     if a.kind == "mount" or a.mount then return true, "mount" end
-    if a.kind == "spell" and a.name == "Faerie Fire" and a.feralForm then return false, "Faerie Fire in Bear / Cat Form" end
     if a.kind == "spell" and a.name then
         local list = a.moonkin and NAMES.moonkinBlocked or NAMES.casterOnly
         if list[a.name] then return true, a.moonkin and "not allowed in Moonkin Form" or "caster-only spell" end
@@ -336,7 +320,6 @@ end
 -- Form spells are the lock's other half and are not asked here.
 function P.BearHold(a, live)
     if a.formSpell then return false, "form spell" end
-    if a.kind == "spell" and a.name == "Faerie Fire" then return false, "Faerie Fire in Bear Form" end
     if live then return P.ShouldUnshift({ kind = a.kind, name = a.name, mount = a.mount, count = a.count,
         secret = a.secret, usable = a.usable, noMana = a.noMana, casterOK = a.casterOK }) end
     if a.bearSeen and (a.kind == "spell" or a.kind == "item" or a.kind == "mount") then
@@ -350,7 +333,6 @@ end
 function P.FormKind(spellID, name)
     if (spellID and IDS.bear[spellID]) or (name and NAMES.bear[name]) then return "bear" end
     if (spellID and IDS.moonkin[spellID]) or (name and NAMES.moonkin[name]) then return "moonkin" end
-    if (spellID and IDS.cat[spellID]) or (name and NAMES.cat[name]) then return "cat" end
     return "other"
 end
 
@@ -452,22 +434,6 @@ function H.ReadForms()
     cur = okC and Num(cur) or 0
     S.forms, S.bear, S.cur = forms, bear, cur
     S.moonkin = cur > 0 and cur == moonkinIdx
-    S.feralForm = cur > 0 and forms[cur] ~= nil and (forms[cur].kind == "bear" or forms[cur].kind == "cat")
-end
-
--- Does the druid know Faerie Fire (Feral)? By spell id, else by name.
-function H.FeralKnown()
-    if type(_G.IsSpellKnown) == "function" then
-        for _, id in ipairs(FERAL_FF_IDS) do
-            local ok, known = H.Call(_G.IsSpellKnown, id)
-            if ok and not Secret(known) and known then return true end
-        end
-    end
-    if type(_G.GetSpellInfo) == "function" then
-        local ok, n = H.Call(_G.GetSpellInfo, FERAL_FF)
-        if ok and Str(n) then return true end
-    end
-    return false
 end
 
 -- Is a spell one of the forms? (The stance bar's spell ids and names, plus the English names.)
@@ -821,14 +787,10 @@ function H.Build()
 
     local casterOK, bearSeen = H.CasterOK(), H.BearSeen()
     local un, lock, why = {}, {}, {}
-    local feralKnown
     for slot = 1, MAX_SLOT do
         if H.HasAction(slot) then
             local a = H.SlotInfo(slot)
             a.moonkin = S.moonkin
-            a.feralForm = S.feralForm
-            if a.feralForm and a.name == "Faerie Fire" and feralKnown == nil then feralKnown = H.FeralKnown() end
-            a.feralKnown = feralKnown
             a.casterOK = a.key and casterOK[a.key] or nil
             if lockOn then
                 if a.kind == "spell" and a.formSpell then
@@ -846,7 +808,7 @@ function H.Build()
             end
             if unOn and S.cur > 0 then
                 local yes, reason = P.ShouldUnshift(a)
-                local mt = yes and P.MacroText(a) or P.FeralMacro(a)
+                local mt = yes and P.MacroText(a) or nil
                 if mt then un[slot] = mt end
                 why[slot] = (a.name or a.kind) .. ": " .. reason
             end

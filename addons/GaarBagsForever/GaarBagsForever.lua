@@ -40,8 +40,8 @@
       destroyed|auctioned|traded|mailed."); the popup is skipped in combat.
     * Quest-item rings (since 1.31, QuestItems.lua, needs the optional QuestieDB library): an item
       of class Quest in the bags or the bank gets a pulsing red ring when every quest that uses it
-      is done or can never be taken (safe to destroy), a blue one when a quest that uses it is not
-      started yet (keep it in the bank); a line in its tooltip says the same. Needed now or
+      is done or can never be taken (safe to destroy), a green one (blue up to 1.31.0) when a quest
+      that uses it is not started yet (keep it in the bank); a line in its tooltip says the same. Needed now or
       unknown: no ring. /gbf questitems on|off (on by default), /gbf questdebug.
     * /gbf for help, reset, lock, unlock, native, reverse, autosort, counts, gold, forget, locked,
       unlockall, mailglow, stop and status.
@@ -73,7 +73,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.31.0"
+local VERSION = "1.31.1"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -2217,7 +2217,7 @@ function ns.SetQuestItems(on)
     if not db then return end
     if on == nil then on = not ns.QuestItemsOn() end
     db.questItems = on and true or false
-    Print("quest items marked (red = destroy, blue = bank): " .. OnOff(db.questItems)
+    Print("quest items marked (red = destroy, green = bank): " .. OnOff(db.questItems)
         .. (db.questItems and ns.QuestItems and not ns.QuestItems.Lib() and " (QuestieDB not loaded: nothing is marked)" or ""))
     if ns.QuestItems then pcall(ns.QuestItems.Invalidate) end
 end
@@ -2932,7 +2932,7 @@ local function BuildItemLock()
                     pcall(vendor.Update, button, bag, slot)
                     if ns.Auction then pcall(ns.Auction.Update, button, bag, slot) end
                 end
-                -- Quest-item rings (since 1.31): red = destroy, blue = bank.
+                -- Quest-item rings (since 1.31): red = destroy, green = bank (blue up to 1.31.0).
                 if quest then pcall(quest.Update, button, bag, slot) end
             end
         end
@@ -4284,7 +4284,7 @@ local function PrintHelp()
     Print("A locked item cannot be mailed either: put on the Send Mail tab, it goes straight back to your bags.")
     Print("Nor destroyed, auctioned or traded: dropped on the world, put in the auction sell slot or in a trade slot, it goes back to your bags with a popup.")
     Print("/gbf mailglow on | off - cyan ring on bag items attached to the outgoing mail (now: " .. OnOff(Mail.GlowOn()) .. ")")
-    Print("/gbf questitems on | off - quest items (needs QuestieDB): red ring = all quests done, safe to destroy; blue ring = a quest not started yet, keep it in the bank; plus a tooltip line (now: " .. OnOff(ns.QuestItemsOn()) .. ")")
+    Print("/gbf questitems on | off - quest items (needs QuestieDB): red ring = all quests done, safe to destroy; green ring = a quest not started yet, keep it in the bank; plus a tooltip line (now: " .. OnOff(ns.QuestItemsOn()) .. ")")
     Print("/gbf questdebug - every quest item in the bags (and the bank while it is open): its verdict, the quests behind it and which APIs were found")
     Print("/gbf status - what this client offers and what the next clean-up will do")
 end

@@ -69,22 +69,32 @@ eq(G.RingOn(b2), true, "loc: second set item gets a ring")
 eq(G.RingOn(b3), false, "loc: non-set item has none")
 eq(table.concat(G.SetsFor(0, 2), ", "), "Tank, PvP", "loc: both set names")
 local tex = G.RingFrame(b1).layers[1]
-eq(tex.blend, "ADD", "ring is ADD")
+eq(tex.blend, "BLEND", "ring top layer is BLEND")
 eq(tex.file, "Interface\\Buttons\\UI-ActionButton-Border", "ring texture")
-eq(tex.rgb[1], 0.85, "ring colour dark orange r")
-eq(#G.RingFrame(b1).layers, 1, "one layer only")
+eq(tex.rgb[1], 0.95, "ring colour deep orange r"); eq(tex.rgb[2], 0.35, "ring colour g"); eq(tex.rgb[3], 0, "ring colour b")
+eq(#G.RingFrame(b1).layers, 2, "two layers")
+eq(G.RingFrame(b1).layers[2].blend, "ADD", "under layer is ADD")
 eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP", "tooltip line")
 eq(G.TooltipLine(102), nil, "no tooltip line for non-set item")
 local lines = {}
 local tip = { AddLine = function(_, t, r, g, b) lines[#lines + 1] = { t, r, g, b } end }
 G.AddTooltip(tip, 100)
 eq(#lines, 1, "tooltip: line added"); eq(lines[1][1], "Gear set: Tank", "tooltip: text")
-eq(lines[1][2], 0.85, "tooltip: orange")
+eq(lines[1][2], 0.95, "tooltip: orange")
 
 -- a slot where the same item ID is in a non-set slot: exact slot wins on the location path
 slots["0:4"] = 100
-eq(G.SetsFor(0, 4), nil, "loc: same item ID in another slot is not marked")
+eq(table.concat(G.SetsFor(0, 4) or {}, ","), "Tank", "union: same item ID in another slot is marked via itemID")
 slots["0:4"] = 200
+-- itemID-only: item 300 is in set PvP by ID only (no location), equipped set irrelevant
+itemIDs[2][2] = 300; slots["0:4"] = 300; G.Invalidate()
+local b4 = Region(nil, "b4"); G.Update(b4, 0, 4)
+eq(G.RingOn(b4), true, "union: itemID-only item gets a ring even when locations API works")
+eq(table.concat(G.SetsFor(0, 4), ","), "PvP", "union: itemID-only set name")
+-- slot match + itemID match from the other set: deduped union
+itemIDs[2][3] = 100; G.Invalidate()
+eq(table.concat(G.SetsFor(0, 1), ","), "Tank,PvP", "union: names from both methods, deduped")
+itemIDs[2][3] = nil; itemIDs[2][2] = nil; slots["0:4"] = 200; G.Invalidate()
 
 -- quest ring wins
 ns.QuestItems = { RingColor = function(b) return b == b2 and "red" or nil end }
@@ -124,7 +134,7 @@ eq(G.RingOn(b2), true, "ids: item 101 marked")
 eq(G.RingOn(b3), false, "ids: item 102 not marked")
 eq(table.concat(G.SetsFor(0, 2), ", "), "Tank, PvP", "ids: both names")
 local dbg = table.concat(G.DebugLines(), "\n")
-eq(dbg:find("0 sets by locations, 2 by itemIDs", 1, true) ~= nil, true, "debug: method itemIDs")
+eq(dbg:find("method: locations + itemIDs (union)", 1, true) ~= nil, true, "debug: method union")
 eq(dbg:find("bag items matched: 2", 1, true) ~= nil, true, "debug: matched count")
 eq(dbg:find("sets: 2 (Tank, PvP)", 1, true) ~= nil, true, "debug: set names")
 

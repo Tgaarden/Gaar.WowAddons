@@ -24,6 +24,12 @@ local function Client(class)
     G.RegisterStateDriver = function(f, state, cond) T.drivers[state] = cond end
     G.UnregisterStateDriver = function(f, state) T.drivers[state] = nil end
     G.SecureCmdOptionParse = function(cond)
+        local c = cond:match("^%[(%a+)%] 1; 0$")
+        if c then
+            if T.noCond then return nil end
+            local v = c == "outdoors" and not T.indoors or c == "swimming" and T.swimming or false
+            return v and "1" or "0"
+        end
         if cond:find("off") then
             if cond:find("lock") and T.combat and T.form == tonumber(cond:match("form:(%d+)")) then return "lock" end
             if T.combat then return "off" end
@@ -178,7 +184,8 @@ check(h.attrs.mode == "un", "bear, out of combat: mode un")
 check(h.attrs.u97 == "/cancelform\n/cast Healing Touch", "u97 = HT macro text")
 check(h.attrs.u2 == "/cancelform\n/cast Rejuvenation(Rank 2)", "u2 keeps the rank")
 check(h.attrs.u66 == "/cancelform\n/cast Odd Spell", "unusable in bear, caster-usable: unshift")
-check(h.attrs.u65 == "/cancelform\n/cast Swift Brown Steed", "mount: unshift")
+check(h.attrs.u65 == "/cancelform [outdoors,noswimming]\n/cast [outdoors,noswimming] Swift Brown Steed",
+    "mount: unshift, only outdoors and not swimming")
 check(h.attrs.u62 == nil, "potion usable in bear: left alone")
 check(h.attrs.u64 == nil, "Claw: left alone")
 check(h.attrs.u100 == nil, "Maul: left alone")
@@ -329,6 +336,220 @@ for _, c in ipairs({ { 1, "bear" }, { 3, "cat" }, { 0, "caster" } }) do
     check(at.u1 == nil and at.u97 == nil and at.u73 == nil, c[2] .. ": FF gets no overlay")
     check(at.l97 == nil and at.l1 == nil and at.l73 == nil, c[2] .. ": FF not held by the bear lock")
 end
+
+-- Stay in form (1.7.4): blocked for another reason than the form -> the press does nothing. -------
+-- Runs macro text as the client would under the given conditions: the lines whose [conditions] all
+-- hold (a "no" prefix negates), as "/cmd arg".
+local function RunMacro(text, cond)
+    local ran = {}
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local cmd, rest = line:match("^(/%S+)%s*(.*)$")
+        if cmd then
+            local ok, arg = true, rest
+            local cs, a2 = rest:match("^%[([^%]]*)%]%s*(.*)$")
+            if cs then
+                arg = a2
+                for c in cs:gmatch("[^,]+") do
+                    local want = true
+                    if c:sub(1, 2) == "no" then want, c = false, c:sub(3) end
+                    if (cond[c] and true or false) ~= want then ok = false end
+                end
+            end
+            if ok then ran[#ran + 1] = arg ~= "" and (cmd .. " " .. arg) or cmd end
+        end
+    end
+    return table.concat(ran, " | ")
+end
+check(RunMacro("/cast [outdoors] Travel Form", { outdoors = true }) == "/cast Travel Form", "RunMacro: condition holds")
+check(RunMacro("/cast [outdoors] Travel Form", { indoors = true }) == "", "RunMacro: condition fails")
+
+-- Pure: P.Unshift.
+local function UN(a) return (P.Unshift(a)) end
+local function UR(a) return select(2, P.Unshift(a)) end
+local travel = { kind = "spell", formSpell = true, id = 783, name = "Travel Form" }
+check(UN(travel) == "/cast [outdoors] Travel Form", "unshift: Travel Form gets [outdoors], no /cancelform")
+check(UR({ kind = "spell", formSpell = true, id = 783, name = "Travel Form", indoors = true })
+    == "blocked: not usable here (indoors)", "unshift: Travel indoors reason")
+check(UN({ kind = "spell", formSpell = true, id = 783, name = "Travel Form", currentForm = true }) == nil,
+    "unshift: the form you are in is left alone")
+check(UN({ kind = "spell", formSpell = true, name = "Aquatic Form" }) == "/cast [swimming] Aquatic Form", "unshift: Aquatic by name")
+check(UR({ kind = "spell", formSpell = true, name = "Aquatic Form", swimming = false })
+    == "blocked: not usable here (not swimming)", "unshift: Aquatic not swimming reason")
+check(UN({ kind = "spell", formSpell = true, id = 33943, name = "Flight Form" }) == "/cast [outdoors] Flight Form", "unshift: Flight Form outdoors")
+check(UN({ kind = "spell", formSpell = true, id = 5487, name = "Bear Form" }) == nil, "unshift: Bear Form form to form as before")
+check(UN({ kind = "spell", name = "Healing Touch", usable = false }) == "/cancelform\n/cast Healing Touch", "unshift: static list")
+check(UN({ kind = "spell", name = "Healing Touch", cooldown = true }) == "", "unshift: static list on cooldown -> no-op")
+check(UN({ kind = "spell", name = "Healing Touch", range = false }) == "", "unshift: static list out of range -> no-op")
+check(UN({ kind = "spell", name = "Healing Touch", range = true, indoors = true }) == "/cancelform\n/cast Healing Touch",
+    "unshift: static list in range indoors")
+check(UN({ kind = "spell", name = "Odd", usable = false, casterOK = true }) == "/cancelform\n/cast Odd", "fallback: form-blocked")
+check(UN({ kind = "spell", name = "Odd", usable = false, noMana = true, casterOK = true }) == nil, "fallback: no mana -> no unshift")
+check(UN({ kind = "spell", name = "Odd", usable = false, casterOK = true, cooldown = true }) == "", "fallback: cooldown -> no-op")
+check(UR({ kind = "spell", name = "Odd", usable = false, casterOK = true, cooldown = true }) == "blocked: on cooldown", "fallback: cooldown reason")
+check(UN({ kind = "spell", name = "Odd", usable = false, casterOK = true, range = false }) == "", "fallback: out of range -> no-op")
+check(UR({ kind = "spell", name = "Odd", usable = false, casterOK = true, indoors = true })
+    == "blocked: not usable here (indoors)", "fallback: indoors, never caster-usable indoors -> blocked")
+check(UN({ kind = "spell", name = "Odd", usable = false, casterOK = true, indoors = true, casterIndoors = true })
+    == "/cancelform\n/cast Odd", "fallback: indoors, caster-usable indoors -> unshift")
+check(UN({ kind = "spell", name = "Odd", usable = false }) == nil, "fallback: never caster-usable -> nothing")
+check(UR({ kind = "mount", name = "Horse", indoors = true }) == "blocked: not usable here (indoors)", "mount indoors reason")
+check(UN({ kind = "item", id = 9, mount = true, count = 1 }) == "/cancelform [outdoors,noswimming]\n/use [outdoors,noswimming] item:9",
+    "mount item: conditional")
+check(BH({ kind = "spell", name = "Odd", usable = false, casterOK = true, cooldown = true, range = false, indoors = true }, true) == true,
+    "bear lock (live) unchanged: ignores cooldown / range / indoors")
+
+-- The client: bottom-left bar 61 Travel, 62 Aquatic, 63 Bear Form, 64 HT, 65 Odd Spell (fallback),
+-- 66 mount, 67 Rejuvenation, 68 Cat Form. Forms: 1 bear, 2 aquatic, 3 cat, 4 travel.
+local function Stay(o)
+    local F = Client()
+    local FG = F.G
+    F.indoors, F.swimming, F.cd, F.range, F.now = o.loginIndoors or false, false, {}, {}, 101
+    FG.IsIndoors = function() return F.indoors end
+    FG.IsSwimming = function() return F.swimming end
+    FG.GetActionCooldown = function(s) if F.cd[s] then return 100, F.cd[s], 1 end return 0, 0, 1 end
+    FG.GetTime = function() return F.now end
+    FG.IsActionInRange = function(s) return F.range[s] end
+    local usable = FG.IsUsableAction
+    FG.IsUsableAction = function(s)
+        if s == 65 and F.noMana and F.form > 0 then return false, true end
+        return usable(s)
+    end
+    F.actions = { [61] = { "spell", 783 }, [62] = { "spell", 1066 }, [63] = { "spell", 5487 }, [64] = { "spell", 5185 },
+        [65] = { "spell", 99 }, [66] = { "summonmount", 7 }, [67] = { "spell", 701 }, [68] = { "spell", 768 } }
+    F.SetPage(1)
+    F.Fire("ADDON_LOADED", "GaarBarsForever")
+    F.Fire("PLAYER_ENTERING_WORLD")
+    F.Tick()
+    F.indoors = o.indoors or false
+    F.swimming = o.swimming or false
+    for s, v in pairs(o.cd or {}) do F.cd[s] = v end
+    for s, v in pairs(o.range or {}) do F.range[s] = v end
+    F.noMana = o.noMana
+    F.Shift(o.form or 3, 7)
+    F.h = F.FHeader()
+    F.mb = function(i) return F.FOverlay(FG["MultiBarBottomLeftButton" .. i]) end
+    F.st = function(i) return F.FOverlay(FG["StanceButton" .. i]) end
+    F.debug = function()
+        F.printed = {}
+        F.FM.Debug()
+        return table.concat(F.printed, "\n")
+    end
+    return F
+end
+
+-- Cat indoors + Travel Form: no /cancelform, no cast; the overlay is there (keys too).
+local C = Stay({ indoors = true })
+local at = C.h.attrs
+check(at.mode == "un", "cat indoors: mode un")
+check(at.u61 == "/cast [outdoors] Travel Form" and not at.u61:find("cancelform"), "cat indoors: Travel = /cast [outdoors], no /cancelform")
+check(RunMacro(at.u61, { indoors = true }) == "", "cat indoors + Travel: nothing runs (no cancelform, no cast)")
+local tmb = C.mb(1)
+check(tmb and tmb.shown and tmb.attrs.type == "macro" and tmb.attrs.macrotext == at.u61, "cat indoors: Travel button overlaid")
+check(tmb.bindings.F1, "cat indoors: Travel's key bound to the overlay")
+check(C.st(4) and C.st(4).shown and C.st(4).attrs.macrotext == "/cast [outdoors] Travel Form", "cat indoors: stance bar Travel overlaid too")
+check(C.st(2).shown and C.st(2).attrs.macrotext == "/cast [swimming] Aquatic Form", "stance bar Aquatic: [swimming]")
+check(not C.st(3).shown and not C.st(1).shown, "stance bar: Cat (current) and Bear untouched")
+check(at.u68 == nil and at.u63 == nil, "cat: Cat Form (current) and Bear Form left alone")
+check(RunMacro(at.u62, { indoors = true }) == "", "not swimming + Aquatic: nothing runs")
+check(at.u64 == "/cancelform\n/cast Healing Touch", "cat indoors: HT (static list) still unshifts")
+check(at.u65 == "", "cat indoors: Odd Spell never caster-usable indoors -> no-op")
+check(RunMacro(at.u66, { indoors = true }) == "", "cat indoors: mount does nothing")
+local dbg = C.debug()
+check(dbg:find("Travel Form: blocked: not usable here (indoors)", 1, true), "formdebug: Travel blocked indoors")
+check(dbg:find("stance 4 Travel Form: blocked: not usable here (indoors)", 1, true), "formdebug: stance bar reason")
+check(dbg:find("Aquatic Form: blocked: not usable here (not swimming)", 1, true), "formdebug: Aquatic reason")
+check(dbg:find("where: indoors yes, swimming no", 1, true), "formdebug: where")
+
+-- Cat outdoors + Travel Form: form to form as before.
+C = Stay({})
+at = C.h.attrs
+check(RunMacro(at.u61, { outdoors = true }) == "/cast Travel Form", "cat outdoors + Travel: shifts (no cancelform)")
+check(C.debug():find("Travel Form: form spell, only [outdoors]", 1, true), "formdebug: Travel outdoors")
+check(at.u65 == "/cancelform\n/cast Odd Spell", "fallback genuinely form-blocked: unshifts")
+check(at.u64 == "/cancelform\n/cast Healing Touch", "static list: unshifts")
+check(RunMacro(at.u66, { outdoors = true }) == "/cancelform | /cast Swift Brown Steed", "outdoors: mount leaves the form and mounts")
+-- Swimming + Aquatic.
+C = Stay({ swimming = true })
+check(RunMacro(C.h.attrs.u62, { swimming = true, outdoors = true }) == "/cast Aquatic Form", "swimming + Aquatic: shifts")
+check(RunMacro(C.h.attrs.u66, { swimming = true, outdoors = true }) == "", "swimming: mount does nothing")
+
+-- Fallback blocked for another reason: no unshift.
+C = Stay({ noMana = true })
+check(C.h.attrs.u65 == nil, "fallback, not enough mana: no unshift (no overlay)")
+C = Stay({ cd = { [65] = 30 } })
+check(C.h.attrs.u65 == "" and C.mb(5).shown and C.mb(5).attrs.macrotext == "", "fallback on cooldown: no-op overlay")
+check(C.debug():find("Odd Spell: blocked: on cooldown", 1, true), "formdebug: on cooldown")
+C.cd[65], C.now = nil, 131
+C.Tick() C.Tick()
+check(C.h.attrs.u65 == "/cancelform\n/cast Odd Spell", "cooldown ends: the poll rebuilds, unshift again")
+C = Stay({ range = { [65] = 0, [67] = false } })
+check(C.h.attrs.u65 == "" and C.h.attrs.u67 == "", "out of range (0 / false): no-op (fallback and static list)")
+check(C.debug():find("Odd Spell: blocked: out of range", 1, true), "formdebug: out of range")
+C.range[65] = 1
+C.Tick() C.Tick()
+check(C.h.attrs.u65 == "/cancelform\n/cast Odd Spell", "back in range: the poll rebuilds, unshift again")
+C = Stay({ cd = { [64] = 600 } })
+check(C.h.attrs.u64 == "", "static list on cooldown: no-op")
+C = Stay({ cd = { [65] = 1.5 } })
+check(C.h.attrs.u65 == "/cancelform\n/cast Odd Spell", "the global cooldown is not 'on cooldown'")
+C = Stay({ indoors = true, loginIndoors = true })
+check(C.h.attrs.u65 == "/cancelform\n/cast Odd Spell", "fallback indoors, seen caster-usable indoors: unshifts")
+
+-- Events re-decide (out of combat): going indoors.
+C = Stay({})
+check(C.debug():find("Travel Form: form spell, only [outdoors]", 1, true), "outdoors first")
+C.indoors = true
+C.Fire("ZONE_CHANGED_INDOORS")
+C.Tick()
+check(C.debug():find("Travel Form: blocked: not usable here (indoors)", 1, true), "ZONE_CHANGED_INDOORS: re-decided")
+C.cd[65] = 30
+C.Fire("ACTIONBAR_UPDATE_COOLDOWN")
+C.Tick()
+check(C.h.attrs.u65 == "", "ACTIONBAR_UPDATE_COOLDOWN: re-decided")
+
+-- A client without [outdoors] / [swimming]: decided now instead of a macro condition.
+check(UN({ kind = "spell", formSpell = true, id = 783, name = "Travel Form", indoors = true, noCond = { outdoors = true } }) == "",
+    "no [outdoors]: Travel indoors -> no-op")
+check(UN({ kind = "spell", formSpell = true, id = 783, name = "Travel Form", indoors = false, noCond = { outdoors = true } }) == nil,
+    "no [outdoors]: Travel outdoors -> the Blizzard button (form to form)")
+check(UN({ kind = "mount", name = "Horse", indoors = false, noCond = { outdoors = true } }) == "/cancelform\n/cast Horse",
+    "no [outdoors]: mount outdoors -> plain unshift")
+check(UN({ kind = "mount", name = "Horse", indoors = true, noCond = { outdoors = true } }) == "", "no [outdoors]: mount indoors -> no-op")
+local NC = Client()
+NC.noCond = true
+NC.indoors = true
+NC.G.IsIndoors = function() return NC.indoors end
+NC.actions = { [61] = { "spell", 783 } }
+NC.SetPage(1)
+NC.Fire("ADDON_LOADED", "GaarBarsForever")
+NC.Fire("PLAYER_ENTERING_WORLD")
+NC.Tick()
+NC.Shift(3, 7)
+check(NC.FHeader().attrs.u61 == "", "client without [outdoors], cat indoors: Travel -> no-op")
+NC.indoors = false
+NC.Fire("ZONE_CHANGED_INDOORS")
+NC.Tick()
+check(NC.FHeader().attrs.u61 == nil, "client without [outdoors], cat outdoors: Travel -> Blizzard button")
+
+-- Combat is unchanged: cat in combat inert, bear in combat the lock as before.
+C = Stay({ indoors = true })
+C.combat = true
+C.Fire("PLAYER_REGEN_DISABLED")
+C.State("mode", "off")
+local shownN = 0
+for _, f in ipairs(C.frames) do
+    if f.name and f.name:match("^GaarBarsForeverFormOverlay") and f.shown then shownN = shownN + 1 end
+end
+check(shownN == 0, "cat in combat: every overlay hidden (Travel too), as before")
+local okL = pcall(function() C.Fire("ACTIONBAR_UPDATE_USABLE") C.Fire("ZONE_CHANGED_INDOORS") C.Tick() end)
+check(okL and not C.failed, "events in combat raise nothing")
+C = Stay({ indoors = true, form = 1 })
+C.combat = true
+C.State("mode", "lock")
+check(C.mb(1).shown and C.mb(1).attrs.type == "action" and C.mb(1).attrs.action == 61, "bear combat: Travel (bar) held by the lock as before")
+check(C.st(4).shown and C.st(4).attrs.type == "spell" and C.st(4).attrs.spell == 783, "bear combat: stance Travel = spell as before")
+check(C.Click(C.st(4), "LeftButton") == "cancelled" and C.Click(C.st(4), "LeftButton") == "cast spell=783", "bear combat: press twice as before")
+check(C.mb(4).shown and C.mb(4).attrs.type == "action", "bear combat: HT held by the lock as before")
 
 -- Not a druid: nothing at all.
 local W = Client("WARRIOR")

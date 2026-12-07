@@ -143,7 +143,8 @@ no overlay shown the bars are exactly Blizzard's.
   and does the action in the same press: the overlay runs `/cancelform` then `/cast <spell>(Rank N)`
   (the button's own rank), `/use item:<id>` or `/cast <mount>`. Which actions:
   - only spells, items and mounts; never macros (flyout macros included), never the form spells;
-  - mounts: always;
+  - mounts: always, as `/cancelform [outdoors,noswimming]` + `/cast [outdoors,noswimming] <mount>`
+    (since 1.7.4), so indoors or swimming the press does nothing and you stay in the form;
   - druid caster-only spells by name (Healing Touch, Regrowth, Rejuvenation, Tranquility, Rebirth,
     Swiftmend, Mark / Gift of the Wild, Thorns, Innervate, Remove Curse, Cure / Abolish Poison,
     Wrath, Moonfire, Starfire, Insect Swarm, Hurricane, Entangling Roots, Nature's Grasp,
@@ -152,9 +153,36 @@ no overlay shown the bars are exactly Blizzard's.
   - anything else only when the client says it is not usable now (and not for lack of mana) and
     the addon has seen the same action usable in caster form (remembered per character in
     `GaarBarsForeverCharDB.formCasterOK`). So a cat ability on the bear bar is left alone, and so
-    is a potion you can drink in a form.
-  In combat these overlays are hidden by a state driver, so the Blizzard button underneath works
-  exactly as always.
+    is a potion you can drink in a form. Indoors (since 1.7.4) it must also have been seen usable
+    in caster form indoors (`GaarBarsForeverCharDB.formCasterIndoors`), so an outdoors-only action
+    is not mistaken for a form-blocked one.
+
+  **Stay in form when the form is not the problem** (since 1.7.4). When the action cannot be used
+  right now for another reason than your form, the press does nothing - you stay in the form, with
+  no message:
+  - a caster-only or fallback action that is on cooldown (longer than the global cooldown) or out
+    of range of your target, or a fallback action indoors that was never seen usable in caster
+    form indoors, gets a no-op overlay. (This client leaves the form by itself for a caster spell,
+    so leaving the Blizzard button alone would not be enough.) A light poll, 4 times a second, out
+    of combat and only for those few buttons, re-decides when the range answer changes or the
+    cooldown ends;
+  - Travel Form (and Flight / Swift Flight Form) gets `/cast [outdoors] Travel Form`, Aquatic Form
+    `/cast [swimming] Aquatic Form` - on the action bars and the stance bar, no `/cancelform`.
+    Outdoors (or swimming) it shifts form to form as before; indoors (or on land) nothing happens.
+    Without it the game itself drops the form you are in when you cast a form that cannot be used
+    there (Cat Form indoors + Travel Form = caster form plus an error); the addon never caused that.
+    The form you are in and the other forms (Bear, Cat, Moonkin) are left alone.
+    The addon checks out of combat that the client knows `[outdoors]` / `[swimming]`; if not, it
+    decides on the spot instead (blocked: a no-op overlay; otherwise the Blizzard button).
+  - Not enough mana is left as before (no overlay).
+
+  Re-decided out of combat on form, slot, page, bar, spell, binding or bag changes, indoor /
+  outdoor zone changes (`ZONE_CHANGED_INDOORS`, `ZONE_CHANGED`, `ZONE_CHANGED_NEW_AREA`), the
+  breath timer (`MIRROR_TIMER_START` / `STOP`), usability and cooldown updates
+  (`SPELL_UPDATE_USABLE`, `ACTIONBAR_UPDATE_USABLE`, `ACTIONBAR_UPDATE_COOLDOWN`,
+  `SPELL_UPDATE_COOLDOWN`), a new target and the end of combat, throttled to one rebuild per
+  0.15 s. In combat these overlays are hidden by a state driver, so the Blizzard button underneath
+  works exactly as always (and the game may still drop a form there).
 - **Bear form lock in combat (press twice to leave)** (`formBearLock`, `/gbars bearlock on|off`,
   default on). In combat and in Bear or Dire Bear Form, a press that would take you out of bear -
   Bear Form again, or Cat, Travel, Aquatic or Moonkin Form on any action bar or the stance bar,
@@ -171,7 +199,11 @@ no overlay shown the bars are exactly Blizzard's.
   `GaarBarsForeverCharDB.formBearSeen`). Maul, potions and everything usable in bear stay
   untouched.
 - **What cannot be blocked:** right-clicking the Bear Form buff off, a `/cancelform` or
-  `/cancelaura` macro, your own macros that cast a form, another addon's buttons.
+  `/cancelaura` macro, your own macros that cast a form, another addon's buttons. In combat
+  (overlays cannot change there) Travel Form indoors still drops Cat Form, and in bear the lock's
+  second press goes through as before. Blocks the client does not report out of combat (no valid
+  target for a hostile spell, an outdoors-only spell or item the client calls usable indoors, a
+  range change between two polls) are not caught.
 - **How.** A secure header with two state drivers: the main bar's page (the same conditions as
   the flyouts) and the mode, `[combat,form:<bear>] lock; [combat] off; [form] un; off` (the bear
   index is found out of combat from the stance bar, spell 5487 / 9634 or the name). On every
@@ -186,6 +218,9 @@ no overlay shown the bars are exactly Blizzard's.
   switches, combat, the mode and page, the mode driver, the paging check, whether the secure code
   has a clock, the overlays per feature and on which buttons, the ones shown now with their key
   overrides, the armed button, why each slot does or does not leave the form, and the last error.
+  Since 1.7.4 also where you are (indoors, swimming), how many buttons the range / cooldown poll
+  watches, the blocked buttons (for example `Travel Form: blocked: not usable here (indoors)`,
+  `blocked: on cooldown`, `blocked: out of range`) and the stance bar's decisions.
 
 ## How it works
 

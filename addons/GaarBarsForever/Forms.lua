@@ -33,8 +33,27 @@
       the same action was seen usable in caster form (a per-character cache,
       GaarBarsForeverCharDB.formCasterOK, filled out of combat whenever you are in caster form).
       That keeps cat / bear abilities shown on the wrong form's bar (Claw in bear) out: they are
-      never usable in caster form either.
+      never usable in caster form either. Indoors (since 1.7.4) it must also have been seen usable
+      in caster form indoors (GaarBarsForeverCharDB.formCasterIndoors), so an outdoors-only action
+      is not taken for a form-blocked one.
     * An item you have none of, a value the client hides (secret): left alone.
+    * Blocked for another reason than the form (since 1.7.4): a caster-only or fallback action that
+      is on cooldown (GetActionCooldown, longer than the global cooldown) or out of range
+      (IsActionInRange false), or a fallback action indoors that was never seen usable in caster
+      form indoors, gets a no-op overlay (empty macro text): the press does nothing and you stay
+      in the form, with no message. This client leaves the form by itself for a caster spell, so
+      leaving the button alone would not be enough. A light poll (every WATCH seconds, out of
+      combat, only these few slots) rebuilds when the range answer changes or a cooldown ends.
+    * Stay in form (since 1.7.4): a form that can only be used outdoors (Travel Form, Flight Form,
+      Swift Flight Form) or only while swimming (Aquatic Form), on an action bar or the stance
+      bar, gets "/cast [outdoors] Travel Form" / "/cast [swimming] Aquatic Form" (no
+      /cancelform): form to form as before where it can be used, nothing at all where it cannot.
+      This client drops the current form when another form is cast where it cannot be used (Cat
+      Form indoors + Travel Form = caster form and an error), the addon never caused that. The
+      form you are in is left alone (pressing it leaves the form, as always). A mount gets
+      "/cancelform [outdoors,noswimming]" + "/cast [outdoors,noswimming] <mount>" the same way.
+      H.CondWorks checks (out of combat) that the client knows [outdoors] / [swimming]; without
+      them it is decided at build time instead: blocked = the no-op, otherwise no overlay.
 
   The secure part (all frames are ours; no Blizzard button, script, attribute or binding is
   touched; with no overlay shown the bars are exactly Blizzard's):
@@ -91,6 +110,10 @@ local MAX_SLOT = 180
 local WINDOW = 1.5
 local DELAY = 0.15
 local MSG = "Press again to leave Bear Form"
+local WATCH = 0.25     -- the range / cooldown poll, seconds
+local GCD = 1.5        -- a cooldown up to this long is the global cooldown, not "on cooldown"
+local R_FALLBACK = "unusable in this form, usable in caster form"
+local COND_MOUNT = "[outdoors,noswimming]"
 
 -- The main bar's page: the same conditions and order as Flyouts.lua.
 local PAGE_COND = "[overridebar][vehicleui][possessbar]0;[bar:2]2;[bar:3]3;[bar:4]4;[bar:5]5;[bar:6]6;"
@@ -114,6 +137,8 @@ local BARS = {
 local IDS = {
     bear = { [5487] = true, [9634] = true },
     moonkin = { [24858] = true },
+    outdoors = { [783] = true, [33943] = true, [40120] = true },
+    swimming = { [1066] = true },
 }
 local NAMES = {
     bear = { ["Bear Form"] = true, ["Dire Bear Form"] = true },
@@ -131,6 +156,9 @@ local NAMES = {
         ["Nature's Grasp"] = true, ["Hibernate"] = true, ["Soothe Animal"] = true,
         ["Teleport: Moonglade"] = true,
     },
+    -- Forms that can only be used outdoors / only while swimming (the macro condition they get).
+    outdoors = { ["Travel Form"] = true, ["Flight Form"] = true, ["Swift Flight Form"] = true },
+    swimming = { ["Aquatic Form"] = true },
     -- Moonkin Form may cast Balance spells and Remove Curse; these it may not.
     moonkinBlocked = {
         ["Healing Touch"] = true, ["Regrowth"] = true, ["Rejuvenation"] = true, ["Tranquility"] = true,
@@ -161,6 +189,9 @@ SNIP.sync = [[
             local t, k, v
             if mode == "un" and slot and not stance then
                 local mt = self:GetAttribute("u" .. slot)
+                if mt then t, k, v = "macro", "macrotext", mt end
+            elseif mode == "un" and stance then
+                local mt = self:GetAttribute("su" .. stance)
                 if mt then t, k, v = "macro", "macrotext", mt end
             elseif mode == "lock" then
                 if stance then
@@ -265,6 +296,8 @@ local S = {
     pagingOk = true, pagingNote = "not checked",
     rtime = nil,        -- restricted clock: nil = not probed, true / false
     built = false,
+    sun = {}, whyStance = {}, -- stance bar index -> "un" macro text / reason
+    watchRange = {}, watchCd = nil, watchElapsed = 0, -- the range / cooldown poll (see H.Watch)
 }
 
 -- ---------------------------------------------------------------------------
@@ -283,16 +316,18 @@ end
 
 -- The overlay's macro text for an action that leaves the form first, or nil.
 -- a = { kind = "spell", name, rank } | { kind = "item", id } | { kind = "mount", name }
-function P.MacroText(a)
+-- cond (optional, e.g. "[outdoors,noswimming]") goes on both lines: where it fails, nothing runs.
+function P.MacroText(a, cond)
+    local c = cond and (cond .. " ") or ""
     local line
     if a.kind == "spell" and a.name then
-        line = "/cast " .. a.name .. (a.rank and ("(Rank " .. a.rank .. ")") or "")
+        line = "/cast " .. c .. a.name .. (a.rank and ("(Rank " .. a.rank .. ")") or "")
     elseif a.kind == "item" and a.id then
-        line = "/use item:" .. a.id
+        line = "/use " .. c .. "item:" .. a.id
     elseif a.kind == "mount" and a.name then
-        line = "/cast " .. a.name
+        line = "/cast " .. c .. a.name
     end
-    return line and ("/cancelform\n" .. line) or nil
+    return line and ("/cancelform" .. (cond and (" " .. cond) or "") .. "\n" .. line) or nil
 end
 
 -- Does this action need the form left first? (Only asked while in a form, out of combat.)
@@ -308,9 +343,61 @@ function P.ShouldUnshift(a)
     end
     if a.secret then return false, "usability hidden by the client" end
     if a.usable == false and a.noMana then return false, "not enough mana, rage or energy" end
-    if a.usable == false and a.casterOK then return true, "unusable in this form, usable in caster form" end
+    if a.usable == false and a.casterOK then return true, R_FALLBACK end
     if a.usable == false then return false, "unusable, never seen usable in caster form" end
     return false, "usable in this form"
+end
+
+-- The macro condition a form needs ("outdoors", "swimming"), or nil when it works anywhere.
+function P.FormNeeds(id, name)
+    for _, need in ipairs({ "outdoors", "swimming" }) do
+        if (id and IDS[need][id]) or (name and NAMES[need][name]) then return need end
+    end
+    return nil
+end
+
+-- Blocked for another reason than the form? (Asked only for an action that would leave the form.)
+-- a.cooldown = on cooldown (longer than the GCD), a.range = false out of range / true / nil (no
+-- range or no target), a.indoors, a.casterIndoors = seen usable in caster form indoors.
+function P.Blocked(a, fallback)
+    if a.cooldown then return "on cooldown" end
+    if a.range == false then return "out of range" end
+    if fallback and a.indoors and not a.casterIndoors then return "not usable here (indoors)" end
+    return nil
+end
+
+-- What the overlay does in "un" mode (in a form, out of combat): macro text, "" (a no-op: the press
+-- does nothing, you stay in the form) or nil (no overlay: the Blizzard button as always); the
+-- reason (/gbars formdebug); and whether the answer hangs on range / cooldown (polled, H.Watch).
+-- a: as ShouldUnshift, plus id, currentForm, indoors, swimming, cooldown, range, casterIndoors,
+-- noCond = { outdoors = true, swimming = true } for macro conditions the client does not know (then
+-- the answer is decided now instead: "" where blocked, else as without this addon).
+function P.Unshift(a)
+    local noCond = a.noCond or {}
+    if a.kind == "spell" and a.formSpell then
+        if a.currentForm then return nil, "form spell (the form you are in)" end
+        local need = P.FormNeeds(a.id, a.name)
+        if not need or not a.name then return nil, "form spell (form to form as always)" end
+        local mt = "/cast [" .. need .. "] " .. a.name
+        local blocked = (need == "outdoors" and a.indoors) and "indoors"
+            or (need == "swimming" and a.swimming == false) and "not swimming" or nil
+        if noCond[need] then mt = blocked and "" or nil end
+        if blocked then return mt, "blocked: not usable here (" .. blocked .. ")" end
+        if not mt then return nil, "form spell (no [" .. need .. "] macro condition on this client)" end
+        return mt, "form spell, only [" .. need .. "]"
+    end
+    local yes, why = P.ShouldUnshift(a)
+    if not yes then return nil, why end
+    if a.kind == "mount" or a.mount then
+        local blocked = a.indoors and "indoors" or a.swimming and "swimming" or nil
+        local mt = P.MacroText(a, COND_MOUNT)
+        if noCond.outdoors or noCond.swimming then mt = blocked and "" or P.MacroText(a) end
+        if blocked then return mt, "blocked: not usable here (" .. blocked .. ")" end
+        return mt, why .. ((noCond.outdoors or noCond.swimming) and "" or (", only " .. COND_MOUNT))
+    end
+    local block = P.Blocked(a, why == R_FALLBACK)
+    if block then return "", "blocked: " .. block, true end
+    return P.MacroText(a), why, true
 end
 
 -- Bear lock: would this action take you out of bear (this engine cancels the form itself for a
@@ -391,6 +478,54 @@ function H.CasterOK()
     local d = H.CharDB()
     if type(d.formCasterOK) ~= "table" then d.formCasterOK = {} end
     return d.formCasterOK
+end
+
+-- action key -> true once seen usable in caster form while indoors.
+function H.CasterIndoors()
+    local d = H.CharDB()
+    if type(d.formCasterIndoors) ~= "table" then d.formCasterIndoors = {} end
+    return d.formCasterIndoors
+end
+
+-- Where you are: indoors (IsIndoors, else not IsOutdoors), swimming (IsSwimming); nil = unknown.
+function H.Where()
+    local w = {}
+    local okI, i = H.Call(_G.IsIndoors)
+    if okI and not Secret(i) then
+        w.indoors = i and true or false
+    else
+        local okO, o = H.Call(_G.IsOutdoors)
+        if okO and not Secret(o) then w.indoors = not o end
+    end
+    local okS, sw = H.Call(_G.IsSwimming)
+    if okS and not Secret(sw) then w.swimming = sw and true or false end
+    return w
+end
+
+-- Does the client know a macro condition? "[<cond>] 1; 0" must give "1" or "0", and agree with
+-- what the API says (expect) when it answers.
+function H.CondWorks(cond, expect)
+    local ok, r = H.Call(_G.SecureCmdOptionParse, "[" .. cond .. "] 1; 0")
+    r = ok and Str(r) or nil
+    if r ~= "1" and r ~= "0" then return false end
+    if expect ~= nil and (r == "1") ~= expect then return false end
+    return true
+end
+
+-- IsActionInRange as a number: 1 in range, 0 out of range, -1 no answer (no range, no target).
+function H.Range(slot)
+    local ok, r = H.Call(_G.IsActionInRange, slot)
+    if not ok or r == nil or Secret(r) then return -1 end
+    return (r == false or r == 0) and 0 or 1
+end
+
+-- On cooldown (longer than the global cooldown)? Returns the time it ends, or nil.
+function H.Cooldown(slot)
+    local ok, start, dur = H.Call(_G.GetActionCooldown, slot)
+    if not ok then return nil end
+    start, dur = Num(start), Num(dur)
+    if start and dur and start > 0 and dur > GCD then return start + dur end
+    return nil
 end
 
 -- action key -> true once seen leaving Bear Form (the unshift rule, live, in bear).
@@ -615,7 +750,13 @@ function H.OverlayTooltip(o)
         pcall(tt.SetAction, tt, slot)
     end
     local mode = S.header and Str(S.header:GetAttribute("mode"))
-    if mode == "un" then
+    local mt = o:GetAttribute("macrotext") -- our own attribute; "" is the no-op
+    mt = type(mt) == "string" and mt or nil
+    if mode == "un" and mt == "" then
+        tt:AddLine("Not usable here: does nothing, you stay in your form (GaarBarsForever).", 0.6, 0.6, 0.6)
+    elseif mode == "un" and mt and not mt:find("^/cancelform") then
+        tt:AddLine("Only where it can be used; elsewhere you stay in your form (GaarBarsForever).", 0.6, 0.6, 0.6)
+    elseif mode == "un" then
         tt:AddLine("Leaves your form first (GaarBarsForever).", 0.6, 0.6, 0.6)
     elseif mode == "lock" then
         tt:AddLine("Bear lock: press twice to leave Bear Form.", 0.6, 0.6, 0.6)
@@ -744,7 +885,9 @@ function H.SetAttr(h, k, v)
 end
 
 function H.Teardown()
-    S.un, S.lock, S.why = {}, {}, {}
+    S.un, S.lock, S.why, S.sun, S.whyStance = {}, {}, {}, {}, {}
+    S.watchRange, S.watchCd = {}, nil
+    if S.watcher then S.watcher:Hide() end
     if not S.header then return end
     if InCombat() then S.pending = true return end
     local h = S.header
@@ -769,10 +912,14 @@ end
 -- Fill the caster-form cache: every slot usable now (only called in caster form).
 function H.LearnCaster()
     local ok = H.CasterOK()
+    local inside = H.Where().indoors and H.CasterIndoors() or nil
     for slot = 1, MAX_SLOT do
         if H.HasAction(slot) then
             local a = H.SlotInfo(slot)
-            if a.key and a.usable == true then ok[a.key] = true end
+            if a.key and a.usable == true then
+                ok[a.key] = true
+                if inside then inside[a.key] = true end
+            end
         end
     end
 end
@@ -785,8 +932,20 @@ function H.Build()
     lockOn = lockOn and S.bear ~= nil
     if S.cur == 0 then H.LearnCaster() end
 
-    local casterOK, bearSeen = H.CasterOK(), H.BearSeen()
-    local un, lock, why = {}, {}, {}
+    local casterOK, bearSeen, casterIn = H.CasterOK(), H.BearSeen(), H.CasterIndoors()
+    local where = H.Where()
+    local outdoors = nil
+    if where.indoors ~= nil then outdoors = not where.indoors end
+    local noCond = {}
+    if unOn and S.cur > 0 then
+        if not H.CondWorks("outdoors", outdoors) then noCond.outdoors = true end
+        if not H.CondWorks("swimming", where.swimming) then noCond.swimming = true end
+    end
+    S.noCond = noCond
+    if next(noCond) == nil then noCond = nil end
+    local curForm = S.forms[S.cur]
+    local un, lock, why, sun, whyStance = {}, {}, {}, {}, {}
+    local watchRange, watchCd = {}, nil
     for slot = 1, MAX_SLOT do
         if H.HasAction(slot) then
             local a = H.SlotInfo(slot)
@@ -807,16 +966,40 @@ function H.Build()
                 end
             end
             if unOn and S.cur > 0 then
-                local yes, reason = P.ShouldUnshift(a)
-                local mt = yes and P.MacroText(a) or nil
+                a.indoors, a.swimming, a.noCond = where.indoors, where.swimming, noCond
+                a.casterIndoors = a.key and casterIn[a.key] or nil
+                a.currentForm = curForm and a.kind == "spell" and ((a.id and a.id == curForm.spellID)
+                    or (a.name and a.name == curForm.name)) or nil
+                local cdEnd = H.Cooldown(slot)
+                local r = H.Range(slot)
+                a.cooldown = cdEnd and true or nil
+                if r >= 0 then a.range = r == 1 end
+                local mt, reason, live = P.Unshift(a)
                 if mt then un[slot] = mt end
                 why[slot] = (a.name or a.kind) .. ": " .. reason
+                if live then
+                    watchRange[slot] = r
+                    if cdEnd and (not watchCd or cdEnd < watchCd) then watchCd = cdEnd end
+                end
             end
         end
     end
-    S.un, S.lock, S.why = un, lock, why
+    -- The stance bar's other forms (out of combat, in a form): the outdoors / swimming condition.
+    if unOn and S.cur > 0 then
+        for _, f in ipairs(S.forms) do
+            if f.index ~= S.cur and f.spellID then
+                local mt, reason = P.Unshift({ kind = "spell", formSpell = true, id = f.spellID, name = f.name,
+                    indoors = where.indoors, swimming = where.swimming, noCond = noCond })
+                if mt then sun[f.index] = mt end
+                whyStance[f.index] = tostring(f.name or f.spellID) .. ": " .. reason
+            end
+        end
+    end
+    S.un, S.lock, S.why, S.sun, S.whyStance = un, lock, why, sun, whyStance
+    S.watchRange, S.watchCd = watchRange, watchCd
+    S.watcher:SetShown(next(watchRange) ~= nil or watchCd ~= nil)
     -- Nothing to do and nothing built: the bars stay exactly Blizzard's.
-    if not S.header and next(un) == nil and next(lock) == nil and not lockOn then return end
+    if not S.header and next(un) == nil and next(lock) == nil and next(sun) == nil and not lockOn then return end
 
     local h = H.EnsureHeader()
     local page = H.CheckPaging()
@@ -846,11 +1029,14 @@ function H.Build()
             end
         end
     end
-    if lockOn then
-        for _, f in ipairs(S.forms) do
-            local btn = _G["StanceButton" .. f.index]
-            if type(btn) == "table" and f.spellID then
-                need[btn] = { stance = f.index, lock = true, cmd = H.Command(btn, "SHAPESHIFTBUTTON", f.index) }
+    for _, f in ipairs(S.forms) do
+        local btn = _G["StanceButton" .. f.index]
+        local su = sun[f.index]
+        if type(btn) == "table" and f.spellID and (lockOn or su) then
+            need[btn] = { stance = f.index, lock = lockOn or nil, un = su and true or nil,
+                cmd = H.Command(btn, "SHAPESHIFTBUTTON", f.index) }
+            if su then H.SetAttr(h, "su" .. f.index, su) end
+            if lockOn then
                 if f.kind == "bear" then
                     H.SetAttr(h, "st" .. f.index .. "t", "macro")
                     H.SetAttr(h, "st" .. f.index .. "v", "/cancelform")
@@ -953,6 +1139,12 @@ function FM.Debug()
     p("leave form (out of combat): " .. (H.On(F_UNSHIFT) and "on" or "off") .. ", bear lock (in combat): "
         .. (H.On(F_LOCK) and "on" or "off") .. ", in combat: " .. (InCombat() and "yes" or "no")
         .. (S.pending and " (rebuild waits for combat to end)" or ""))
+    local w = H.Where()
+    local function yn(v) return v == nil and "?" or (v and "yes" or "no") end
+    p("where: indoors " .. yn(w.indoors) .. ", swimming " .. yn(w.swimming) .. ", range / cooldown poll: "
+        .. H.Count(S.watchRange) .. " slots" .. (S.watchCd and ", a cooldown ends" or "")
+        .. ", macro conditions [outdoors] " .. ((S.noCond or {}).outdoors and "no" or "yes")
+        .. ", [swimming] " .. ((S.noCond or {}).swimming and "no" or "yes"))
     local h = S.header
     if not h then
         p("not built (not a druid, both off, or nothing on the bars needs it)")
@@ -988,6 +1180,15 @@ function FM.Debug()
         end
     end
     if n > 0 then p("unshift decisions (first 12): " .. table.concat(wl, "; ")) end
+    local bl = {}
+    for slot = 1, MAX_SLOT do
+        if S.why[slot] and #bl < 12 and S.why[slot]:find(": blocked: ", 1, true) then bl[#bl + 1] = slot .. " " .. S.why[slot] end
+    end
+    if #bl > 0 then p("blocked here, the press does nothing (first 12): " .. table.concat(bl, "; ")) end
+    local sl = {}
+    for i, r in pairs(S.whyStance) do sl[#sl + 1] = "stance " .. i .. " " .. r end
+    table.sort(sl)
+    if #sl > 0 then p("stance bar (leave form mode): " .. table.concat(sl, "; ")) end
     p("last error: " .. (S.err or "none"))
 end
 
@@ -1005,15 +1206,39 @@ S.clock:SetScript("OnUpdate", function(self, elapsed)
     if S.dirty and not InCombat() then FM.Refresh() end
 end)
 
+-- Throttled: the first event starts the DELAY, later ones before the rebuild do not push it back.
 function H.MarkDirty()
     if InCombat() then
         S.pending = true
         return
     end
+    if not S.dirty then S.elapsed = 0 end
     S.dirty = true
-    S.elapsed = 0
     S.clock:Show()
 end
+
+-- The range / cooldown poll (out of combat, only the slots whose answer hangs on them): rebuild
+-- when a range answer changes or a cooldown has ended.
+function H.Watch()
+    if S.watchCd then
+        local ok, now = H.Call(_G.GetTime)
+        now = ok and Num(now) or nil
+        if now and now >= S.watchCd then return H.MarkDirty() end
+    end
+    for slot, r in pairs(S.watchRange) do
+        if H.Range(slot) ~= r then return H.MarkDirty() end
+    end
+end
+
+S.watcher = CreateFrame("Frame")
+S.watcher:Hide()
+S.watcher:SetScript("OnUpdate", function(self, elapsed)
+    S.watchElapsed = S.watchElapsed + (Num(elapsed) or 0)
+    if S.watchElapsed < WATCH then return end
+    S.watchElapsed = 0
+    if InCombat() or S.dirty or not S.loaded then return end
+    H.Safe("watch", H.Watch)
+end)
 FM.MarkDirty = H.MarkDirty
 
 local events = CreateFrame("Frame")
@@ -1023,9 +1248,14 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 -- Not every client knows every event; registering an unknown one raises an error.
 for _, e in ipairs({ "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS", "ACTIONBAR_SLOT_CHANGED",
     "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
-    "UPDATE_BINDINGS", "BAG_UPDATE_DELAYED", "UPDATE_MULTI_ACTIONBAR" }) do
+    "UPDATE_BINDINGS", "BAG_UPDATE_DELAYED", "UPDATE_MULTI_ACTIONBAR",
+    "ZONE_CHANGED_INDOORS", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
     pcall(events.RegisterEvent, events, e)
 end
+-- Frequent ones: they only matter in leave form mode (in a form, out of combat).
+local LIVE = { SPELL_UPDATE_USABLE = true, ACTIONBAR_UPDATE_USABLE = true, ACTIONBAR_UPDATE_COOLDOWN = true,
+    SPELL_UPDATE_COOLDOWN = true, PLAYER_TARGET_CHANGED = true, MIRROR_TIMER_START = true, MIRROR_TIMER_STOP = true }
+for e in pairs(LIVE) do pcall(events.RegisterEvent, events, e) end
 events:SetScript("OnEvent", function(_, event, arg1)
     local ok, err = pcall(function()
         if event == "ADDON_LOADED" then
@@ -1034,9 +1264,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
             return
         elseif event == "PLAYER_REGEN_ENABLED" then
             H.Unsay()
-            if S.pending or S.dirty then H.MarkDirty() end
+            -- In a form with leave form on: always re-decide (range, cooldowns, indoors moved on).
+            if S.pending or S.dirty or (S.cur > 0 and H.On(F_UNSHIFT)) then H.MarkDirty() end
         elseif event == "BAG_UPDATE_DELAYED" then
             if next(S.un) ~= nil then H.MarkDirty() end
+        elseif LIVE[event] then
+            if S.cur > 0 and H.On(F_UNSHIFT) and not InCombat() then H.MarkDirty() end
         else
             H.MarkDirty()
         end

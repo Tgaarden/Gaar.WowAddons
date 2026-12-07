@@ -18,10 +18,15 @@ local function Region(parent, name)
     function r:Show() self.shown = true end function r:Hide() self.shown = false end
     function r:IsShown() return self.shown end
     function r:IsProtected() return false end
-    function r:CreateTexture()
-        local t = {}
+    function r:CreateTexture(_, layer, _, sub)
+        local t = { layer = layer, sub = sub }
         function t:SetPoint() end function t:SetSize() end
+        t.shown = true
         function t:SetTexture(f) self.file = f end function t:SetBlendMode(m) self.blend = m end
+        function t:SetColorTexture(a, b, c, d) self.col = { a, b, c, d } end
+        function t:SetWidth(w) self.w = w end function t:SetHeight(h) self.h = h end
+        function t:Show() self.shown = true end function t:Hide() self.shown = false end
+        function t:IsShown() return self.shown end
         function t:SetVertexColor(a, b, c) self.rgb = { a, b, c } end
         r.texs[#r.texs + 1] = t
         return t
@@ -68,21 +73,25 @@ eq(G.RingOn(b1), true, "loc: set item gets a ring")
 eq(G.RingOn(b2), true, "loc: second set item gets a ring")
 eq(G.RingOn(b3), false, "loc: non-set item has none")
 eq(table.concat(G.SetsFor(0, 2), ", "), "Tank, PvP", "loc: both set names")
-local tex = G.RingFrame(b1).layers[1]
-eq(tex.blend, "ADD", "ring top layer is ADD")
-eq(tex.file, "Interface\\Buttons\\UI-ActionButton-Border", "ring texture")
-eq(tex.rgb[1], 1.00, "ring colour deep orange r"); eq(tex.rgb[2], 0.28, "ring colour g"); eq(tex.rgb[3], 0, "ring colour b")
-eq(#G.RingFrame(b1).layers, 2, "two layers")
-eq(G.RingFrame(b1).layers[2].blend, "ADD", "under layer is ADD")
-eq(G.RingFrame(b1).layers[2].rgb[1], 0.55, "under colour r"); eq(G.RingFrame(b1).layers[2].rgb[2], 0.12, "under colour g")
-for i, l in ipairs(G.RingFrame(b1).layers) do eq(l.blend ~= "BLEND", true, "layer " .. i .. " never BLEND (texture has opaque black bg)"); eq(l.blend, "ADD", "layer " .. i .. " is ADD") end
+local rf = G.RingFrame(b1)
+eq(#rf.edges, 4, "ring: 4 edge textures")
+for i, e in ipairs(rf.edges) do
+    eq(e.file, nil, "edge " .. i .. ": no UI-ActionButton-Border (no glow)")
+    eq(e.blend, nil, "edge " .. i .. ": default BLEND, never ADD glow")
+    eq(e.col[1], 0.95, "edge " .. i .. " r"); eq(e.col[2], 0.35, "edge " .. i .. " g"); eq(e.col[3], 0, "edge " .. i .. " b"); eq(e.col[4], 1, "edge " .. i .. " alpha")
+    eq(e.layer, "OVERLAY", "edge " .. i .. " layer"); eq(e.sub < 7, true, "edge " .. i .. " below text (OVERLAY 7)")
+    eq(e.shown, true, "edge " .. i .. " shown when on")
+end
+eq(rf.edges[1].h, 2, "top 2px"); eq(rf.edges[3].w, 2, "left 2px")
+eq(#b1.texs, 4, "only 4 textures on the button")
+-- UI-ActionButton-Border (if ever used again) must never use BLEND: opaque black background, only ADD hides it.
 eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP", "tooltip line")
 eq(G.TooltipLine(102), nil, "no tooltip line for non-set item")
 local lines = {}
 local tip = { AddLine = function(_, t, r, g, b) lines[#lines + 1] = { t, r, g, b } end }
 G.AddTooltip(tip, 100)
 eq(#lines, 1, "tooltip: line added"); eq(lines[1][1], "Gear set: Tank", "tooltip: text")
-eq(lines[1][2], 1.00, "tooltip: orange (aligned with ring)"); eq(lines[1][3], 0.28, "tooltip: g")
+eq(lines[1][2], 0.95, "tooltip: orange (aligned with border)"); eq(lines[1][3], 0.35, "tooltip: g")
 
 -- a slot where the same item ID is in a non-set slot: exact slot wins on the location path
 slots["0:4"] = 100
@@ -101,7 +110,7 @@ itemIDs[2][3] = nil; itemIDs[2][2] = nil; slots["0:4"] = 200; G.Invalidate()
 -- quest ring wins
 ns.QuestItems = { RingColor = function(b) return b == b2 and "red" or nil end }
 G.Update(b2, 0, 2)
-eq(G.RingOn(b2), false, "quest ring wins: gear ring hidden")
+eq(G.RingOn(b2), false, "quest ring wins: gear ring hidden"); eq(b2.texs[1].shown, false, "quest ring wins: edges hidden")
 ns.QuestItems = nil
 G.Update(b2, 0, 2)
 eq(G.RingOn(b2), true, "no quest ring: gear ring back")
@@ -119,7 +128,7 @@ slots["0:1"] = 100
 -- off toggle
 on = false
 G.Update(b1, 0, 1)
-eq(G.RingOn(b1), false, "off: ring removed")
+eq(G.RingOn(b1), false, "off: ring removed"); eq(b1.texs[1].shown, false, "off: edges hidden")
 eq(G.AddTooltip(tip, 100), nil, "off: no tooltip") eq(#lines, 1, "off: no extra tooltip line")
 on = true
 G.Update(b1, 0, 1)

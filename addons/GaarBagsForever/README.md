@@ -9,7 +9,7 @@ Part of the **Gaar…Forever** suite — [see all addons](https://www.curseforge
 A small standalone addon for the WoW Forever client (`_classic_beta_`, interface 16001). It
 improves Blizzard's own **Combined Backpack** (`ContainerFrameCombinedBags`) and, since 1.7,
 shows how many of an item and how much gold your other characters on the same realm have.
-Since 1.9 you can lock items so a merchant can never get them, since 1.11 they cannot be mailed either, and since 1.12 they cannot be destroyed, auctioned or traded. It needs GaarForever, the family hub, and no other addon or library.
+Since 1.31 quest items get a red (destroy) or blue (bank) ring when the optional QuestieDB library is installed. Since 1.9 you can lock items so a merchant can never get them, since 1.11 they cannot be mailed either, and since 1.12 they cannot be destroyed, auctioned or traded. It needs GaarForever, the family hub, and no other addon or library.
 
 ## Right-click menu
 
@@ -255,6 +255,38 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   give one ring, not two (with two identical stacks it may sit on the twin). It is worked out
   from scratch on every refresh (`MAIL_SEND_INFO_UPDATE`, `BAG_UPDATE_DELAYED`,
   `ITEM_LOCK_CHANGED`, `CURSOR_CHANGED`, a bag window opening), so it never goes stale.
+- **Quest-item rings (since 1.31.0, on by default, needs QuestieDB).** Menu checkbox "Mark quest items
+  (destroy / bank)", `/gbf questitems on|off`, saved in `GaarBagsForeverDB.questItems`. Only items of item
+  class Quest (classID 12, from `C_Item.GetItemInfoInstant`) in the bags and the bank are looked at; trade
+  goods and every other class are never marked.
+  - **Red pulsing ring = can be destroyed:** every quest that uses the item is completed by this character,
+    or can never be taken by it (its `requiredRaces` / `requiredClasses` leave your race or class out, or
+    it is `exclusiveTo` a quest you have completed).
+  - **Blue pulsing ring = put it in the bank:** at least one quest that uses it is not completed and not in
+    your quest log (not started yet, or later in a chain).
+  - **No ring: needed now** (an objective of a quest in your log, or it starts a quest you can still take;
+    Blizzard's own yellow quest border stays as it is) or **unknown** (the item is not in QuestieDB,
+    QuestieDB is not loaded, or the client has no completed-quest API). A red ring is never guessed.
+  - **Tooltip line**, in the ring's colour: "Quest item: safe to destroy (all quests done)",
+    "Quest item: keep in bank – <quest>[, +N more]" or "Quest item: needed now – <quest>" (yellow).
+
+  The data comes from the optional library **QuestieDB** (`LibQuestieDB`, contract 5, `## OptionalDeps`);
+  it is only read, never changed. Without it the feature does nothing. Which quests use an item:
+  QuestieDB's `Item.relatedQuests` and `Item.startQuest` (incomplete on their own), plus an index built
+  here over every quest's objectives (item and spell-item tuples), `sourceItemId`, `requiredSourceItems`
+  and item starters. The index is built only for the quest items it has seen (bags, bank, a tooltip),
+  200 quests per frame on `C_Timer` (a few dozen frames for the whole database), and kept for the
+  session; until an item is indexed it has no ring. Completed quests: `C_QuestLog.IsQuestFlaggedCompleted`,
+  else `IsQuestFlaggedCompleted`, else `GetQuestsCompleted`; with none of them nothing turns red, and blue
+  is only shown when a quest's prerequisite is in your log right now. "Needed now" also holds when an
+  objective line in your log names the item, whatever QuestieDB says. The rings are redrawn on
+  `QUEST_LOG_UPDATE`, `QUEST_TURNED_IN`, `QUEST_ACCEPTED`, `QUEST_REMOVED`, `BAG_UPDATE_DELAYED`,
+  `PLAYERBANKSLOTS_CHANGED` and `BANKFRAME_OPENED` (coalesced over 0.5 s), with the other per-slot labels.
+  The ring is the mail glow's ring in red or blue, in a frame of its own; it is not created in combat.
+  `/gbf questdebug` lists every quest item in the bags (and the bank while it is open) with its verdict,
+  the quests behind it and their state (done / log / never: race, class, exclusive / open), whether
+  QuestieDB and its contract were found, which completed-quest and quest-log API is used, and how far
+  the index is.
 - **The sort direction is left alone.** The addon never calls `C_Container.SetSortBagsRightToLeft`
   and does not read it either. Version 1.2 could switch it; if you changed it there and want
   Forever's default back, run `/run C_Container.SetSortBagsRightToLeft(true)` once.
@@ -277,6 +309,8 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf locked` | List the locked items as links |
 | `/gbf unlockall`, `/gbf unlockall yes` | Unlock every locked item; the plain form only says how many and asks for `yes` |
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
+| `/gbf questitems`, `/gbf questitems on`, `/gbf questitems off` | (since 1.31.0) Toggle or set the quest-item rings and tooltip line: red = destroy, blue = bank (on by default; needs QuestieDB) |
+| `/gbf questdebug` | (since 1.31.0) Every quest item in the bags (and the bank while open): verdict, quests behind it, and the QuestieDB / completed-quest / quest-log APIs found |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
 | `/gbf side`, `/gbf side left`, `/gbf side right` | (since 1.25.0) Toggle or set the side of the item the price labels sit on (default left) |
 | `/gbf highest`, `/gbf highest on`, `/gbf highest off` | (since 1.24.0) Toggle or set showing only the higher of the vendor and auction price (default on) |
@@ -396,6 +430,16 @@ For the mail block and ring (1.11): `GetSendMailItem`, `GetSendMailItemLink`,
 `StaticPopup_Show`, `OKAY`, `C_Cursor.GetCursorItem` (with `GetBagAndSlot`), the texture
 `Interface\Buttons\UI-ActionButton-Border`, and the events `MAIL_SHOW`, `MAIL_CLOSED`,
 `MAIL_SEND_INFO_UPDATE`, `MAIL_SEND_SUCCESS` and `MAIL_FAILED`.
+
+For the quest-item rings (1.31): `LibQuestieDB` (`RequireContract`, `Quest.GetAllIds`, the Quest fields
+`name`, `objectives`, `sourceItemId`, `requiredSourceItems`, `startedBy`, `requiredRaces`,
+`requiredClasses`, `exclusiveTo`, `preQuestSingle`, `preQuestGroup`, the Item fields `relatedQuests`,
+`startQuest`, `name`, and `Enum.raceMaskById`, `Enum.classKeys`, `Enum.factionRaceMasks`),
+`C_Item.GetItemInfoInstant`, `C_Item.GetItemNameByID`, `C_Container.GetContainerItemQuestInfo`,
+`C_QuestLog.IsQuestFlaggedCompleted` / `IsQuestFlaggedCompleted` / `GetQuestsCompleted`,
+`C_QuestLog.GetNumQuestLogEntries`, `C_QuestLog.GetInfo`, `C_QuestLog.GetQuestObjectives` (else
+`GetQuestLogTitle`, `GetNumQuestLeaderBoards`, `GetQuestLogLeaderBoard`), `UnitRace`, `UnitClass` and
+`C_Timer.After`.
 
 For the destroy, auction and trade blocks (1.12): `StaticPopup_Show`, `StaticPopup_Hide`, the
 popups `DELETE_ITEM`, `DELETE_GOOD_ITEM`, `DELETE_QUEST_ITEM`, `DELETE_GOOD_QUEST_ITEM`,

@@ -38,6 +38,11 @@
       Every block, mail included, ends in one chat line and one OK popup
       (StaticPopupDialogs.GAARBAGSFOREVER_LOCKED: "<item> is locked (do-not-sell) and cannot be
       destroyed|auctioned|traded|mailed."); the popup is skipped in combat.
+    * Quest-item rings (since 1.31, QuestItems.lua, needs the optional QuestieDB library): an item
+      of class Quest in the bags or the bank gets a pulsing red ring when every quest that uses it
+      is done or can never be taken (safe to destroy), a blue one when a quest that uses it is not
+      started yet (keep it in the bank); a line in its tooltip says the same. Needed now or
+      unknown: no ring. /gbf questitems on|off (on by default), /gbf questdebug.
     * /gbf for help, reset, lock, unlock, native, reverse, autosort, counts, gold, forget, locked,
       unlockall, mailglow, stop and status.
     * GaarBagsForeverAPI, a small global table for GaarForever's hub menu (version,
@@ -68,7 +73,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.30.0"
+local VERSION = "1.31.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -97,6 +102,7 @@ local DEFAULTS = {
     highestOnly = true,
     vendorTotal = true,
     auctionTotal = true,
+    questItems = true,
     ahThreshold = 20,
     priceSide = "left",
     priceFontSize = 12,
@@ -111,7 +117,7 @@ local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, re
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
                      priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, vendorTotal = true, auctionTotal = true, ahThreshold = true, priceSide = true, countRowMigrated = true, priceFontSize = true, coinText = true,
-                     vendorColor = true, auctionColor = true }
+                     vendorColor = true, auctionColor = true, questItems = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
 local bagFrame          -- ContainerFrameCombinedBags once found
@@ -1765,6 +1771,7 @@ end
 local function OnTooltipItemData(tooltip, data)
     if type(data) ~= "table" then return end
     pcall(AddCountLines, tooltip, data.id)
+    if ns.QuestItems then pcall(ns.QuestItems.AddTooltip, tooltip, data.id) end
 end
 
 -- Fallback for a client without TooltipDataProcessor.
@@ -1773,7 +1780,10 @@ local function OnTooltipSetItem(tooltip)
     local ok, _, link = pcall(tooltip.GetItem, tooltip)
     link = ok and PlainString(link) or nil
     local id = link and tonumber(link:match("item:(%d+)"))
-    if id then pcall(AddCountLines, tooltip, id) end
+    if id then
+        pcall(AddCountLines, tooltip, id)
+        if ns.QuestItems then pcall(ns.QuestItems.AddTooltip, tooltip, id) end
+    end
 end
 
 local function HookTooltips()
@@ -2196,6 +2206,20 @@ function ns.SetAuctionTotal(on)
     Print("auction total in the bag footer: " .. OnOff(db.auctionTotal)
         .. (db.auctionTotal and " (needs Auctionator; after the vendor total in the Combined Backpack)" or ""))
     if ns.VendorTotal then pcall(ns.VendorTotal.Refresh) end
+end
+
+-- Quest-item rings and tooltip line (since 1.31, QuestItems.lua).
+function ns.QuestItemsOn()
+    return db == nil or db.questItems ~= false
+end
+
+function ns.SetQuestItems(on)
+    if not db then return end
+    if on == nil then on = not ns.QuestItemsOn() end
+    db.questItems = on and true or false
+    Print("quest items marked (red = destroy, blue = bank): " .. OnOff(db.questItems)
+        .. (db.questItems and ns.QuestItems and not ns.QuestItems.Lib() and " (QuestieDB not loaded: nothing is marked)" or ""))
+    if ns.QuestItems then pcall(ns.QuestItems.Invalidate) end
 end
 
 function ns.HighestOnlyOn()
@@ -2898,14 +2922,18 @@ local function BuildItemLock()
         if not charDB then return end
         -- Nothing locked and nothing drawn yet: only make sure every button follows Alt-click.
         local idle = LockCount() == 0 and not lockVisuals
-        local vendor = ns.Vendor
+        local vendor, quest = ns.Vendor, ns.QuestItems
         for _, button in ipairs(LockButtons()) do
             pcall(idle and HookLockButton or UpdateLockButton, button)
-            if vendor then
+            if vendor or quest then
                 local bag, slot
                 if IsOnScreen(button) then bag, slot = LockButtonSlot(button) end
-                pcall(vendor.Update, button, bag, slot)
-                if ns.Auction then pcall(ns.Auction.Update, button, bag, slot) end
+                if vendor then
+                    pcall(vendor.Update, button, bag, slot)
+                    if ns.Auction then pcall(ns.Auction.Update, button, bag, slot) end
+                end
+                -- Quest-item rings (since 1.31): red = destroy, blue = bank.
+                if quest then pcall(quest.Update, button, bag, slot) end
             end
         end
         if not idle then pcall(UpdateJunkGuard) end
@@ -3102,6 +3130,7 @@ local function BuildItemLock()
     Lock.Refresh = QueueLockRefresh
     if ns.Vendor then ns.Vendor.QueueRefresh = QueueLockRefresh end
     if ns.Auction then ns.Auction.QueueRefresh = QueueLockRefresh end
+    if ns.QuestItems then ns.QuestItems.QueueRefresh = QueueLockRefresh end
     Lock.SetMerchantOpen = SetMerchantOpen
     Lock.QueueSoldCheck = QueueSoldCheck
     Lock.UpdateMerchantGuard = UpdateMerchantGuard
@@ -4255,6 +4284,8 @@ local function PrintHelp()
     Print("A locked item cannot be mailed either: put on the Send Mail tab, it goes straight back to your bags.")
     Print("Nor destroyed, auctioned or traded: dropped on the world, put in the auction sell slot or in a trade slot, it goes back to your bags with a popup.")
     Print("/gbf mailglow on | off - cyan ring on bag items attached to the outgoing mail (now: " .. OnOff(Mail.GlowOn()) .. ")")
+    Print("/gbf questitems on | off - quest items (needs QuestieDB): red ring = all quests done, safe to destroy; blue ring = a quest not started yet, keep it in the bank; plus a tooltip line (now: " .. OnOff(ns.QuestItemsOn()) .. ")")
+    Print("/gbf questdebug - every quest item in the bags (and the bank while it is open): its verdict, the quests behind it and which APIs were found")
     Print("/gbf status - what this client offers and what the next clean-up will do")
 end
 
@@ -4376,6 +4407,16 @@ local function OnSlash(msg)
         Mail.SetGlow(nil)
     elseif msg == "mailglow on" or msg == "mailglow off" then
         Mail.SetGlow(msg == "mailglow on")
+    elseif msg == "questitems" then
+        ns.SetQuestItems(nil)
+    elseif msg == "questitems on" or msg == "questitems off" then
+        ns.SetQuestItems(msg == "questitems on")
+    elseif msg == "questdebug" then
+        if ns.QuestItems then
+            for _, line in ipairs(ns.QuestItems.DebugLines()) do Print(line) end
+        else
+            Print("questdebug: QuestItems.lua is not loaded")
+        end
     elseif msg == "status" then
         PrintStatus()
     elseif msg == "hover" then
@@ -4413,6 +4454,7 @@ local function StatusLine()
         .. " \194\183 stack price " .. OnOff(ns.StackPriceOn())
         .. " \194\183 vendor total " .. OnOff(ns.VendorTotalOn())
         .. " \194\183 auction total " .. OnOff(ns.AuctionTotalOn())
+        .. " \194\183 quest items " .. OnOff(ns.QuestItemsOn())
         .. " \194\183 only highest price " .. OnOff(ns.HighestOnlyOn())
         .. " \194\183 auction must beat vendor by " .. ns.Threshold() .. "%"
         .. " \194\183 price side " .. ns.PriceSide()
@@ -4480,6 +4522,8 @@ local function MenuEntries()
         { text = "Reset price colours", func = ns.ResetLabelColors },
         { text = "Cyan ring on items attached to mail", checkbox = true, checked = Mail.GlowOn,
           func = function() Mail.SetGlow(not Mail.GlowOn()) end },
+        { text = "Mark quest items (destroy / bank)", checkbox = true, checked = ns.QuestItemsOn,
+          func = function() ns.SetQuestItems(not ns.QuestItemsOn()) end },
     }
 end
 
@@ -4527,6 +4571,7 @@ local function BindSavedVariables()
     if type(db.highestOnly) ~= "boolean" then db.highestOnly = true end
     if type(db.vendorTotal) ~= "boolean" then db.vendorTotal = true end
     if type(db.auctionTotal) ~= "boolean" then db.auctionTotal = true end
+    if type(db.questItems) ~= "boolean" then db.questItems = true end
     db.ahThreshold = ns.Threshold()
     if db.priceSide ~= "left" and db.priceSide ~= "right" then db.priceSide = "left" end
     if ns.Vendor and ns.Auction then
@@ -4580,6 +4625,18 @@ end
 if ns.VendorTotal then ns.VendorTotal.IsOn = ns.VendorTotalOn; ns.VendorTotal.AuctionIsOn = ns.AuctionTotalOn end
 if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
 if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end
+if ns.QuestItems then
+    ns.QuestItems.IsOn = ns.QuestItemsOn
+    ns.QuestItems.InCombat = InCombat
+    ns.QuestItems.Blocked = Blocked
+    ns.QuestItems.Containers = function()
+        local list = CarriedContainers()
+        if bankOpen then
+            for _, id in ipairs(BankContainers()) do list[#list + 1] = id end
+        end
+        return list
+    end
+end
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")

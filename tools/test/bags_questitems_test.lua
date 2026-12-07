@@ -170,7 +170,7 @@ do  -- combat: no new ring frame is created
     Q.InCombat = function() return false end
 end
 
--- ---- the ring is visible: shown, parent shown, pulsing, clearly bigger than a border -----------
+-- ---- the ring is visible: shown, parent shown, static, 1.8x the button -----------
 do
     local bag = Region(nil, "TestBag")
     local button = Region(bag, "TestBagItem1")
@@ -184,22 +184,20 @@ do
         eq(f:IsVisible(), true, "ring visible while the bag is shown")
         eq(f:GetAlpha(), 1, "ring alpha 1")
         eq(f:GetFrameLevel() > button:GetFrameLevel(), true, "ring above the button")
-        eq(f.pulse:IsPlaying(), true, "pulse playing")
-        eq(f.pulse.looping, "BOUNCE", "pulse bounces")
-        eq(f.pulse.to <= 0.2, true, "pulse dims deep (to " .. tostring(f.pulse.to) .. ")")
-        eq(f:GetWidth() >= 37 * 2.1, true, "halo reaches out past the quality border (" .. f:GetWidth() .. ")")
-        eq(#f.texs, 3, "three layers: halo, edge ring, icon tint")
+        eq(f.pulse, nil, "no animation: static ring")
+        eq(f:GetWidth(), 37 * 1.8, "ring is 1.8x the button (" .. f:GetWidth() .. ")")
+        eq(#f.texs, 1, "one layer: the edge ring, no halo or tint")
         local ok = true
         for _, t in ipairs(f.texs) do
             if t.blend ~= "ADD" or not t.rgb or t.rgb[1] ~= Q.RED[1] or t.rgb[2] ~= Q.RED[2] then ok = false end
         end
-        eq(ok, true, "every layer additive and red")
+        eq(ok, true, "the layer is additive and red")
         bag:Hide()
         eq(f:IsVisible(), false, "bag hidden: ring not visible")
         bag:Show()
         eq(f:IsVisible(), true, "bag shown again: ring visible again")
         local line = table.concat(Q.DebugLines(), "\n")
-        eq(line:find("ring: RED on TestBagItem1 - shown yes, visible yes, alpha 1.00, level 13 (button 10, button visible yes), pulse playing", 1, true) ~= nil,
+        eq(line:find("ring: RED on TestBagItem1 - shown yes, visible yes, alpha 1.00, level 13 (button 10, button visible yes), static, size 67 (button 37)", 1, true) ~= nil,
             true, "debug ring line: " .. (line:match("ring: [^\n]*") or "none"))
         Q.Update(b2, nil, nil)      -- b2 (a bare table above) showed slot 2 too; one button per slot here
         local g = Region(bag, "TestBagItem2"); g:SetSize(37, 37)
@@ -229,7 +227,7 @@ do
     drain()                     -- the scan runs and finishes; nothing reopens the bags
     eq(Q.RingColor(button), "green", "scan done: the ring shows without reopening the bags")
     local f = Q.RingFrame(button)
-    eq(f and f:IsVisible() and f.pulse:IsPlaying(), true, "scan done: ring visible and pulsing")
+    eq(f and f:IsVisible(), true, "scan done: ring visible")
     -- A quest event re-evaluates it: quest 10 completed -> red.
     done[10] = true
     reeval()
@@ -373,7 +371,7 @@ do
     T.Lock.ButtonSlot = function() return 0, 1 end
     Q.Update(button, 0, 1)                    -- item 100 -> red quest ring
     local qf = Q.RingFrame(button)
-    local function questRingUp() return qf ~= nil and qf:IsVisible() and qf.pulse:IsPlaying() and Q.RingColor(button) == "red" end
+    local function questRingUp() return qf ~= nil and qf:IsVisible() and Q.RingColor(button) == "red" end
     eq(questRingUp(), true, "mail: quest ring up before the mail opens")
 
     mailSlots[1] = { itemID = 100, stackCount = 1, isLocked = true }   -- the item sits in a mail slot

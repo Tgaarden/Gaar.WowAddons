@@ -49,6 +49,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
+        ["3.2.161"] = "notes for GaarBuffsForever 1.16.2: new - the missing/expiring buff box and the self-buff strip are hidden while a fishing pole is equipped (option, on by default)",
         ["3.2.160"] = "notes for GaarBarsForever 1.7.4: fix - in a druid form, a button that cannot be used right now for another reason than the form (Travel Form indoors, Aquatic Form on land, a mount indoors, a spell on cooldown or out of range) does nothing instead of dropping you out of the form",
         ["3.2.159"] = "notes for GaarBarsForever 1.7.3: Faerie Fire is one spell on this client and works in Bear / Cat Form, so it is no longer treated as caster-only (no automatic leave-form)",
         ["3.2.157"] = "notes for GaarBagsForever 1.30.0: new - auction total in the Combined Backpack footer: \"Sell to vendor: ... (AH ...)\" = Auctionator price x stack of the items you can auction (bound ones skipped; tooltip shows priced / no AH data / bound and the top 5); /gbf auctiontotal on|off",
@@ -297,6 +298,7 @@ local CHANGES = {
         ["1.2.2"] = "uses the GaarForever shared library",
     },
     GaarBuffsForever = {
+        ["1.16.2"] = "Hide expired buffs while a fishing pole is equipped: with a fishing pole in your main hand (detected by item class, not name) the Missing/Expiring buff box and the self-buff strip (XP food, campfire, Sleeping Bag) are hidden, and come back right away when the pole comes off. New option 'Hide expired buffs while a fishing pole is equipped' (on by default, in the menu); in combat the change waits until combat ends.",
         ["1.16.1"] = "A Well Fed buff whose tooltip mentions experience gain counts as the XP food buff again: an incomplete first tooltip read no longer caches 'not ours' for the whole session.",
         ["1.15.0"] = "Camp Benefits (Enchanted Lute) counts as Mark of the Wild, so the row is no longer shown for a buff the game refuses; a cast that fails with 'A more powerful spell is already active' hides that row until the member's buffs change and learns the blocking buff; /gbuff blockers, /gbuff blockers reset.",
         ["1.12.0"] = "Self-buff strip sizes itself to its widest row; red fishing pole warning row in combat (click puts your weapons back, /gbuff pole on|off); Cooking check fixed: Basic Campfire, Cooking rank spells, GetProfessions and the skill list all count, so 'no Cooking' no longer shows for a character with Cooking.",

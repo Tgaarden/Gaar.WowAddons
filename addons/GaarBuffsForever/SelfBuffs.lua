@@ -803,9 +803,12 @@ local function Paint(r, v)
 end
 
 -- Which rows are on, as a string: a change re-lays the strip out (out of combat).
+-- A fishing pole is equipped and the option hides the missing-buff rows (PoleWarning.lua).
+local function PoleHidden() return ns.HidingForPole and ns.HidingForPole() or false end
+
 local function Signature()
     return tostring(Active()) .. tostring(On("selfFood")) .. tostring(On("selfFire"))
-        .. tostring(On("selfRested")) .. tostring(Rested.Applies())
+        .. tostring(On("selfRested")) .. tostring(Rested.Applies()) .. tostring(PoleHidden())
 end
 
 -- Draws the rows. Out of combat also lays the strip out, binds the buttons and shows / hides it.
@@ -834,7 +837,7 @@ function Render()
         if v then Paint(r, v) end
         -- A row shows only while its buff is missing or cannot be used (greyed out); a row whose
         -- buff is active is hidden, so the strip shrinks to the rows that need attention.
-        local show = v ~= nil and v.look ~= "active" and not Dismissed(e.kind)
+        local show = v ~= nil and v.look ~= "active" and not Dismissed(e.kind) and not PoleHidden()
         if show then
             n = n + 1
             widths[#widths + 1] = TextWidth(r.text)

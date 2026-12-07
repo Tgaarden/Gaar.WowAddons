@@ -196,7 +196,7 @@ G.GetProfessions = function() return nil, nil, nil, nil, nil end
 S.localName = "Angelruten"
 G.C_Item.GetItemSubClassInfo = function(c, s) if c == 2 and s == 20 then return S.localName end end
 G.C_Item.GetItemInfoInstant = function(link)
-    local id = tonumber(tostring(link):match("item:(%d+)"))
+    local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
     local cls = S.itemClass[id] or { 2, 7 }
     return id, "t", "s", "e", 1, cls[1], cls[2]
 end
@@ -390,6 +390,67 @@ Check("no skill API, GetProfessions says no", false, "no Cooking", function() G.
 Check("no API answers at all: unknown", nil, "Cooking?", function() end)
 Slash("status")
 ok("status shows Cooking", table.concat(printed, "\n"):find("Cooking: unknown") ~= nil)
+
+-- 9. Hide the missing-buff rows while a fishing pole is equipped (1.16.2) -----------------------
+do
+    S.combat = false; S.violations = {}
+    G.GaarBuffsForeverDB.poleWarning = true
+    S.itemID = { [16] = 10 }                       -- a sword
+    G.GetInventoryItemID = function(_, slot) return S.itemID[slot] end
+    local instant = G.C_Item.GetItemInfoInstant
+    local function Pole() Fire("PLAYER_EQUIPMENT_CHANGED", 16) SB.Render() end
+    Fire("PLAYER_ENTERING_WORLD")
+    SB.ResolveFire(); SB.Render()
+    local r, panel = SB.Rows()
+    ok("pole: rows show with a sword", r[2].shown == true and panel.shown == true)
+    ok("pole: hidden flag off with a sword", ns.HidingForPole() == false)
+    S.itemID[16] = 900                             -- a fishing pole, by class / subclass
+    Pole()
+    ok("pole: flag on with a pole", ns.HidingForPole() == true)
+    ok("pole: rows hidden", r[1].shown == false and r[2].shown == false and r[3].shown == false and panel.shown == false)
+    S.itemID[16] = 10
+    Pole()
+    ok("pole: rows back right away", ns.HidingForPole() == false and r[2].shown == true and panel.shown == true)
+    -- not by name: a pole-class item with an ordinary name still hides, a "Fishing Pole" weapon does not
+    S.itemClass[901] = { 2, 20 }; S.itemID[16] = 901; Pole()
+    ok("pole: by class, whatever the name", ns.HidingForPole() == true)
+    S.itemClass[902] = { 2, 7 }; S.itemID[16] = 902; Pole()
+    ok("pole: other weapon does not hide", ns.HidingForPole() == false)
+    -- option off: a pole hides nothing
+    S.itemID[16] = 900; Pole()
+    G.GaarBuffsForeverDB.hideOnPole = false
+    SB.Render()
+    ok("pole: option off keeps the rows", ns.HidingForPole() == false and r[2].shown == true)
+    G.GaarBuffsForeverDB.hideOnPole = nil
+    SB.Render()
+    ok("pole: option on by default", ns.HidingForPole() == true and r[2].shown == false)
+    -- item info not loaded yet: re-read on GET_ITEM_INFO_RECEIVED
+    S.itemID[16] = 10; Pole()
+    S.itemID[16] = 903
+    G.C_Item.GetItemInfoInstant = function(id) if id == 903 and S.loaded ~= true then return nil end return instant(id) end
+    S.itemClass[903] = { 2, 20 }; S.loaded = false
+    Pole()
+    ok("pole: unknown info is not a pole", ns.HidingForPole() == false)
+    S.loaded = true
+    Fire("GET_ITEM_INFO_RECEIVED", 903)
+    SB.Render()
+    ok("pole: GET_ITEM_INFO_RECEIVED resolves it", ns.HidingForPole() == true and r[2].shown == false)
+    G.C_Item.GetItemInfoInstant = instant
+    -- combat: no protected call, the rows follow after combat
+    S.itemID[16] = 10; Pole()
+    S.combat = true; S.violations = {}
+    S.itemID[16] = 900
+    Fire("PLAYER_EQUIPMENT_CHANGED", 16)
+    SB.Render()
+    eq("pole: combat, no protected calls: " .. table.concat(S.violations, ","), #S.violations, 0)
+    ok("pole: combat, rows untouched", r[2].shown == true and panel.shown == true)
+    S.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    SB.Tick()
+    ok("pole: after combat the rows are hidden", r[2].shown == false and panel.shown == false)
+    S.itemID[16] = nil; Pole()
+    ok("pole: unequipped, rows back", r[2].shown == true and panel.shown == true)
+end
 
 print(string.format("buffs_pole_test: %d checks, %d failed", checks, fails))
 if fails > 0 then os.exit(1) end

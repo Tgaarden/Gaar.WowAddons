@@ -103,6 +103,8 @@ ALL[#ALL + 1] = 2843
 local ITEMS = { [9173] = { name = "Goblin Transponder", questRewards = { 2843 } },
                 [268811] = { name = "Friz's Secret Stash" } }
 for id = 100, 108 do ITEMS[id] = ITEMS[id] or { name = "Item " .. id } end
+-- 108 is used by quest 10 AND rewarded by 2843: tiered on the use link only.
+ITEMS[108].questRewards = { 2843 }
 local reads = 0
 local Quest = { GetAllIds = function() return ALL end }
 for _, field in ipairs({ "name", "objectives", "sourceItemId", "requiredSourceItems", "startedBy", "requiredRaces",
@@ -313,26 +315,57 @@ race = 1
 reeval()
 
 -- ---- real rows: Goblin Transponder (questRewards only) and Friz's Secret Stash (no links) ----
+-- A reward link is not a use link: 9173 never gets a ring, whatever state 2843 is in.
 do
     for _, id in ipairs({ 9173, 268811, 999999 }) do Q.Want(id) end
     drain()
-    eq(table.concat(Q.QuestsFor(9173) or {}, ","), "2843", "9173: the questRewards link is indexed")
+    eq(#(Q.QuestsFor(9173) or { 0 }), 0, "9173: no use link (the questRewards link is not a use)")
+    eq(table.concat(Q.RewardsFor(9173) or {}, ","), "2843", "9173: the questRewards link is indexed apart")
     eq(#(Q.QuestsFor(268811) or { 0 }), 0, "268811: no quest references it")
+    eq(#(Q.RewardsFor(268811) or { 0 }), 0, "268811: no reward link either")
+    local savedSlots = { slots[1], slots[2] }
+    slots[1], slots[2] = 9173, 108
+    local function rewardOnly(why)
+        local res = Q.Evaluate(9173)
+        eq(res.tier, "reward", "9173 " .. why .. ": reward-only tier")
+        eq(res.show, 2843, "9173 " .. why .. ": names 2843")
+        Q.Update(b1, 0, 1)
+        eq(Q.RingColor(b1), nil, "9173 " .. why .. ": no ring")
+        local text, rgb = Q.TooltipLine(res)
+        eq(text, "Quest item: reward from Gnomer-gooooone!", "9173 " .. why .. ": reward tooltip line")
+        eq(rgb, Q.NEUTRAL, "9173 " .. why .. ": neutral colour")
+    end
     race = 2   -- Orc: 2843 is a Horde quest
     reeval()
-    eq(tier(9173), "bank", "9173: Gnomer-gooooone! not started -> green")
-    eq(Q.Evaluate(9173).show, 2843, "9173: green names 2843")
+    rewardOnly("not started")
     log[#log + 1] = 2843
     reeval()
-    eq(tier(9173), "now", "9173: Gnomer-gooooone! in the log -> needed now")
+    rewardOnly("in the log")
     log[#log] = nil
     done[2843] = true
     reeval()
-    eq(tier(9173), "destroy", "9173: Gnomer-gooooone! completed -> red")
+    rewardOnly("completed")
     done[2843] = nil
     race = 1   -- Human: the Horde quest can never be taken
     reeval()
-    eq(tier(9173), "destroy", "9173: Horde-only quest for a Human -> red")
+    rewardOnly("never takeable")
+    -- 108: used by quest 10 and rewarded by 2843 -> tiered on quest 10 alone.
+    eq(tier(108), "bank", "108: use link open -> green, the reward is ignored")
+    eq(Q.Evaluate(108).show, 10, "108: green names the using quest 10")
+    eq(table.concat(Q.RewardsFor(108) or {}, ","), "2843", "108: the reward link is still recorded")
+    eq(Q.Evaluate(108).rewards[1], 2843, "108: reward in the verdict (debug only)")
+    local t = Q.TooltipLine(Q.Evaluate(108))
+    eq(t:find("reward", 1, true), nil, "108: tooltip does not mention the reward")
+    done[10] = true
+    reeval()
+    eq(tier(108), "destroy", "108: use quest done -> red even though 2843 is open")
+    done[10] = nil
+    reeval()
+    local dbg = table.concat(Q.DebugLines(), "\n")
+    eq(dbg:find("reward (no ring)", 1, true) ~= nil, true, "debug: reward tier text")
+    eq(dbg:find("reward from (no ring effect): 2843 Gnomer-gooooone!", 1, true) ~= nil, true, "debug: reward note on 108")
+    slots[1], slots[2] = savedSlots[1], savedSlots[2]
+    Q.Update(b1, 0, 1)
     eq(tier(268811), "unknown", "268811: no quest references it -> unknown")
     eq(Q.Evaluate(268811).reason, "in QuestieDB, but no quest uses, starts or rewards it", "268811: reason says the row is there")
     eq(tier(999999), "unknown", "999999: no row -> unknown")

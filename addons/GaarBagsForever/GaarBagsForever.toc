@@ -4,17 +4,18 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 1.30.0
+## Version: 1.31.0
 ## X-Curse-Project-ID: 1766812
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 ## Dependencies: GaarForever
-## OptionalDeps: BetterBagsForever, Auctionator
+## OptionalDeps: BetterBagsForever, Auctionator, QuestieDB
 ## SavedVariables: GaarBagsForeverDB
 ## SavedVariablesPerCharacter: GaarBagsForeverCharDB
 
 VendorPrice.lua
 VendorTotal.lua
 AuctionPrice.lua
+QuestItems.lua
 BagScale.lua
 GaarBagsForever.lua

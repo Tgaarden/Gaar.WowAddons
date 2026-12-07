@@ -49,6 +49,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
+        ["3.2.162"] = "notes for GaarBagsForever 1.31.0: new - quest items (item class Quest) get a red ring when every quest that uses them is done or can never be taken (safe to destroy) and a blue ring when a quest that uses them is not started yet (keep in bank), plus a tooltip line; needs the optional QuestieDB library; /gbf questitems on|off, /gbf questdebug",
         ["3.2.161"] = "notes for GaarBuffsForever 1.16.2: new - the missing/expiring buff box and the self-buff strip are hidden while a fishing pole is equipped (option, on by default)",
         ["3.2.160"] = "notes for GaarBarsForever 1.7.4: fix - in a druid form, a button that cannot be used right now for another reason than the form (Travel Form indoors, Aquatic Form on land, a mount indoors, a spell on cooldown or out of range) does nothing instead of dropping you out of the form",
         ["3.2.159"] = "notes for GaarBarsForever 1.7.3: Faerie Fire is one spell on this client and works in Bear / Cat Form, so it is no longer treated as caster-only (no automatic leave-form)",
@@ -211,6 +212,7 @@ local CHANGES = {
         ["3.0.2"] = "a Loot row for GaarLootForever",
     },
     GaarBagsForever = {
+        ["1.31.0"] = "Quest items: red ring = all quests that use it done or never takeable (safe to destroy), blue ring = a quest that uses it not started yet (keep in bank), tooltip line; needs QuestieDB (optional); option \"Mark quest items (destroy / bank)\", /gbf questitems on|off, /gbf questdebug",
         ["1.13.2"] = "Gold hover in the bag window: every frame in the money frame is hooked, plus a mouse-over check that needs no frame to take the mouse; /gbf gold and /gbf status show the characters per realm, the money frames found and the last hover (or its error); a first-name login no longer folds other characters into yours; characters saved before the rename are merged in once the BetterBagsForever bridge folder is installed",
         ["1.13.0"] = "right-click bag portrait: opens the addon's menu",
         ["1.12.0"] = "Locked items cannot be destroyed, auctioned or traded either: put back in the bags with a popup (dropping on the world, the auction sell slot, a trade slot); one shared popup for every block, mail included",

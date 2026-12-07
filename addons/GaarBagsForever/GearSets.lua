@@ -23,8 +23,8 @@ local _G = _G
 local G = {}
 ns.GearSets = G
 
-G.COLOR = { 0.95, 0.35, 0.00 }   -- deep burnt orange (not gold, not red); the tooltip line uses it too (ff5a00-ish)
-G.COLOR_UNDER = { 0.60, 0.15, 0.00 }  -- ADD layer under the BLEND layer, keeps it from looking dim on dark backgrounds
+G.COLOR = { 1.00, 0.28, 0.00 }   -- deep burnt orange via low green (not gold, not red; quest ring is g=0.10); ADD only. Tooltip line uses it too
+G.COLOR_UNDER = { 0.55, 0.12, 0.00 }  -- ADD layer under the top ADD layer, keeps it from looking dim on dark backgrounds
 G.THROTTLE = 0.5
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }
 
@@ -228,7 +228,7 @@ local function BuildRing(button)
     tex:SetPoint("CENTER", f, "CENTER", 0, 0)
     tex:SetSize(w * RING_SCALE, w * RING_SCALE)
     tex:SetTexture(RING_TEXTURE)
-    tex:SetBlendMode("BLEND")   -- normal alpha keeps the saturation; ADD over this bright texture washes toward yellow
+    tex:SetBlendMode("ADD")   -- NEVER BLEND: UI-ActionButton-Border has an opaque black background (no alpha); only ADD hides it
     tex:SetVertexColor(G.COLOR[1], G.COLOR[2], G.COLOR[3], 1)
     local under = f:CreateTexture(nil, "OVERLAY", nil, 0)
     under:SetPoint("CENTER", f, "CENTER", 0, 0)

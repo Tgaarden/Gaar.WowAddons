@@ -69,18 +69,20 @@ eq(G.RingOn(b2), true, "loc: second set item gets a ring")
 eq(G.RingOn(b3), false, "loc: non-set item has none")
 eq(table.concat(G.SetsFor(0, 2), ", "), "Tank, PvP", "loc: both set names")
 local tex = G.RingFrame(b1).layers[1]
-eq(tex.blend, "BLEND", "ring top layer is BLEND")
+eq(tex.blend, "ADD", "ring top layer is ADD")
 eq(tex.file, "Interface\\Buttons\\UI-ActionButton-Border", "ring texture")
-eq(tex.rgb[1], 0.95, "ring colour deep orange r"); eq(tex.rgb[2], 0.35, "ring colour g"); eq(tex.rgb[3], 0, "ring colour b")
+eq(tex.rgb[1], 1.00, "ring colour deep orange r"); eq(tex.rgb[2], 0.28, "ring colour g"); eq(tex.rgb[3], 0, "ring colour b")
 eq(#G.RingFrame(b1).layers, 2, "two layers")
 eq(G.RingFrame(b1).layers[2].blend, "ADD", "under layer is ADD")
+eq(G.RingFrame(b1).layers[2].rgb[1], 0.55, "under colour r"); eq(G.RingFrame(b1).layers[2].rgb[2], 0.12, "under colour g")
+for i, l in ipairs(G.RingFrame(b1).layers) do eq(l.blend ~= "BLEND", true, "layer " .. i .. " never BLEND (texture has opaque black bg)"); eq(l.blend, "ADD", "layer " .. i .. " is ADD") end
 eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP", "tooltip line")
 eq(G.TooltipLine(102), nil, "no tooltip line for non-set item")
 local lines = {}
 local tip = { AddLine = function(_, t, r, g, b) lines[#lines + 1] = { t, r, g, b } end }
 G.AddTooltip(tip, 100)
 eq(#lines, 1, "tooltip: line added"); eq(lines[1][1], "Gear set: Tank", "tooltip: text")
-eq(lines[1][2], 0.95, "tooltip: orange")
+eq(lines[1][2], 1.00, "tooltip: orange (aligned with ring)"); eq(lines[1][3], 0.28, "tooltip: g")
 
 -- a slot where the same item ID is in a non-set slot: exact slot wins on the location path
 slots["0:4"] = 100

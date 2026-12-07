@@ -49,6 +49,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
+        ["3.2.166"] = "notes for GaarBagsForever 1.31.4: fix - a quest that only REWARDS an item no longer gives it a ring (Goblin Transponder from Gnomer-gooooone! is no longer green/red); reward-only items show a neutral tooltip line",
         ["3.2.165"] = "notes for GaarBagsForever 1.31.3: fix - quest items that QuestieDB only lists as a quest reward (e.g. Goblin Transponder from Gnomer-gooooone!) get their ring; /gbf questdebug tells an item missing from QuestieDB apart from one no quest references",
         ["3.2.164"] = "notes for GaarBagsForever 1.31.2: fix - the quest-item rings are one calm static edge ring again (no pulse, halo or icon tint; 1.31.1 was too violent); red and green colours kept",
         ["3.2.163"] = "notes for GaarBagsForever 1.31.1: fix - the quest-item rings are a clear pulsing glow (edge ring, wider halo and a tint over the icon) instead of a thin ring that looked like a quality border; the keep-in-bank ring and tooltip line are green instead of blue; /gbf questdebug shows the ring's state per item",
@@ -215,6 +216,7 @@ local CHANGES = {
         ["3.0.2"] = "a Loot row for GaarLootForever",
     },
     GaarBagsForever = {
+        ["1.31.4"] = "Quest-item rings: a quest that rewards an item does not need it - reward-only items (Goblin Transponder) get no ring and the tooltip line \"Quest item: reward from <quest>\"; red/green/needed now use the quests that use the item only; /gbf questdebug lists reward quests",
         ["1.31.3"] = "Quest-item rings: quests that reward the item (QuestieDB Item.questRewards) count too, so the Goblin Transponder is green until Gnomer-gooooone! is done; /gbf questdebug says \"item not in QuestieDB\" or \"in QuestieDB, but no quest uses, starts or rewards it\" instead of a plain \"not in QuestieDB\"",
         ["1.31.2"] = "Quest-item rings: back to the single edge ring of 1.31.0 (no halo, no icon tint), but static - no pulse, constant alpha; keep in bank stays green; /gbf questdebug ring line says static",
         ["1.31.1"] = "Quest-item rings: a clear pulsing glow (edge ring, wider halo, tint over the icon) instead of a thin ring that looked like a quality border; keep in bank is now green instead of blue (ring and tooltip line); /gbf questdebug shows each ring's state (shown, visible, alpha, frame level, pulse)",

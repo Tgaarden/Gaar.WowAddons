@@ -14,11 +14,16 @@
 --           in QuestieDB, or it has one but no quest references it, QuestieDB not loaded, or no
 --           completed-quest API). Never a red that could be wrong.
 --
--- Item -> quests: Item.relatedQuests, Item.startQuest and Item.questRewards (since 1.31.3: an
--- item whose only link is "rewarded by quest X", e.g. Goblin Transponder 9173 <- 2843
--- Gnomer-gooooone!) from QuestieDB, plus a reverse index built here over every quest's
--- objectives (item and spell-item tuples), sourceItemId, requiredSourceItems and item starters
--- (startedBy[3]). The index is built lazily, only for the
+-- Item -> quests that USE it: Item.relatedQuests and Item.startQuest from QuestieDB, plus a
+-- reverse index built here over every quest's objectives (item and spell-item tuples),
+-- sourceItemId, requiredSourceItems and item starters (startedBy[3]). Red, green and "needed
+-- now" are decided from these use links only.
+--
+-- Item.questRewards (quests that REWARD the item) is kept apart (since 1.31.4; 1.31.3 mixed it
+-- in): a quest that rewards an item does not need it. An item with reward links only, e.g.
+-- Goblin Transponder 9173 <- 2843 Gnomer-gooooone!, gets no ring and a neutral tooltip line
+-- "Quest item: reward from <quest>"; with use links too, it is tiered on those alone and the
+-- reward only shows in /gbf questdebug. The index is built lazily, only for the
 -- quest-class item IDs actually seen in the bags / bank / a tooltip, in chunks of CHUNK quests per
 -- frame on C_Timer (hidden frames get no OnUpdate on this client), and cached for the session.
 -- Until an item's scan is done it gets no ring.
@@ -44,6 +49,7 @@ Q.THROTTLE = 0.5            -- seconds quest / bag events are coalesced over
 Q.RED = { 1.00, 0.15, 0.15 }
 Q.GREEN = { 0.20, 1.00, 0.30 }    -- "keep in bank"; blue (0.30, 0.55, 1.00) up to 1.31.0
 Q.YELLOW = { 1.00, 0.82, 0.00 }   -- the "needed now" tooltip line: Blizzard's quest colour
+Q.NEUTRAL = { 0.80, 0.80, 0.80 }  -- the "reward from" tooltip line: no action needed
 
 -- The ring, in our own frame per button: one ADD layer of UI-ActionButton-Border at 1.8x the
 -- button (as the mail glow's ring), constant alpha 1, no animation. 1.31.1 made it three pulsing
@@ -156,7 +162,8 @@ end
 
 -- ---- the reverse index: item ID -> quests that use it ----------------------
 
-local index = {}        -- itemID -> { [questID] = true }, complete once indexed[itemID]
+local index = {}        -- itemID -> { [questID] = true } of quests that use it, complete once indexed[itemID]
+local rewardIndex = {}  -- itemID -> { [questID] = true } of quests that reward it
 local indexed = {}      -- itemID -> true when its scan is done
 local wanted = {}       -- itemID -> true, waiting for the next scan
 local scan              -- the running scan, or nil
@@ -204,13 +211,14 @@ local function FinishScan(lib, s)
         end
         local starts = Read(lib.Item, "startQuest", item)
         if type(starts) == "number" and starts > 0 then set[starts] = true end
-        -- Quests that give the item as a reward (Item field 6). Up to 1.31.2 this was not read,
-        -- so an item linked only this way (Goblin Transponder 9173 <- 2843) had no quests.
+        -- Quests that give the item as a reward (Item field 6): kept apart, a reward is no use.
+        local rset = {}
         local rewards = Read(lib.Item, "questRewards", item)
         if type(rewards) == "table" then
-            for _, q in pairs(rewards) do if type(q) == "number" and q > 0 then set[q] = true end end
+            for _, q in pairs(rewards) do if type(q) == "number" and q > 0 then rset[q] = true end end
         end
         index[item] = set
+        rewardIndex[item] = rset
         indexed[item] = true
     end
     scan = nil
@@ -274,6 +282,14 @@ function Q.QuestsFor(id)
     if not indexed[id] then return nil end
     local list = {}
     for q in pairs(index[id]) do list[#list + 1] = q end
+    table.sort(list)
+    return list
+end
+
+function Q.RewardsFor(id)
+    if not indexed[id] then return nil end
+    local list = {}
+    for q in pairs(rewardIndex[id] or {}) do list[#list + 1] = q end
     table.sort(list)
     return list
 end
@@ -479,7 +495,7 @@ local function PrereqInLog(lib, c, q)
     return false
 end
 
--- The verdict for item id: { tier = "destroy" | "bank" | "now" | "unknown" | "pending" | "none",
+-- The verdict for item id: { tier = "destroy" | "bank" | "now" | "reward" | "unknown" | "pending" | "none",
 -- reason, quests = { {q, state, why}, ... }, show = questID for the tooltip, more = n }.
 -- slotQuest is GetContainerItemQuestInfo's table for the slot (may be nil).
 function Q.Evaluate(id, slotQuest)
@@ -520,7 +536,10 @@ function Q.Evaluate(id, slotQuest)
                 if not safeOpen and PrereqInLog(lib, c, q) then safeOpen = q end
             end
         end
-        if #list == 0 then
+        local rewards = Q.RewardsFor(id) or {}
+        if #list == 0 and #rewards > 0 then
+            res = { tier = "reward", reason = "only rewarded by quests, no quest uses it", show = rewards[1], more = #rewards - 1 }
+        elseif #list == 0 then
             res = { tier = "unknown", reason = Q.NoQuestsReason(lib, id) }
         elseif nowQ then
             res = { tier = "now", reason = c.inLog[nowQ] and "a quest in the log uses it" or "starts a quest you can take", show = nowQ }
@@ -538,6 +557,7 @@ function Q.Evaluate(id, slotQuest)
             res = { tier = "bank", reason = "a quest that uses it is not started yet", show = firstOpen, more = nOpen - 1 }
         end
         res.quests = quests
+        res.rewards = rewards
     end
     c.items[id] = res
     return res
@@ -664,6 +684,10 @@ function Q.TooltipLine(res)
         return text, Q.GREEN
     elseif res.tier == "now" and lib then
         return "Quest item: needed now " .. EN_DASH .. " " .. QuestName(lib, ctx, res.show), Q.YELLOW
+    elseif res.tier == "reward" and lib then
+        local text = "Quest item: reward from " .. QuestName(lib, ctx, res.show)
+        if (res.more or 0) > 0 then text = text .. ", +" .. res.more .. " more" end
+        return text, Q.NEUTRAL
     end
     return nil
 end
@@ -710,7 +734,7 @@ end
 -- ---- /gbf questdebug -------------------------------------------------------------
 
 local TIER_TEXT = { destroy = "RED (destroy)", bank = "GREEN (bank)", now = "needed now (no ring)",
-                    unknown = "unknown (no ring)", pending = "pending (no ring)", none = "not a quest item" }
+                    reward = "reward (no ring)", unknown = "unknown (no ring)", pending = "pending (no ring)", none = "not a quest item" }
 
 local function Yes(v) return v and "yes" or "NO" end
 
@@ -806,6 +830,11 @@ function Q.DebugLines()
                         parts[#parts + 1] = string.format("%d %s (%s%s)", e.q, QuestName(lib, ctx, e.q), e.state, e.why and (": " .. e.why) or "")
                     end
                     if #parts > 0 then add("    quests: " .. table.concat(parts, "; ")) end
+                end
+                if res.rewards and #res.rewards > 0 and lib then
+                    local parts = {}
+                    for _, q in ipairs(res.rewards) do parts[#parts + 1] = string.format("%d %s", q, QuestName(lib, ctx, q)) end
+                    add("    reward from (no ring effect): " .. table.concat(parts, "; "))
                 end
                 if res.tier == "destroy" or res.tier == "bank" then add(Q.RingDebugLine(bag, slot)) end
             end

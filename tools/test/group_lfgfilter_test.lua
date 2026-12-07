@@ -1,4 +1,4 @@
--- LuaJIT stub test: GaarGroupForever group finder role filter (LfgFilter.lua, 1.7.0).
+-- LuaJIT stub test: GaarGroupForever group finder role filter (LfgFilter.lua, 1.7.1).
 -- Run: luajit tools/test/group_lfgfilter_test.lua   (from the repo root)
 --
 -- Covers: the role matching (multi-role, no role), toggling, persistence in GaarGroupForeverDB, the
@@ -6,6 +6,9 @@
 -- stubbed LFGBrowseFrame (Blizzard_GroupFinder_VanillaStyle): only solo players under your own listing
 -- are faded (alpha 0 + mouse off), never your own row, a group, the selected card or a secret value;
 -- nothing is written on a Blizzard frame and no Blizzard function is replaced.
+-- Since 1.7.1: filtered players are removed from a stubbed tree DataProvider (the list closes up),
+-- the selected one is kept, role toggles and changed roles rebuild, and a failing removal falls back
+-- to fading; the fading cases above run as that fallback (their ScrollBox has no GetDataProvider).
 local noop = function() end
 local fails = 0
 local function eq(a, b, msg) if a ~= b then fails = fails + 1; print("FAIL " .. msg .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end end
@@ -207,7 +210,53 @@ G.hooksecurefunc = function(a, b, c)
 end
 G.LFGVanillaBrowseDividerType = { CategorySolo = 1, CategoryGroup = 2 }
 local browseScripts = {}
-local browse = { ScrollBox = blizz("ScrollBox", scrollBox), results = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 } }
+-- Blizzard's tree DataProvider (TreeListDataProvider.lua) as far as the filter uses it
+local brokenRemove = false
+local function newNode(parent, data)
+    local n = { nodes = {}, parent = parent, data = data }
+    function n:GetNodes() return self.nodes end
+    function n:GetParent() return self.parent end
+    function n:Insert(d) local c = newNode(self, d); self.nodes[#self.nodes + 1] = c; return c end
+    function n:Remove(node, skipInvalidation)
+        if brokenRemove then error("Remove broke") end
+        for i, x in ipairs(self.nodes) do
+            if x == node then table.remove(self.nodes, i); if not skipInvalidation then self.dp:Invalidate() end; return x end
+        end
+    end
+    return n
+end
+local selection = { selections = {} }
+function selection:IsElementDataSelected(node) return self.selections[node] == true end
+local currentProvider
+local updateCalls = 0
+local browse
+-- LFGBrowseMixin:UpdateResults, as in Blizzard_LFGVanilla_Browse.lua: clear the selection, build a
+-- fresh tree (Players / Groups dividers over the solo players / groups), set it. Then the hooksecurefunc
+-- post-hook runs.
+local function updateResults(self)
+    updateCalls = updateCalls + 1
+    selection.selections = {}
+    local root = newNode(nil, nil)
+    local dp = { root = root, invalidations = 0 }
+    function dp:GetRootNode() return self.root end
+    function dp:Invalidate() self.invalidations = self.invalidations + 1 end
+    local subtree, cat
+    for index, id in ipairs(self.results) do
+        local r = results[id]
+        local divider = nil
+        if not r.hasSelf then divider = r.numMembers <= 1 and 1 or 2 end
+        if divider and divider ~= cat then cat = divider; subtree = root:Insert({ dividerType = divider }) end
+        local node
+        if subtree then node = subtree:Insert({ index = index, resultID = id, category = divider })
+        else node = root:Insert({ index = index, resultID = id }) end
+    end
+    local function setDp(n) n.dp = dp; for _, c in ipairs(n.nodes) do setDp(c) end end
+    setDp(root)
+    currentProvider = dp
+    if hooks.UpdateResults then hooks.UpdateResults(self) end
+end
+browse = { ScrollBox = blizz("ScrollBox", scrollBox), results = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 },
+    selectionBehavior = selection, UpdateResults = updateResults }
 function browse:HookScript(k, fn) browseScripts[k] = fn end
 function browse:IsVisible() return true end
 G.LFGBrowseFrame = blizz("LFGBrowseFrame", browse)
@@ -217,6 +266,8 @@ eq(L.installed, true, "installed on the Blizzard addon's ADDON_LOADED")
 ok(hooks.LFGBrowseSearchEntry_Update, "card update hooked with hooksecurefunc")
 eq(G.LFGBrowseSearchEntry_Update, original, "Blizzard's function not replaced")
 ok(browseScripts.OnShow and browseScripts.OnHide, "OnShow/OnHide hooked with HookScript")
+ok(hooks.UpdateResults, "LFGBrowseFrame:UpdateResults hooked with hooksecurefunc")
+eq(rawget(G.LFGBrowseFrame, "UpdateResults"), updateResults, "Blizzard's UpdateResults not replaced")
 eq(driver.shown, true, "poll runs while the browse frame is shown")
 
 local function alphaOf(i) return cards[i].alpha end
@@ -229,8 +280,11 @@ local function check(expectHidden, label)
 end
 
 -- all on: nothing touched, toggles on the Players header
+-- (this ScrollBox has no GetDataProvider: the filter falls back to fading, covered by this section)
 L.Sync()
 check({}, "all on")
+eq(L.mode, "faded", "no DataProvider API: falls back to fading")
+ok(L.StatusText():find("mode: faded", 1, true), "status names the faded mode")
 eq(L.bar.shown, true, "toggles shown on the Players header")
 local p = L.bar.points[1]
 eq(p and p[2], playersHeader.CollapseIcon, "toggles anchored left of the Players header's -")
@@ -292,6 +346,118 @@ M.OnSlash("status")
 local sawFound = false
 for _, s in ipairs(printed) do if s:find("viewer: LFGBrowseFrame found", 1, true) then sawFound = true end end
 ok(sawFound, "status names the viewer frame")
+
+-- ---- 5. removal: filtered players are taken out of the tree DataProvider (since 1.7.1) ----
+L.mode, L.failure = "removed", nil
+results[3].roles = { tank = false, healer = true, dps = false }
+L.cache = {}
+browse.results = { 1, 2, 3, 4, 5, 7, 8, 9, 10, 6 } -- Blizzard's sort: you, players, then groups
+local cards5 = {}
+for i = 1, 10 do cards5[i] = card(i, false) end
+-- the active frames follow the provider: a removed node has no frame and takes no space
+rawset(scrollBox, "GetDataProvider", function() return currentProvider end)
+rawset(scrollBox, "ForEachFrame", function(_, fn)
+    local function walk(n)
+        for _, c in ipairs(n.nodes) do
+            local frame = c.data.dividerType == 1 and playersHeader or c.data.dividerType == 2 and groupsHeader
+                or cards5[c.data.resultID]
+            if fn(frame, c) then return true end
+            if walk(c) then return true end
+        end
+    end
+    if currentProvider then walk(currentProvider.root) end
+end)
+local function size() -- rows in the list = the scroll range
+    local n = 0
+    local function walk(x) for _, c in ipairs(x.nodes) do n = n + 1; walk(c) end end
+    walk(currentProvider.root)
+    return n
+end
+local function nodeOf(id)
+    local found
+    local function walk(x) for _, c in ipairs(x.nodes) do if c.data.resultID == id then found = c end; walk(c) end end
+    walk(currentProvider.root)
+    return found
+end
+local function present(ids, label)
+    for id = 1, 10 do
+        eq(nodeOf(id) ~= nil, ids[id] ~= false, label .. ": result " .. id .. " in the list")
+    end
+end
+local function noneFaded(label)
+    for id = 1, 10 do eq(cards5[id].alpha, 1, label .. ": card " .. id .. " not faded") end
+end
+
+browse:UpdateResults() -- Blizzard's own rebuild (all on): nothing removed
+eq(size(), 12, "all on: 12 rows (you, 2 headers, 8 players, 1 group)")
+eq(L.removedCount, 0, "all on: nothing removed")
+
+-- the selected tank (9) is kept
+selection.selections[nodeOf(9)] = true
+cards5[9].Selected.shown = true
+local before = updateCalls
+L.Set("tank", false)
+present({ [2] = false, [10] = false }, "tank off")
+eq(size(), 10, "tank off: the list closed up (2 rows fewer)")
+eq(currentProvider.invalidations, 1, "tank off: one relayout for the removal")
+eq(L.removedCount, 2, "tank off: 2 removed")
+eq(updateCalls, before, "switching a role off needs no rebuild")
+eq(L.bar.label.text, "2 hidden", "tank off: header still counts the removed players")
+noneFaded("tank off")
+ok(L.StatusText():find("mode: removed (2 removed from the list)", 1, true), "status: removed mode and count")
+
+L.Set("healer", false)
+present({ [2] = false, [3] = false, [5] = false, [10] = false }, "tank+healer off")
+eq(size(), 8, "tank+healer off: 8 rows")
+eq(L.hiddenCount, 4, "tank+healer off: 4 hidden (the selected tank not)")
+noneFaded("tank+healer off")
+
+-- the selected tank is deselected: the poll removes it
+selection.selections = {}
+cards5[9].Selected.shown = false
+driver.scripts.OnUpdate(driver, 1)
+eq(nodeOf(9), nil, "deselected tank removed by the poll")
+eq(L.removedCount, 5, "5 removed")
+eq(L.hiddenCount, 5, "5 hidden")
+
+-- Blizzard rebuilds on its own (a new search): the hook removes them straight away
+before = updateCalls
+browse:UpdateResults()
+eq(size(), 7, "after Blizzard's rebuild: removed again by the UpdateResults hook")
+eq(L.removedCount, 5, "after Blizzard's rebuild: 5 removed from the new list")
+
+-- healer on: the removed healers come back through one rebuild of ours
+L.Set("healer", true)
+eq(updateCalls, before + 2, "healer on: one rebuild of ours")
+present({ [2] = false, [9] = false, [10] = false }, "healer back on")
+eq(size(), 9, "healer back on: 9 rows")
+eq(L.removedCount, 3, "healer back on: 3 tanks removed")
+
+-- a removed player who adds a role that is on comes back
+results[10].roles = { tank = true, healer = false, dps = true }
+fire("LFG_LIST_SEARCH_RESULT_UPDATED", 10)
+L.Changed()
+ok(nodeOf(10), "tank who added dps is back")
+eq(L.removedCount, 2, "2 removed")
+
+-- all on: everything back
+M.OnSlash("lfg all")
+eq(size(), 12, "all on again: all 12 rows back")
+eq(L.removedCount, 0, "all on again: nothing removed")
+
+-- fallback: removal fails -> fading for the rest of the session
+L.Set("tank", false)
+brokenRemove = true
+browse:UpdateResults()
+eq(L.mode, "faded", "removal failed: fallback to fading")
+ok(L.failure and L.failure:find("Remove broke", 1, true), "the failure is kept for the status")
+eq(cards5[2].alpha, 0, "fallback: tank card faded")
+eq(cards5[2].mouse, false, "fallback: tank card mouse off")
+eq(cards5[4].alpha, 1, "fallback: dps card shown")
+ok(L.StatusText():find("mode: faded", 1, true), "status: faded mode")
+brokenRemove = false
+M.OnSlash("lfg all")
+eq(cards5[2].alpha, 1, "fallback: all on restores the faded card")
 
 eq(#blizzWrites, 0, "no field written on a Blizzard frame" .. (blizzWrites[1] and (" (" .. blizzWrites[1] .. ")") or ""))
 eq(M.lastError, nil, "no error recorded" .. (M.lastError and (": " .. M.lastError) or ""))

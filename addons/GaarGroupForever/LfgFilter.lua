@@ -20,14 +20,31 @@
   = nothing is touched. The last role that is on cannot be switched off (so the list is never empty
   by mistake); /ggf lfg all switches all three back on. Only while you have a listing of your own.
 
-  Taint: purely visual. A hidden card gets SetAlpha(0) + EnableMouse(false) (so it cannot be clicked or
-  selected); a shown one gets them back. The DataProvider, the layout, the selection and every Blizzard
-  function are left alone: hooksecurefunc("LFGBrowseSearchEntry_Update") (after Blizzard's own update),
-  LFGBrowseFrame:HookScript("OnShow"/"OnHide"), our own events and a light poll on our own frame. No
-  field or attribute is written on a Blizzard frame (our state is in weak tables keyed by frame). The
-  card that is selected is never hidden, so Group Invite always targets a player you can see. Hidden
-  cards leave an empty slot where they were (closing the gap would mean changing Blizzard's list).
-  A secret value is never compared: such a player is treated as unknown and shown.
+  Removed, not faded (since 1.7.1): a hidden player's node is taken out of the tree DataProvider, so the
+  list closes up and the scroll range shrinks (no empty slot to scroll past). How, read from Blizzard's
+  Blizzard_LFGVanilla_Browse.lua: UpdateResults() clears the selection, builds a fresh provider (Players
+  divider node -> one child node { index, resultID, category } per solo player) and SetDataProvider()s
+  it. hooksecurefunc(LFGBrowseFrame, "UpdateResults") runs after that, so Blizzard's own build, layout
+  and UpdateButtonState (Group Invite's inviteFunc) stay untainted; we then only take the filtered
+  child nodes out (node:Remove(child, true), one provider:Invalidate() for a single relayout). The
+  same pass runs from the poll, for a role switched off or a player who changed roles. A removed
+  player can only come back through a rebuild, so when one must (a role switched on, /ggf lfg all,
+  your listing ended, a player's roles changed) we call LFGBrowseFrame:UpdateResults() ourselves; it
+  clears the selection exactly as Blizzard's own rebuilds do.
+  Taint: the relayout after our removal (and a rebuild we start) runs in our tainted path. Nothing on
+  this list is protected: Send Message is ChatFrameUtil.SendTell, Group Invite is InviteToGroup, both
+  open to addons, and a selection is always made by your own click (Blizzard's secure OnClick), which
+  re-runs UpdateButtonState. Each Blizzard rebuild (search, refresh, reopening) drops the provider we
+  touched and starts clean. The selected node is never removed, so Group Invite always targets a
+  player you can see.
+  Fallback: if the list cannot be edited (no GetDataProvider / tree node API, or the removal errors),
+  the filter falls back to fading for the rest of the session: a hidden card gets SetAlpha(0) +
+  EnableMouse(false) after hooksecurefunc("LFGBrowseSearchEntry_Update") and leaves an empty slot.
+  /ggf lfg and /ggf status say which mode is active and how many players were removed.
+  Otherwise: LFGBrowseFrame:HookScript("OnShow"/"OnHide"), our own events and a light poll on our own
+  frame. No field or attribute is written on a Blizzard frame (our state is in weak tables keyed by
+  frame, or keyed by resultID). A secret value is never compared: such a player is treated as unknown
+  and shown.
 ]]
 
 local _G = _G
@@ -60,6 +77,11 @@ local L = {
     cardsHidden = 0,     -- cards (frames) hidden right now
     keptSelected = {},   -- resultID -> true: the selected card, kept visible
     elapsed = 0,
+    removed = {},        -- resultID -> true: nodes we took out of the current provider
+    removedCount = 0,    -- players removed from the current provider
+    provider = nil,      -- the provider L.removed belongs to
+    mode = "removed",    -- "removed" (nodes taken out) or "faded" (fallback: alpha 0)
+    failure = nil,       -- why we fell back to fading
 }
 M.LfgFilter = L
 
@@ -264,6 +286,103 @@ function L.Sweep()
     return header
 end
 
+-- ---------------------------------------------------------------------------
+-- Removing filtered players from the list (the list closes up and scrolls less)
+-- ---------------------------------------------------------------------------
+
+-- Falls back to fading for the rest of the session.
+function L.Fallback(why)
+    L.mode, L.failure = "faded", tostring(why)
+end
+
+-- The list's current DataProvider, or nil (no list right now). Falls back when it cannot be read.
+function L.Provider()
+    local f = _G.LFGBrowseFrame
+    local box = type(f) == "table" and f.ScrollBox
+    if type(box) ~= "table" then return nil end
+    if type(box.GetDataProvider) ~= "function" then L.Fallback("no ScrollBox:GetDataProvider"); return nil end
+    local ok, dp = pcall(box.GetDataProvider, box)
+    if ok and type(dp) == "table" then return dp end
+    return nil
+end
+
+-- Selected in Blizzard's selection behaviour? Unreadable = treated as selected (kept).
+local function nodeSelected(node)
+    local f = _G.LFGBrowseFrame
+    local sb = type(f) == "table" and f.selectionBehavior
+    if type(sb) ~= "table" or type(sb.IsElementDataSelected) ~= "function" then return false end
+    local ok, v = pcall(sb.IsElementDataSelected, sb, node)
+    return not ok or v == true
+end
+
+-- Takes the filtered player nodes out of the provider. Returns how many. Errors if the provider is
+-- not a tree we can edit (the caller falls back to fading).
+function L.RemoveFiltered(dp)
+    assert(type(dp.GetRootNode) == "function" and type(dp.Invalidate) == "function", "not a tree DataProvider")
+    local root = dp:GetRootNode()
+    assert(type(root) == "table" and type(root.GetNodes) == "function", "no tree root node")
+    local doomed = {}
+    local function visit(parent)
+        for _, node in ipairs(parent:GetNodes()) do
+            local data = type(node) == "table" and node.data
+            if type(data) == "table" then
+                if data.dividerType ~= nil then
+                    visit(node)
+                elseif data.resultID ~= nil and not IsSecret(data.resultID) and L.ShouldHide(data.resultID)
+                    and not nodeSelected(node) then
+                    doomed[#doomed + 1] = node
+                end
+            end
+        end
+    end
+    visit(root)
+    if #doomed == 0 then return 0 end
+    for _, node in ipairs(doomed) do
+        local parent = type(node.GetParent) == "function" and node:GetParent() or node.parent
+        assert(type(parent) == "table" and type(parent.Remove) == "function", "node has no parent to remove it from")
+        parent:Remove(node, true) -- skip invalidation: one relayout below
+        L.removed[node.data.resultID] = true
+        L.removedCount = L.removedCount + 1
+    end
+    dp:Invalidate()
+    return #doomed
+end
+
+-- Rebuilds the list from LFGBrowseFrame.results (Blizzard's own UpdateResults), so removed players
+-- that must come back are there again; our UpdateResults hook then removes what is still filtered.
+function L.Rebuild()
+    L.removed, L.removedCount, L.provider = {}, 0, nil
+    local f = _G.LFGBrowseFrame
+    if type(f) ~= "table" or type(f.UpdateResults) ~= "function" then return end
+    local okV, vis = pcall(f.IsVisible, f)
+    if okV and vis == false then return end -- hidden: Blizzard rebuilds on OnShow anyway
+    L.rebuilds = (L.rebuilds or 0) + 1
+    local ok, err = pcall(f.UpdateResults, f)
+    if not ok then L.Fallback("rebuild failed: " .. tostring(err)) end
+end
+
+-- One removal pass over the current provider (from the UpdateResults hook and from Sync).
+function L.Prune()
+    if L.mode ~= "removed" then return end
+    local dp = L.Provider()
+    if L.mode ~= "removed" then return end
+    if dp ~= L.provider then -- a new list: nothing of ours is in it
+        L.provider, L.removed, L.removedCount = dp, {}, 0
+    end
+    if not dp then return end
+    for id in pairs(L.removed) do -- a removed player who must be shown again
+        if not L.ShouldHide(id) then L.Rebuild(); return end
+    end
+    if not L.Active() then return end
+    local ok, err = pcall(L.RemoveFiltered, dp)
+    if not ok then L.Fallback(err) end
+end
+
+-- hooksecurefunc(LFGBrowseFrame, "UpdateResults", ...): Blizzard built a fresh provider.
+function L.OnResultsBuilt()
+    M.Safe("lfg sync", L.Sync)
+end
+
 -- How many results of the current list the filter hides (also those scrolled out of view).
 function L.CountHidden()
     local f = _G.LFGBrowseFrame
@@ -373,6 +492,7 @@ end
 -- One pass: cards, count, toggles.
 function L.Sync()
     if not L.installed then return end
+    L.Prune()
     local header = L.Sweep()
     L.hiddenCount = L.CountHidden() -- cheap: roles are cached per result until the list changes
     L.PlaceToggles(header)
@@ -394,6 +514,9 @@ function L.Install()
     L.installed = true
     if type(_G.hooksecurefunc) == "function" and type(_G.LFGBrowseSearchEntry_Update) == "function" then
         L.hooked = pcall(_G.hooksecurefunc, "LFGBrowseSearchEntry_Update", L.OnCardUpdate)
+    end
+    if type(_G.hooksecurefunc) == "function" and type(f.UpdateResults) == "function" then
+        L.hookedResults = pcall(_G.hooksecurefunc, f, "UpdateResults", L.OnResultsBuilt)
     end
     -- Parented to the ScrollBox so the list's clipping applies when the header scrolls off the top.
     L.CreateToggles(type(f.ScrollBox) == "table" and f.ScrollBox or f)
@@ -453,6 +576,15 @@ function L.StatusText()
     return "LFG role filter: " .. table.concat(parts, ", ") .. " \194\183 viewer: " .. viewer
         .. " \194\183 your listing: " .. (L.HasListing() and "yes" or "no")
         .. " \194\183 filtered: " .. L.hiddenCount .. " players (" .. L.cardsHidden .. " cards hidden now)"
+        .. " \194\183 " .. L.ModeText()
+end
+
+function L.ModeText()
+    if L.mode == "removed" then
+        return "mode: removed (" .. L.removedCount .. " removed from the list"
+            .. (L.hookedResults and "" or ", UpdateResults hook missing") .. ")"
+    end
+    return "mode: faded (alpha 0, empty slots; " .. tostring(L.failure) .. ")"
 end
 
 function L.Slash(arg)

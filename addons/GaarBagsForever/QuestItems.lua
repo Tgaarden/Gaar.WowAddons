@@ -1,6 +1,6 @@
 -- GaarBagsForever: quest-item rings (since 1.31.0).
 --
--- Items of item class Quest (classID 12) in the bags and the bank get a pulsing ring that says
+-- Items of item class Quest (classID 12) in the bags and the bank get a static ring that says
 -- what to do with them, read from the optional third-party library QuestieDB (LibQuestieDB,
 -- contract 5; read-only use, nothing in it is changed):
 --
@@ -42,19 +42,12 @@ Q.RED = { 1.00, 0.15, 0.15 }
 Q.GREEN = { 0.20, 1.00, 0.30 }    -- "keep in bank"; blue (0.30, 0.55, 1.00) up to 1.31.0
 Q.YELLOW = { 1.00, 0.82, 0.00 }   -- the "needed now" tooltip line: Blizzard's quest colour
 
--- The ring, in our own frame per button. Up to 1.31.0 it was the mail glow's ring as it is
--- (UI-ActionButton-Border at 1.8x the button, alpha 1 -> 0.35): that size puts the texture's ring
--- right on the button's edge, where the item-quality border and Blizzard's quest border sit, and
--- one ADD layer of it is thin, so it read as one more quality border. Since 1.31.1 it is three
--- ADD layers that pulse together: the ring on the edge, a wider halo out in the gap between the
--- buttons, and a tint over the icon itself, with a deep and quicker alpha bounce.
+-- The ring, in our own frame per button: one ADD layer of UI-ActionButton-Border at 1.8x the
+-- button (as the mail glow's ring), constant alpha 1, no animation. 1.31.1 made it three pulsing
+-- layers (edge ring, halo, icon tint); that was too violent, so since 1.31.2 it is the 1.31.0 look
+-- again, but static.
 local RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
-local FILL_TEXTURE = "Interface\\Buttons\\ButtonHilight-Square"
-local RING_SCALE = 1.8          -- the edge ring (as the mail glow)
-local HALO_SCALE = 2.2          -- the halo: the texture's ring about 4 px outside the edge
-local FILL_ALPHA = 0.45         -- the tint over the icon, at the top of the pulse
-local RING_PULSE = 0.6          -- seconds from bright to dim; it bounces back
-local RING_LOW_ALPHA = 0.15
+local RING_SCALE = 1.8
 local EN_DASH = "\226\128\147"
 
 -- Bound by the main file once the DB is there.
@@ -543,30 +536,17 @@ local function BuildRing(button)
     if type(create) ~= "function" then return nil end
     local w = ButtonWidth(button)
     local f = create("Frame", nil, button)
-    f:SetSize(w * HALO_SCALE, w * HALO_SCALE)
+    f:SetSize(w * RING_SCALE, w * RING_SCALE)
     f:SetPoint("CENTER", button, "CENTER", 0, 0)
     f:SetFrameLevel((type(button.GetFrameLevel) == "function" and PlainNumber(button:GetFrameLevel()) or 0) + 3)
-    local function Layer(file, size, alpha, sub)
-        local tex = f:CreateTexture(nil, "OVERLAY", nil, sub)
-        tex:SetPoint("CENTER", f, "CENTER", 0, 0)
-        tex:SetSize(size, size)
-        tex:SetTexture(file)
-        tex:SetBlendMode("ADD")
-        if alpha < 1 then tex:SetAlpha(alpha) end
-        return tex
-    end
-    f.halo = Layer(RING_TEXTURE, w * HALO_SCALE, 1, 0)
-    f.ring = Layer(RING_TEXTURE, w * RING_SCALE, 1, 1)
-    f.fill = Layer(FILL_TEXTURE, w, FILL_ALPHA, 2)
-    f.layers = { f.halo, f.ring, f.fill }
+    local tex = f:CreateTexture(nil, "OVERLAY", nil, 1)
+    tex:SetPoint("CENTER", f, "CENTER", 0, 0)
+    tex:SetSize(w * RING_SCALE, w * RING_SCALE)
+    tex:SetTexture(RING_TEXTURE)
+    tex:SetBlendMode("ADD")
+    f.ring = tex
+    f.layers = { tex }
     f.owner = button
-    local ag = f:CreateAnimationGroup()
-    ag:SetLooping("BOUNCE")
-    local a = ag:CreateAnimation("Alpha")
-    a:SetFromAlpha(1)
-    a:SetToAlpha(RING_LOW_ALPHA)
-    a:SetDuration(RING_PULSE)
-    f.pulse = ag
     f:SetAlpha(0)
     f:Hide()
     rings[button] = f
@@ -588,10 +568,8 @@ function Q.SetRing(button, color)
         for _, tex in ipairs(f.layers) do tex:SetVertexColor(rgb[1], rgb[2], rgb[3]) end
         f:SetAlpha(1)
         f:Show()
-        f.pulse:Play()
         f.color = color
     elseif f and f.color then
-        f.pulse:Stop()
         f:SetAlpha(0)
         if not Q.Blocked(f) then f:Hide() end
         f.color = nil
@@ -748,11 +726,9 @@ function Q.RingDebugLine(bag, slot)
     local button = f.owner
     local alpha = PlainNumber(Call(f, "GetAlpha"))
     local level, buttonLevel = PlainNumber(Call(f, "GetFrameLevel")), PlainNumber(Call(button, "GetFrameLevel"))
-    local playing = Call(f.pulse, "IsPlaying")
-    return string.format("    ring: %s on %s - shown %s, visible %s, alpha %s, level %s (button %s, button visible %s), pulse %s, size %.0f (button %.0f)",
+    return string.format("    ring: %s on %s - shown %s, visible %s, alpha %s, level %s (button %s, button visible %s), static, size %.0f (button %.0f)",
         f.color and string.upper(f.color) or "off", FrameName(button), Yes(Call(f, "IsShown")), Yes(Call(f, "IsVisible")),
         alpha and string.format("%.2f", alpha) or "?", tostring(level), tostring(buttonLevel), Yes(Call(button, "IsVisible")),
-        playing == nil and "?" or (playing and "playing" or "STOPPED"),
         PlainNumber(Call(f, "GetWidth")) or 0, ButtonWidth(button))
 end
 

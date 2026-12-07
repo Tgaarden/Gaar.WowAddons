@@ -48,9 +48,11 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.173"] = "notes for GaarBagsForever 1.33.0: items in an Equipment Manager set are auto-locked (virtual lock) while they are in a set; option Auto-lock gear-set items, /gbf gearlock on|off",
         ["3.2.172"] = "notes for GaarBagsForever 1.32.3: gear-set marker is now a crisp solid dark-orange border (like the item quality border), no glow",
         ["3.2.171"] = "notes for GaarBagsForever 1.32.2: fix gear-set ring showing black squares (texture needs ADD blending, never BLEND)",
         ["3.2.170"] = "notes for GaarBagsForever 1.32.1: gear-set ring is a deeper burnt orange, and every item in any Equipment Manager set is marked whether or not that set is equipped",
+        ["1.33.0"] = "Gear-set auto-lock: items in any Equipment Manager set count as locked (padlock, blocked from sale/mail/auction/trade/destroy) while in a set; never saved, cannot be unlocked by hand; /gbf gearlock on|off",
         ["1.32.3"] = "Gear-set marker: glow removed, now a solid 2px deep-orange border on the slot edge (below the count text); quest ring unchanged",
         ["1.32.2"] = "Gear-set ring fix: black squares removed, both layers use ADD again (the border texture has an opaque black background); deep burnt orange via low green, static",
         ["1.32.1"] = "Gear-set rings: deeper burnt orange (BLEND + ADD layers, no gold tint); items in ANY set are marked, slot matches and item-ID matches are unioned and the tooltip lists all set names; /gbf gearsetdebug shows counts per method",

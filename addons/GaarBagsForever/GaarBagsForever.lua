@@ -46,6 +46,9 @@
     * Gear-set rings (since 1.32, GearSets.lua): an item in the bags or bank that belongs to an Equipment
       Manager set gets a static dark orange ring and a tooltip line "Gear set: Tank, PvP". /gbf gearsets
       on|off (on by default), /gbf gearsetdebug.
+    * Gear-set auto-lock (since 1.33.0): items in any Equipment Manager set count as locked (padlock, same
+      protection as an Alt-click lock) for as long as they belong to a set. Virtual: never saved in the lock
+      DB; Alt-click cannot unlock them ("Locked: in gear set X"). /gbf gearlock on|off (on by default).
     * /gbf for help, reset, lock, unlock, native, reverse, autosort, counts, gold, forget, locked,
       unlockall, mailglow, stop and status.
     * GaarBagsForeverAPI, a small global table for GaarForever's hub menu (version,
@@ -76,7 +79,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.32.3"
+local VERSION = "1.33.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -107,6 +110,7 @@ local DEFAULTS = {
     auctionTotal = true,
     questItems = true,
     gearSets = true,
+    gearLock = true,
     ahThreshold = 20,
     priceSide = "left",
     priceFontSize = 12,
@@ -121,7 +125,7 @@ local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, re
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
                      priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, vendorTotal = true, auctionTotal = true, ahThreshold = true, priceSide = true, countRowMigrated = true, priceFontSize = true, coinText = true,
-                     vendorColor = true, auctionColor = true, questItems = true, gearSets = true }
+                     vendorColor = true, auctionColor = true, questItems = true, gearSets = true, gearLock = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
 local bagFrame          -- ContainerFrameCombinedBags once found
@@ -2241,6 +2245,20 @@ function ns.SetGearSets(on)
     if ns.GearSets then pcall(ns.GearSets.Toggled) end
 end
 
+-- Auto-lock gear-set items (since 1.33.0): items in an Equipment Manager set count as locked
+-- (virtual lock, never saved) while they belong to a set. Needs the gear-set feature to be on too.
+function ns.GearLockOn()
+    return db == nil or db.gearLock ~= false
+end
+
+function ns.SetGearLock(on)
+    if not db then return end
+    if on == nil then on = not ns.GearLockOn() end
+    db.gearLock = on and true or false
+    Print("auto-lock gear-set items: " .. OnOff(db.gearLock))
+    if ns.GearSets then pcall(ns.GearSets.Toggled) end
+end
+
 function ns.HighestOnlyOn()
     return db == nil or db.highestOnly ~= false
 end
@@ -2444,9 +2462,25 @@ local function BuildItemLock()
         return charDB and charDB.lockedItems
     end
 
-    local function IsItemLocked(id)
+    -- Manual lock only (the saved DB).
+    local function IsManualLocked(id)
         local items = LockedItems()
         return items ~= nil and id ~= nil and items[id] ~= nil
+    end
+
+    -- The gear-set names that virtually lock this item, or nil. Never written to the DB.
+    local function GearLockNames(id)
+        local g = ns.GearSets
+        if not g or type(g.LockNames) ~= "function" then return nil end
+        local ok, names = pcall(g.LockNames, id)
+        if ok and type(names) == "table" and #names > 0 then return names end
+        return nil
+    end
+
+    -- THE lock predicate: manual lock OR gear-set member. Every block (sale, mail, destroy,
+    -- auction, trade, padlock) goes through this.
+    local function IsItemLocked(id)
+        return IsManualLocked(id) or GearLockNames(id) ~= nil
     end
 
     local function LockCount()
@@ -2516,8 +2550,13 @@ local function BuildItemLock()
         return PlainNumber(bag), PlainNumber(slot)
     end
 
-    local function LockedMessage(label)
-        Print(label .. " is locked - Alt-click to unlock")
+    local function LockedMessage(label, id)
+        local names = GearLockNames(id)
+        if names and not IsManualLocked(id) then
+            Print(label .. " is locked: in gear set " .. table.concat(names, ", "))
+        else
+            Print(label .. " is locked - Alt-click to unlock")
+        end
     end
 
     -- ---- the snapshot the safety net compares against -------------------------
@@ -2731,9 +2770,15 @@ local function BuildItemLock()
         local id, link = SlotDetails(bag, slot)
         if not id then return end
         local label = ItemLabel(id, link)
+        local gear = GearLockNames(id)
+        if gear and items[id] == nil then
+            -- In a gear set: the protection cannot be removed by hand; it ends when the item leaves all sets.
+            Print(label .. " is locked: in gear set " .. table.concat(gear, ", "))
+            return
+        end
         if items[id] ~= nil then
             items[id] = nil
-            Print(label .. " unlocked")
+            Print(label .. (gear and " manual lock removed, still locked: in gear set " .. table.concat(gear, ", ") or " unlocked"))
         else
             items[id] = link or true
             Print(label .. " locked")
@@ -2750,7 +2795,7 @@ local function BuildItemLock()
             return
         end
         local id, link = SlotDetails(bag, slot)
-        if id then LockedMessage(ItemLabel(id, link)) end
+        if id then LockedMessage(ItemLabel(id, link), id) end
     end
 
     -- Only used where mouse motion cannot reach the item button underneath.
@@ -2829,7 +2874,7 @@ local function BuildItemLock()
         local id, link = SlotDetails(bag, slot)
         local locked = IsItemLocked(id)
         -- Keep the saved link current, so /gbf locked can show it while the item is not cached.
-        if locked and link and LockedItems()[id] == true then LockedItems()[id] = link end
+        if locked and link and LockedItems() and LockedItems()[id] == true then LockedItems()[id] = link end
         local tex = lockOverlay[button]
         if locked and not tex then tex = CreatePadlock(button) end
         if tex then SizePadlock(tex, button); tex:SetShown(locked) end
@@ -3039,7 +3084,7 @@ local function BuildItemLock()
     local function BlockCursorDrop()
         local id, link = CursorLockedItem()
         if not id then return end
-        LockedMessage(ItemLabel(id, link))
+        LockedMessage(ItemLabel(id, link), id)
         if type(_G.ClearCursor) == "function" then _G.ClearCursor() end
     end
 
@@ -3145,6 +3190,9 @@ local function BuildItemLock()
 
     Lock.Count = LockCount
     Lock.IsLocked = IsItemLocked
+    Lock.IsManualLocked = IsManualLocked
+    Lock.ToggleAt = ToggleLockAt
+    Lock.GearLockNames = GearLockNames
     Lock.PrintLocked = PrintLockedItems
     Lock.UnlockAll = UnlockAll
     Lock.HookFrames = HookLockFrames
@@ -3818,9 +3866,15 @@ function Block.Build()
     -- The locked item ID whose link carries this name, or nil.
     local function LockedIDByName(name)
         local items = charDB and charDB.lockedItems
-        if not name or type(items) ~= "table" then return nil end
-        for id in pairs(items) do
+        if not name then return nil end
+        for id in pairs(type(items) == "table" and items or {}) do
             if Block.LinkName(Lock.ItemLabel(id)) == name then return id end
+        end
+        local g = ns.GearSets
+        if g and type(g.LockIDs) == "function" then
+            for _, id in ipairs(g.LockIDs()) do
+                if Block.LinkName(Lock.ItemLabel(id)) == name then return id end
+            end
         end
         return nil
     end
@@ -4308,6 +4362,7 @@ local function PrintHelp()
     Print("/gbf mailglow on | off - cyan ring on bag items attached to the outgoing mail (now: " .. OnOff(Mail.GlowOn()) .. ")")
     Print("/gbf questitems on | off - quest items (needs QuestieDB): red ring = all quests done, safe to destroy; green ring = a quest not started yet, keep it in the bank; plus a tooltip line (now: " .. OnOff(ns.QuestItemsOn()) .. ")")
     Print("/gbf gearsets on | off - items in an Equipment Manager set get a dark orange ring and a tooltip line naming the set(s) (now: " .. OnOff(ns.GearSetsOn()) .. ")")
+    Print("/gbf gearlock on | off - items in an Equipment Manager set count as locked (padlock, never sold/mailed/auctioned/traded/destroyed) while they are in a set (now: " .. OnOff(ns.GearLockOn()) .. ")")
     Print("/gbf gearsetdebug - whether the set API exists, the sets, how many bag items matched and the method used (locations or item IDs)")
     Print("/gbf questdebug - every quest item in the bags (and the bank while it is open): its verdict, the quests behind it and which APIs were found")
     Print("/gbf status - what this client offers and what the next clean-up will do")
@@ -4439,6 +4494,10 @@ local function OnSlash(msg)
         ns.SetGearSets(nil)
     elseif msg == "gearsets on" or msg == "gearsets off" then
         ns.SetGearSets(msg == "gearsets on")
+    elseif msg == "gearlock" then
+        ns.SetGearLock(nil)
+    elseif msg == "gearlock on" or msg == "gearlock off" then
+        ns.SetGearLock(msg == "gearlock on")
     elseif msg == "gearsetdebug" then
         if ns.GearSets then
             for _, line in ipairs(ns.GearSets.DebugLines()) do Print(line) end
@@ -4490,6 +4549,7 @@ local function StatusLine()
         .. " \194\183 auction total " .. OnOff(ns.AuctionTotalOn())
         .. " \194\183 quest items " .. OnOff(ns.QuestItemsOn())
         .. " \194\183 gear sets " .. OnOff(ns.GearSetsOn())
+        .. " \194\183 gear-set auto-lock " .. OnOff(ns.GearLockOn())
         .. " \194\183 only highest price " .. OnOff(ns.HighestOnlyOn())
         .. " \194\183 auction must beat vendor by " .. ns.Threshold() .. "%"
         .. " \194\183 price side " .. ns.PriceSide()
@@ -4561,6 +4621,8 @@ local function MenuEntries()
           func = function() ns.SetQuestItems(not ns.QuestItemsOn()) end },
         { text = "Mark gear-set items", checkbox = true, checked = ns.GearSetsOn,
           func = function() ns.SetGearSets(not ns.GearSetsOn()) end },
+        { text = "Auto-lock gear-set items", checkbox = true, checked = ns.GearLockOn,
+          func = function() ns.SetGearLock(not ns.GearLockOn()) end },
     }
 end
 
@@ -4610,6 +4672,7 @@ local function BindSavedVariables()
     if type(db.auctionTotal) ~= "boolean" then db.auctionTotal = true end
     if type(db.questItems) ~= "boolean" then db.questItems = true end
     if type(db.gearSets) ~= "boolean" then db.gearSets = true end
+    if type(db.gearLock) ~= "boolean" then db.gearLock = true end
     db.ahThreshold = ns.Threshold()
     if db.priceSide ~= "left" and db.priceSide ~= "right" then db.priceSide = "left" end
     if ns.Vendor and ns.Auction then
@@ -4677,6 +4740,7 @@ if ns.QuestItems then
 end
 if ns.GearSets then
     ns.GearSets.IsOn = ns.GearSetsOn
+    ns.GearSets.LockOn = ns.GearLockOn
     ns.GearSets.InCombat = InCombat
     ns.GearSets.Blocked = Blocked
     if ns.QuestItems then ns.GearSets.Containers = ns.QuestItems.Containers end

@@ -27,6 +27,7 @@ G.COLOR = { 0.95, 0.35, 0.00 }   -- deep orange, solid border (not gold, not red
 G.THICKNESS = 2                  -- px, like Blizzard's item quality border
 G.SUBLEVEL = 5                   -- OVERLAY 5: above the icon, below the stack count / price text (OVERLAY 7)
 G.THROTTLE = 0.5
+G.LockOn = function() return true end   -- bound by the main file: "Auto-lock gear-set items" (since 1.33.0)
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }
 
 -- NOTE: no glow texture any more. If "Interface\\Buttons\\UI-ActionButton-Border" is ever used again it
@@ -203,6 +204,22 @@ function G.NamesForItem(id)
     return list
 end
 
+-- Virtual lock (since 1.33.0): an item in any set counts as locked while it belongs to one. Never saved.
+-- Returns the set names, or nil when the item is not in a set or auto-lock / the feature is off.
+function G.LockNames(id)
+    if id == nil or not G.IsOn() or not G.LockOn() then return nil end
+    return G.NamesForItem(id)
+end
+
+-- Item IDs currently virtually locked (for lookups by name).
+function G.LockIDs()
+    local out = {}
+    if not G.IsOn() or not G.LockOn() then return out end
+    Fresh()
+    for id in pairs(itemSets) do out[#out + 1] = id end
+    return out
+end
+
 function G.Invalidate()
     dirty = true
     pcall(G.QueueRefresh)
@@ -294,7 +311,7 @@ end
 function G.TooltipLine(id)
     local list = G.NamesForItem(id)
     if not list then return nil end
-    return "Gear set: " .. table.concat(list, ", "), G.COLOR
+    return "Gear set: " .. table.concat(list, ", ") .. (G.LockOn() and " (locked)" or ""), G.COLOR
 end
 
 function G.AddTooltip(tooltip, itemID)

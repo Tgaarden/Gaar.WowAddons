@@ -46,7 +46,7 @@ Q.CHUNK = 200               -- quests read per frame while the index is built
 Q.BUDGET_MS = 6             -- and at most this long per frame, when debugprofilestop exists
 Q.THROTTLE = 0.5            -- seconds quest / bag events are coalesced over
 
-Q.RED = { 1.00, 0.15, 0.15 }
+Q.RED = { 1.00, 0.10, 0.10 }    -- purer red since 1.31.5 (was 1.00, 0.15, 0.15)
 Q.GREEN = { 0.20, 1.00, 0.30 }    -- "keep in bank"; blue (0.30, 0.55, 1.00) up to 1.31.0
 Q.YELLOW = { 1.00, 0.82, 0.00 }   -- the "needed now" tooltip line: Blizzard's quest colour
 Q.NEUTRAL = { 0.80, 0.80, 0.80 }  -- the "reward from" tooltip line: no action needed
@@ -54,7 +54,9 @@ Q.NEUTRAL = { 0.80, 0.80, 0.80 }  -- the "reward from" tooltip line: no action n
 -- The ring, in our own frame per button: one ADD layer of UI-ActionButton-Border at 1.8x the
 -- button (as the mail glow's ring), constant alpha 1, no animation. 1.31.1 made it three pulsing
 -- layers (edge ring, halo, icon tint); that was too violent, so since 1.31.2 it is the 1.31.0 look
--- again, but static.
+-- again, but static. Since 1.31.5 the RED ring has two identical stacked ADD layers (about twice
+-- the intensity, same thin edge look); green keeps one. While red is up, Blizzard's yellow quest
+-- border on the button is hidden (it mixed with the red into orange) and restored when it goes off.
 local RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
 local RING_SCALE = 1.8
 local EN_DASH = "\226\128\147"
@@ -585,8 +587,14 @@ local function BuildRing(button)
     tex:SetSize(w * RING_SCALE, w * RING_SCALE)
     tex:SetTexture(RING_TEXTURE)
     tex:SetBlendMode("ADD")
+    local tex2 = f:CreateTexture(nil, "OVERLAY", nil, 2)
+    tex2:SetPoint("CENTER", f, "CENTER", 0, 0)
+    tex2:SetSize(w * RING_SCALE, w * RING_SCALE)
+    tex2:SetTexture(RING_TEXTURE)
+    tex2:SetBlendMode("ADD")
+    tex2:Hide()
     f.ring = tex
-    f.layers = { tex }
+    f.layers = { tex, tex2 }
     f.owner = button
     f:SetAlpha(0)
     f:Hide()
@@ -594,11 +602,51 @@ local function BuildRing(button)
     return f
 end
 
+local SlotQuestInfo
+
+-- Blizzard's yellow quest-item border on a button (IconQuestTexture), nil when there is none.
+local function QuestBorder(button)
+    local t = button.IconQuestTexture
+    if type(t) ~= "table" then
+        local name = type(button.GetName) == "function" and button:GetName()
+        t = type(name) == "string" and _G[name .. "IconQuestTexture"] or nil
+    end
+    if type(t) == "table" and type(t.Hide) == "function" and type(t.Show) == "function" then return t end
+    return nil
+end
+
+-- Hide the yellow border while our red ring is up. Called on every Update (after Blizzard's own
+-- refresh, which may have re-shown it). Never in combat on a protected button.
+local function HideBorder(f)
+    local button = f.owner
+    if Q.Blocked(button) then return end
+    local t = QuestBorder(button)
+    if not t then return end
+    if type(t.IsShown) == "function" and t:IsShown() then
+        pcall(t.Hide, t)
+        f.borderHidden = t
+    end
+end
+
+-- Give the border back, but only if the slot still holds a quest item (Blizzard sets it per item).
+local function RestoreBorder(f)
+    local t = f.borderHidden
+    if not t then return end
+    if Q.Blocked(f.owner) then return end
+    f.borderHidden = nil
+    local info = f.bag ~= nil and f.slot ~= nil and SlotQuestInfo(f.bag, f.slot) or nil
+    if info and not (info.isQuestItem or info.questID) then return end
+    pcall(t.Show, t)
+end
+
 -- color: "red", "green" or nil (off).
 function Q.SetRing(button, color)
     local f = rings[button]
     if color then
-        if f and f.color == color then return end
+        if f and f.color == color then
+            if color == "red" then HideBorder(f) end
+            return
+        end
         if not f then
             if Q.InCombat() then return end
             f = BuildRing(button)
@@ -607,10 +655,13 @@ function Q.SetRing(button, color)
         if Q.Blocked(f) then return end
         local rgb = color == "red" and Q.RED or Q.GREEN
         for _, tex in ipairs(f.layers) do tex:SetVertexColor(rgb[1], rgb[2], rgb[3]) end
+        if color == "red" then f.layers[2]:Show() else f.layers[2]:Hide() end
+        if color == "red" then HideBorder(f) else RestoreBorder(f) end
         f:SetAlpha(1)
         f:Show()
         f.color = color
     elseif f and f.color then
+        RestoreBorder(f)
         f:SetAlpha(0)
         if not Q.Blocked(f) then f:Hide() end
         f.color = nil
@@ -626,7 +677,7 @@ function Q.RingFrame(button)
     return rings[button]
 end
 
-local function SlotQuestInfo(bag, slot)
+SlotQuestInfo = function(bag, slot)
     local cc = _G.C_Container
     if type(cc) == "table" and type(cc.GetContainerItemQuestInfo) == "function" then
         local ok, info = pcall(cc.GetContainerItemQuestInfo, bag, slot)
@@ -654,8 +705,10 @@ function Q.Update(button, bag, slot)
             if res.tier == "destroy" then color = "red" elseif res.tier == "bank" then color = "green" end
         end
     end
-    Q.SetRing(button, color)
     local f = rings[button]
+    if f then f.bag, f.slot = bag, slot end   -- before SetRing: RestoreBorder checks the new slot
+    Q.SetRing(button, color)
+    f = rings[button]
     if f then f.bag, f.slot = bag, slot end
 end
 
@@ -757,6 +810,12 @@ end
 
 -- The ring on the button showing bag/slot, as one line: whether it is up and where.
 -- Called for the red and green tiers only.
+local function Layers(f)
+    local n = 0
+    for _, tex in ipairs(f.layers) do if Call(tex, "IsShown") ~= false then n = n + 1 end end
+    return n
+end
+
 function Q.RingDebugLine(bag, slot)
     -- More than one button can show a slot (the Combined Backpack and a separate bag frame):
     -- prefer a ring that is on and visible, then one that is on, then any.
@@ -771,9 +830,10 @@ function Q.RingDebugLine(bag, slot)
     local button = f.owner
     local alpha = PlainNumber(Call(f, "GetAlpha"))
     local level, buttonLevel = PlainNumber(Call(f, "GetFrameLevel")), PlainNumber(Call(button, "GetFrameLevel"))
-    return string.format("    ring: %s on %s - shown %s, visible %s, alpha %s, level %s (button %s, button visible %s), static, size %.0f (button %.0f)",
+    return string.format("    ring: %s on %s - shown %s, visible %s, alpha %s, level %s (button %s, button visible %s), static, %d layer%s, size %.0f (button %.0f)",
         f.color and string.upper(f.color) or "off", FrameName(button), Yes(Call(f, "IsShown")), Yes(Call(f, "IsVisible")),
         alpha and string.format("%.2f", alpha) or "?", tostring(level), tostring(buttonLevel), Yes(Call(button, "IsVisible")),
+        Layers(f), Layers(f) == 1 and "" or "s",
         PlainNumber(Call(f, "GetWidth")) or 0, ButtonWidth(button))
 end
 

@@ -268,6 +268,12 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
     Blizzard's own yellow quest border stays as it is) or **unknown** (the item has no row in QuestieDB,
     or it has one but no quest uses, starts or rewards it; QuestieDB is not loaded; or the client has no
     completed-quest API). A red ring is never guessed.
+  - **Clearer red** (since 1.31.5): the red ring is two identical stacked edge-ring layers in a purer red
+    (1.00, 0.10, 0.10); green stays one layer. While the red ring is up, Blizzard's yellow quest border on
+    the button (`IconQuestTexture`) is hidden, since it mixed with the red into orange; it is restored when
+    the ring goes off, the item changes or the feature is turned off (re-applied on every refresh; never
+    touched in combat on a protected button). Green leaves the yellow border alone. The `ring:` line in
+    `/gbf questdebug` reports the layer count.
   - **Rewards are not uses** (since 1.31.4): `Item.questRewards` (quests that give the item) is kept apart.
     An item with reward links only (the Goblin Transponder, rewarded by Gnomer-gooooone!) gets no ring and
     a neutral tooltip line "Quest item: reward from <quest>"; with use links too, only those decide the

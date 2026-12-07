@@ -40,6 +40,9 @@ local function Region(parent, name)
         function t:SetAllPoints() end function t:SetPoint() end function t:SetSize(w) self.w = w end
         function t:SetTexture(file) self.file = file end function t:SetBlendMode(m) self.blend = m end
         function t:SetAlpha(a) self.alpha = a end
+        t.shown = true
+        function t:Show() self.shown = true end function t:Hide() self.shown = false end
+        function t:IsShown() return self.shown end
         function t:SetVertexColor(cr, cg, cb) self.rgb = { cr, cg, cb } end
         r.texs[#r.texs + 1] = t
         return t
@@ -202,30 +205,78 @@ do
         eq(f:GetFrameLevel() > button:GetFrameLevel(), true, "ring above the button")
         eq(f.pulse, nil, "no animation: static ring")
         eq(f:GetWidth(), 37 * 1.8, "ring is 1.8x the button (" .. f:GetWidth() .. ")")
-        eq(#f.texs, 1, "one layer: the edge ring, no halo or tint")
-        local ok = true
-        for _, t in ipairs(f.texs) do
-            if t.blend ~= "ADD" or not t.rgb or t.rgb[1] ~= Q.RED[1] or t.rgb[2] ~= Q.RED[2] then ok = false end
+        local function shownLayers(fr)
+            local n, ok = 0, true
+            for _, t in ipairs(fr.texs) do
+                if t:IsShown() then
+                    n = n + 1
+                    if t.blend ~= "ADD" or t.file ~= "Interface\\Buttons\\UI-ActionButton-Border" or not t.rgb then ok = false end
+                end
+            end
+            return n, ok
         end
-        eq(ok, true, "the layer is additive and red")
+        local n, ok = shownLayers(f)
+        eq(n, 2, "red: two stacked ADD layers")
+        eq(ok, true, "red layers are additive edge-ring textures")
+        eq(f.texs[1].rgb[1] == Q.RED[1] and f.texs[1].rgb[2] == Q.RED[2] and f.texs[2].rgb[2] == Q.RED[2], true, "both layers red")
+        eq(f.texs[1].w, f.texs[2].w, "layers are the same size")
+        eq(f:GetAlpha(), 1, "static alpha 1")
         bag:Hide()
         eq(f:IsVisible(), false, "bag hidden: ring not visible")
         bag:Show()
         eq(f:IsVisible(), true, "bag shown again: ring visible again")
         local line = table.concat(Q.DebugLines(), "\n")
-        eq(line:find("ring: RED on TestBagItem1 - shown yes, visible yes, alpha 1.00, level 13 (button 10, button visible yes), static, size 67 (button 37)", 1, true) ~= nil,
+        eq(line:find("ring: RED on TestBagItem1 - shown yes, visible yes, alpha 1.00, level 13 (button 10, button visible yes), static, 2 layers, size 67 (button 37)", 1, true) ~= nil,
             true, "debug ring line: " .. (line:match("ring: [^\n]*") or "none"))
         Q.Update(b2, nil, nil)      -- b2 (a bare table above) showed slot 2 too; one button per slot here
         local g = Region(bag, "TestBagItem2"); g:SetSize(37, 37)
         Q.Update(g, 0, 2)
         local gf = Q.RingFrame(g)
         eq(gf and gf.ring.rgb[2] == Q.GREEN[2] and gf.ring.rgb[1] == Q.GREEN[1], true, "bank ring is green")
+        if gf then
+            local gn, gok = shownLayers(gf)
+            eq(gn, 1, "green: one ADD layer"); eq(gok, true, "green layer is additive")
+            eq(gf:GetWidth(), f:GetWidth(), "green and red rings are the same size")
+            eq(gf:GetAlpha(), 1, "green is static, alpha 1")
+        end
+        eq(table.concat(Q.DebugLines(), "\n"):find("static, 1 layer, size", 1, true) ~= nil, true, "debug line: green reports 1 layer")
         eq(table.concat(Q.DebugLines(), "\n"):find("ring: GREEN on TestBagItem2", 1, true) ~= nil, true, "debug ring line: green")
         Q.Update(g, nil, nil)
         Q.Update(b2, 0, 2)
     end
     Q.Update(button, nil, nil)
     eq(table.concat(Q.DebugLines(), "\n"):find("RED on TestBagItem1", 1, true), nil, "debug: a ring moved off screen is not reported as up")
+end
+
+-- ---- Blizzard's yellow quest border is hidden under a red ring, kept under green, restored when off ----
+do
+    local bag = Region(nil, "QBBag")
+    local function mk(name)
+        local b = Region(bag, name); b:SetSize(37, 37); b:SetFrameLevel(10)
+        local qb = Region(b, name .. "IconQuestTexture")
+        b.IconQuestTexture = qb
+        return b, qb
+    end
+    local rb, rqb = mk("QBRed")
+    Q.Update(rb, 0, 1)
+    eq(Q.RingColor(rb), "red", "qb: red ring")
+    eq(rqb:IsShown(), false, "red hides Blizzard's yellow quest border")
+    rqb:Show(); Q.Update(rb, 0, 1)
+    eq(rqb:IsShown(), false, "Blizzard re-shows it on refresh: hidden again by our Update")
+    Q.Update(rb, nil, nil)
+    eq(rqb:IsShown(), true, "ring off: quest border restored")
+    Q.Update(rb, 0, 1)
+    eq(rqb:IsShown(), false, "red again: hidden")
+    Q.IsOn = function() return false end
+    Q.Update(rb, 0, 1)
+    eq(rqb:IsShown(), true, "feature off: quest border restored")
+    Q.IsOn = function() return true end
+    local g, gqb = mk("QBGreen")
+    Q.Update(g, 0, 2)
+    eq(Q.RingColor(g), "green", "qb: green ring")
+    eq(gqb:IsShown(), true, "green leaves the yellow border alone")
+    Q.Update(rb, nil, nil)
+    Q.Update(g, nil, nil)
 end
 
 -- ---- the index finishes after the first refresh: the ring comes without reopening the bags ------

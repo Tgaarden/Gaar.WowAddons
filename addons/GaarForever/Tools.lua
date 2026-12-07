@@ -49,6 +49,8 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
+        ["3.2.167"] = "notes for GaarBagsForever 1.31.5: the red quest-item ring is clearer (two stacked layers, purer red) and hides Blizzard's yellow quest border while it is up, so it no longer looks orange; green is unchanged",
+        ["1.31.5"] = "Quest-item rings: the red ring is clearer (two stacked edge-ring layers, purer red); Blizzard's yellow quest border is hidden under a red ring and restored when it goes off; green unchanged; /gbf questdebug ring: line reports the layer count",
         ["3.2.166"] = "notes for GaarBagsForever 1.31.4: fix - a quest that only REWARDS an item no longer gives it a ring (Goblin Transponder from Gnomer-gooooone! is no longer green/red); reward-only items show a neutral tooltip line",
         ["3.2.165"] = "notes for GaarBagsForever 1.31.3: fix - quest items that QuestieDB only lists as a quest reward (e.g. Goblin Transponder from Gnomer-gooooone!) get their ring; /gbf questdebug tells an item missing from QuestieDB apart from one no quest references",
         ["3.2.164"] = "notes for GaarBagsForever 1.31.2: fix - the quest-item rings are one calm static edge ring again (no pulse, halo or icon tint; 1.31.1 was too violent); red and green colours kept",

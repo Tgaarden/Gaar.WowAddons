@@ -261,6 +261,12 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   "Gear set: Tank, PvP". Detection: `GetItemLocations` decoded with `EquipmentManager_UnpackLocation` (exact slot),
   plus `GetItemIDs` matched by item ID (union, every set, equipped or not). Rebuilt on `EQUIPMENT_SETS_CHANGED`, `PLAYER_EQUIPMENT_CHANGED`,
   `BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`. Without the API nothing happens; `/gbf gearsetdebug` says why.
+- **Gear-set auto-lock (since 1.33.0, on by default).** Menu checkbox "Auto-lock gear-set items", `/gbf gearlock on|off`,
+  saved in `GaarBagsForeverDB.gearLock`. Items in any Equipment Manager set count as locked (the same padlock and
+  the same protection as an Alt-click lock: never sold, mailed, auctioned, traded or destroyed) for as long as they
+  belong to a set. It is virtual: nothing is written to the saved lock list, the item unlocks by itself when it leaves
+  all sets (unless it also has a manual lock), and Alt-click cannot remove it ("is locked: in gear set Tank"). The
+  tooltip line reads "Gear set: Tank (locked)". Needs "Mark gear-set items" on; without `C_EquipmentSet` nothing happens.
 - **Quest-item rings (since 1.31.0, on by default, needs QuestieDB).** Menu checkbox "Mark quest items
   (destroy / bank)", `/gbf questitems on|off`, saved in `GaarBagsForeverDB.questItems`. Only items of item
   class Quest (classID 12, from `C_Item.GetItemInfoInstant`) in the bags and the bank are looked at; trade
@@ -332,6 +338,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
 | `/gbf questitems`, `/gbf questitems on`, `/gbf questitems off` | (since 1.31.0) Toggle or set the quest-item rings and tooltip line: red = destroy, green = bank (on by default; needs QuestieDB) |
 | `/gbf gearsets`, `/gbf gearsets on`, `/gbf gearsets off` | (since 1.32.0) Toggle or set the deep orange border and tooltip line ("Gear set: Tank, PvP") on bag and bank items that belong to an Equipment Manager set (on by default; needs `C_EquipmentSet`) |
+| `/gbf gearlock`, `/gbf gearlock on`, `/gbf gearlock off` | (since 1.33.0) Toggle or set the gear-set auto-lock (items in an Equipment Manager set count as locked) |
 | `/gbf gearsetdebug` | (since 1.32.0) Whether the set API exists, the sets, how many bag items matched, and the method (exact slot from `GetItemLocations`, or item ID fallback) |
 | `/gbf questdebug` | (since 1.31.0) Every quest item in the bags (and the bank while open): verdict, quests behind it, and the QuestieDB / completed-quest / quest-log APIs found; since 1.31.1 a `ring:` line per red / green item (shown, visible, alpha, frame level, size) |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |

@@ -106,10 +106,14 @@ the players under the **Players** header can be filtered by role.
 - **Scope**: only solo players under the Players header, only while you have a listing. Your own row
   and the **Groups** list are never filtered.
 - **Saved** account-wide in `GaarGroupForeverDB` (`lfgTank`, `lfgHealer`, `lfgDps`).
-- **How**: a hidden card is faded out (alpha 0) and stops taking the mouse; it is not removed, so it
-  leaves an empty slot in the list. Blizzard's list, layout and selection are never changed, which
-  keeps **Send Message** and **Group Invite** working. The card you have selected is never hidden.
-  A role the game keeps secret is never compared: that player is shown.
+- **How** (since 1.7.1): a hidden player is **removed** from the list, so it closes up and the scroll
+  range shrinks; there is no empty slot to scroll past. Switching a role back on (or `/ggf lfg all`)
+  rebuilds the list at once, which clears the selection the way Blizzard's own refresh does. The card
+  you have selected is never removed, so **Send Message** and **Group Invite** always target a player
+  you can see. A role the game keeps secret is never compared: that player is shown.
+- **Fallback**: if the list cannot be edited on your client, hidden cards are faded out (alpha 0, no
+  mouse) instead and leave an empty slot, as in 1.7.0. `/ggf lfg` and `/ggf status` show the mode
+  (`removed` or `faded`) and how many players were removed.
 
 ## Commands
 
@@ -186,8 +190,10 @@ ends. Only players running this addon see the CC marker.
 ## How it is built
 
 Plain (non-secure) buttons; none of the calls used is protected, and no Blizzard frame is touched, except
-that the role filter fades player cards in the group finder list (`SetAlpha` / `EnableMouse` after
-`hooksecurefunc("LFGBrowseSearchEntry_Update")`, nothing else).
+that the role filter removes filtered player nodes from the group finder list's DataProvider after
+`hooksecurefunc(LFGBrowseFrame, "UpdateResults")` (and calls `LFGBrowseFrame:UpdateResults()` to bring
+removed players back), falling back to fading cards (`SetAlpha` / `EnableMouse` after
+`hooksecurefunc("LFGBrowseSearchEntry_Update")`) if the list cannot be edited.
 Every handler runs in `pcall`, every client API is checked with `type(...) == "function"` first, and
 a secret value is never compared: it is treated as no value. The modes are a table (`Modes`) with a
 hook per mode (`ModeHooks`); the role modules (`Roles.lua`, `Tank.lua`, `Healer.lua`, `Dps.lua`) use it, plus the

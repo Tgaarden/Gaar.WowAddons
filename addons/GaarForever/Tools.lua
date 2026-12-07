@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.168"] = "notes for GaarGroupForever 1.7.1: the group finder role filter removes the filtered players from the list instead of fading them, so the list closes up and you no longer scroll past empty slots; 'N hidden' still counts them",
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
         ["3.2.167"] = "notes for GaarBagsForever 1.31.5: the red quest-item ring is clearer (two stacked layers, purer red) and hides Blizzard's yellow quest border while it is up, so it no longer looks orange; green is unchanged",
         ["1.31.5"] = "Quest-item rings: the red ring is clearer (two stacked edge-ring layers, purer red); Blizzard's yellow quest border is hidden under a red ring and restored when it goes off; green unchanged; /gbf questdebug ring: line reports the layer count",
@@ -327,6 +328,7 @@ local CHANGES = {
         ["1.3.0"] = "Shaman support (imbue, Lightning Shield, reagents, dispel)",
     },
     GaarGroupForever = {
+        ["1.7.1"] = "Group finder role filter: filtered players are removed from the list instead of faded, so it closes up and the scroll range shrinks (no empty slots). Switching a role back on (or /ggf lfg all) brings them back at once; the selected player is never removed. If the list cannot be edited the filter falls back to fading; /ggf lfg shows the mode and how many were removed",
         ["1.7.0"] = "Group finder role filter: Tank, Healer and DPS toggles at the right end of the Players header under your own listing (left of the -). A player is shown while any of their roles is on; players listing no role are always shown; the last role cannot be switched off. 'N hidden' next to the icons. Hidden cards are faded out (not removed), so Group Invite and Send Message keep working. Saved; /ggf lfg tank|healer|dps [on|off], /ggf lfg all; /ggf status shows the viewer and how many are filtered",
         ["1.6.0"] = "Threat bars at the bottom of the bar, in a party: one bar per member (you included) with the threat % on your target, or on your target's target when you target a friend (the tank), highest first, in class colour, name and %, the member with aggro marked gold with the tank shield. Hidden (and the bar shrinks) solo or with no attackable mob. When the game hides threat in combat the bars still show, unsorted. Option Threat bars, /ggf threat on|off|toggle",
         ["1.4.0"] = "instance info: all vanilla 5-man dungeons with recommended levels vs yours and the party's, boss list ticked as bosses die, notable loot for your class (hover a boss; /ggf info [name] for any dungeon); Info button and Show instance info option",

@@ -61,7 +61,8 @@ end
 local built = 0
 _G.CreateFrame = function(_, name, parent) built = built + 1; return Region(parent, name) end
 
-local class = { [100] = 12, [101] = 12, [102] = 12, [103] = 0, [104] = 12, [105] = 12, [106] = 12, [107] = 12, [108] = 12 }
+local class = { [100] = 12, [101] = 12, [102] = 12, [103] = 0, [104] = 12, [105] = 12, [106] = 12, [107] = 12, [108] = 12,
+                [9173] = 12, [268811] = 12, [999999] = 12 }
 _G.C_Item = { GetItemInfoInstant = function(id) return id, "Quest", "Quest", "", 0, class[id], 0 end }
 
 local done = { [1] = true, [4] = true }
@@ -88,9 +89,20 @@ local QUESTS = {
     [7] = { name = "Quest Seven", requiredSourceItems = { 107 }, preQuestSingle = { 3 } },
     [9] = { name = "Quest Nine", objectives = { nil, nil, { { 101, nil, 1 } } } },
     [10] = { name = "Quest Ten", objectives = { nil, nil, { { 108, nil, 1 } } } },
+    -- Decoded from the live QuestieDB (Forever, v1.1.11) X-Quest-2843-* rows: the only link to
+    -- Goblin Transponder 9173 is on the item side (X-Item-9173-6 questRewards = {2843}); the
+    -- quest's own objective is an event at Scooty (7853), not the item.
+    [2843] = { name = "Gnomer-gooooone!", objectives = { { { 7853, nil, 3 } } }, preQuestSingle = { 2842 },
+               requiredRaces = 8589934770 },
 }
 local ALL = {}
 for i = 1, 1000 do ALL[i] = i end   -- 8..1000: quests that use none of our items
+ALL[#ALL + 1] = 2843
+-- Item rows as decoded from X-Item-<id>-S / -6: 9173 = { name, questRewards = {2843} };
+-- 268811 (Forever-custom) = { name } only, no quest references it anywhere; 999999 has no row.
+local ITEMS = { [9173] = { name = "Goblin Transponder", questRewards = { 2843 } },
+                [268811] = { name = "Friz's Secret Stash" } }
+for id = 100, 108 do ITEMS[id] = ITEMS[id] or { name = "Item " .. id } end
 local reads = 0
 local Quest = { GetAllIds = function() return ALL end }
 for _, field in ipairs({ "name", "objectives", "sourceItemId", "requiredSourceItems", "startedBy", "requiredRaces",
@@ -98,7 +110,9 @@ for _, field in ipairs({ "name", "objectives", "sourceItemId", "requiredSourceIt
     Quest[field] = function(id) reads = reads + 1; local q = QUESTS[id]; return q and q[field] end
 end
 local Item = { relatedQuests = function() return nil end, startQuest = function() return nil end,
-               name = function(id) return "Item " .. id end }
+               name = function(id) return ITEMS[id] and ITEMS[id].name end,
+               questRewards = function(id) return ITEMS[id] and ITEMS[id].questRewards end,
+               Exists = function(id) return ITEMS[id] ~= nil end }
 local LIB = {
     Quest = Quest, Item = Item, addonName = "QuestieDB", contractVersion = 5, readMode = "baked",
     RequireContract = function(n) return n >= 1 and n <= 5 end,
@@ -297,6 +311,41 @@ eq(Q.ClassAllowed(4, 1), false, "Hunter-only quest excludes a Warrior")
 eq(Q.ClassAllowed(0, 1), true, "no class mask: everyone")
 race = 1
 reeval()
+
+-- ---- real rows: Goblin Transponder (questRewards only) and Friz's Secret Stash (no links) ----
+do
+    for _, id in ipairs({ 9173, 268811, 999999 }) do Q.Want(id) end
+    drain()
+    eq(table.concat(Q.QuestsFor(9173) or {}, ","), "2843", "9173: the questRewards link is indexed")
+    eq(#(Q.QuestsFor(268811) or { 0 }), 0, "268811: no quest references it")
+    race = 2   -- Orc: 2843 is a Horde quest
+    reeval()
+    eq(tier(9173), "bank", "9173: Gnomer-gooooone! not started -> green")
+    eq(Q.Evaluate(9173).show, 2843, "9173: green names 2843")
+    log[#log + 1] = 2843
+    reeval()
+    eq(tier(9173), "now", "9173: Gnomer-gooooone! in the log -> needed now")
+    log[#log] = nil
+    done[2843] = true
+    reeval()
+    eq(tier(9173), "destroy", "9173: Gnomer-gooooone! completed -> red")
+    done[2843] = nil
+    race = 1   -- Human: the Horde quest can never be taken
+    reeval()
+    eq(tier(9173), "destroy", "9173: Horde-only quest for a Human -> red")
+    eq(tier(268811), "unknown", "268811: no quest references it -> unknown")
+    eq(Q.Evaluate(268811).reason, "in QuestieDB, but no quest uses, starts or rewards it", "268811: reason says the row is there")
+    eq(tier(999999), "unknown", "999999: no row -> unknown")
+    eq(Q.Evaluate(999999).reason, "item not in QuestieDB", "999999: reason says the row is missing")
+    eq(Q.Evaluate(106).reason, "in QuestieDB, but no quest uses, starts or rewards it", "106: row but no quest")
+    local saved = Item.Exists
+    Item.Exists = nil
+    reeval()
+    eq(Q.Evaluate(999999).reason, "item not in QuestieDB", "no Exists API: a nil name means no row")
+    eq(Q.Evaluate(268811).reason, "in QuestieDB, but no quest uses, starts or rewards it", "no Exists API: a name means a row")
+    Item.Exists = saved
+    reeval()
+end
 
 -- ---- QuestieDB gone again ------------------------------------------------------------------
 _G.LibQuestieDB = nil

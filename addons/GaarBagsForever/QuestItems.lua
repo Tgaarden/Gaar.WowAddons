@@ -10,12 +10,15 @@
 --   green = put it in the bank (blue up to 1.31.0): at least one quest that uses it is not
 --           completed and not in the quest log (not started yet, or later in a chain).
 --   none  = needed now (an objective of a quest in the log, or it starts a quest you can still
---           take; Blizzard's own quest border stays as it is), or unknown (not in QuestieDB,
---           QuestieDB not loaded, or no completed-quest API). Never a red that could be wrong.
+--           take; Blizzard's own quest border stays as it is), or unknown (the item has no row
+--           in QuestieDB, or it has one but no quest references it, QuestieDB not loaded, or no
+--           completed-quest API). Never a red that could be wrong.
 --
--- Item -> quests: Item.relatedQuests and Item.startQuest from QuestieDB, plus a reverse index
--- built here over every quest's objectives (item and spell-item tuples), sourceItemId,
--- requiredSourceItems and item starters (startedBy[3]). The index is built lazily, only for the
+-- Item -> quests: Item.relatedQuests, Item.startQuest and Item.questRewards (since 1.31.3: an
+-- item whose only link is "rewarded by quest X", e.g. Goblin Transponder 9173 <- 2843
+-- Gnomer-gooooone!) from QuestieDB, plus a reverse index built here over every quest's
+-- objectives (item and spell-item tuples), sourceItemId, requiredSourceItems and item starters
+-- (startedBy[3]). The index is built lazily, only for the
 -- quest-class item IDs actually seen in the bags / bank / a tooltip, in chunks of CHUNK quests per
 -- frame on C_Timer (hidden frames get no OnUpdate on this client), and cached for the session.
 -- Until an item's scan is done it gets no ring.
@@ -201,6 +204,12 @@ local function FinishScan(lib, s)
         end
         local starts = Read(lib.Item, "startQuest", item)
         if type(starts) == "number" and starts > 0 then set[starts] = true end
+        -- Quests that give the item as a reward (Item field 6). Up to 1.31.2 this was not read,
+        -- so an item linked only this way (Goblin Transponder 9173 <- 2843) had no quests.
+        local rewards = Read(lib.Item, "questRewards", item)
+        if type(rewards) == "table" then
+            for _, q in pairs(rewards) do if type(q) == "number" and q > 0 then set[q] = true end end
+        end
         index[item] = set
         indexed[item] = true
     end
@@ -446,6 +455,18 @@ local function LogLineFor(c, name)
 end
 
 -- A prerequisite of quest q is in the log: q is certainly not completed yet.
+-- Why an item has no quests: no row in QuestieDB at all, or a row that no quest references.
+function Q.NoQuestsReason(lib, id)
+    local exists = Read(lib.Item, "Exists", id)
+    if type(exists) ~= "boolean" then
+        -- No Exists API: QuestieDB reads nil for every field of an ID it does not have.
+        local name = Read(lib.Item, "name", id)
+        exists = type(name) == "string" and name ~= ""
+    end
+    if not exists then return "item not in QuestieDB" end
+    return "in QuestieDB, but no quest uses, starts or rewards it"
+end
+
 local function PrereqInLog(lib, c, q)
     for _, field in ipairs({ "preQuestSingle", "preQuestGroup" }) do
         local list = Read(lib.Quest, field, q)
@@ -500,7 +521,7 @@ function Q.Evaluate(id, slotQuest)
             end
         end
         if #list == 0 then
-            res = { tier = "unknown", reason = "not in QuestieDB" }
+            res = { tier = "unknown", reason = Q.NoQuestsReason(lib, id) }
         elseif nowQ then
             res = { tier = "now", reason = c.inLog[nowQ] and "a quest in the log uses it" or "starts a quest you can take", show = nowQ }
         elseif not c.done then

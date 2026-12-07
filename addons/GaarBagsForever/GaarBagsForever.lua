@@ -43,6 +43,9 @@
       is done or can never be taken (safe to destroy), a green one (blue up to 1.31.0) when a quest
       that uses it is not started yet (keep it in the bank); a line in its tooltip says the same. Needed now or
       unknown: no ring. /gbf questitems on|off (on by default), /gbf questdebug.
+    * Gear-set rings (since 1.32, GearSets.lua): an item in the bags or bank that belongs to an Equipment
+      Manager set gets a static dark orange ring and a tooltip line "Gear set: Tank, PvP". /gbf gearsets
+      on|off (on by default), /gbf gearsetdebug.
     * /gbf for help, reset, lock, unlock, native, reverse, autosort, counts, gold, forget, locked,
       unlockall, mailglow, stop and status.
     * GaarBagsForeverAPI, a small global table for GaarForever's hub menu (version,
@@ -73,7 +76,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.31.5"
+local VERSION = "1.32.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -103,6 +106,7 @@ local DEFAULTS = {
     vendorTotal = true,
     auctionTotal = true,
     questItems = true,
+    gearSets = true,
     ahThreshold = 20,
     priceSide = "left",
     priceFontSize = 12,
@@ -117,7 +121,7 @@ local SAVED_KEYS = { locked = true, hideNativeButton = true, position = true, re
                      showCounts = true, inventory = true, autoSort = true, mailGlow = true,
                      vendorPrice = true, auctionPrice = true, bagScale = true,
                      priceBackground = true, countRow = true, stackPrice = true, highestOnly = true, vendorTotal = true, auctionTotal = true, ahThreshold = true, priceSide = true, countRowMigrated = true, priceFontSize = true, coinText = true,
-                     vendorColor = true, auctionColor = true, questItems = true }
+                     vendorColor = true, auctionColor = true, questItems = true, gearSets = true }
 
 local db                -- GaarBagsForeverDB, bound at ADDON_LOADED (never at file scope)
 local bagFrame          -- ContainerFrameCombinedBags once found
@@ -1772,6 +1776,7 @@ local function OnTooltipItemData(tooltip, data)
     if type(data) ~= "table" then return end
     pcall(AddCountLines, tooltip, data.id)
     if ns.QuestItems then pcall(ns.QuestItems.AddTooltip, tooltip, data.id) end
+    if ns.GearSets then pcall(ns.GearSets.AddTooltip, tooltip, data.id) end
 end
 
 -- Fallback for a client without TooltipDataProcessor.
@@ -1783,6 +1788,7 @@ local function OnTooltipSetItem(tooltip)
     if id then
         pcall(AddCountLines, tooltip, id)
         if ns.QuestItems then pcall(ns.QuestItems.AddTooltip, tooltip, id) end
+        if ns.GearSets then pcall(ns.GearSets.AddTooltip, tooltip, id) end
     end
 end
 
@@ -2220,6 +2226,19 @@ function ns.SetQuestItems(on)
     Print("quest items marked (red = destroy, green = bank): " .. OnOff(db.questItems)
         .. (db.questItems and ns.QuestItems and not ns.QuestItems.Lib() and " (QuestieDB not loaded: nothing is marked)" or ""))
     if ns.QuestItems then pcall(ns.QuestItems.Invalidate) end
+end
+
+-- Gear-set rings and tooltip line (since 1.32, GearSets.lua).
+function ns.GearSetsOn()
+    return db == nil or db.gearSets ~= false
+end
+
+function ns.SetGearSets(on)
+    if not db then return end
+    if on == nil then on = not ns.GearSetsOn() end
+    db.gearSets = on and true or false
+    Print("gear-set items marked (dark orange ring): " .. OnOff(db.gearSets))
+    if ns.GearSets then pcall(ns.GearSets.Toggled) end
 end
 
 function ns.HighestOnlyOn()
@@ -2922,10 +2941,10 @@ local function BuildItemLock()
         if not charDB then return end
         -- Nothing locked and nothing drawn yet: only make sure every button follows Alt-click.
         local idle = LockCount() == 0 and not lockVisuals
-        local vendor, quest = ns.Vendor, ns.QuestItems
+        local vendor, quest, gear = ns.Vendor, ns.QuestItems, ns.GearSets
         for _, button in ipairs(LockButtons()) do
             pcall(idle and HookLockButton or UpdateLockButton, button)
-            if vendor or quest then
+            if vendor or quest or gear then
                 local bag, slot
                 if IsOnScreen(button) then bag, slot = LockButtonSlot(button) end
                 if vendor then
@@ -2934,6 +2953,8 @@ local function BuildItemLock()
                 end
                 -- Quest-item rings (since 1.31): red = destroy, green = bank (blue up to 1.31.0).
                 if quest then pcall(quest.Update, button, bag, slot) end
+                -- Gear-set rings (since 1.32): dark orange; the quest ring wins.
+                if gear then pcall(gear.Update, button, bag, slot) end
             end
         end
         if not idle then pcall(UpdateJunkGuard) end
@@ -3131,6 +3152,7 @@ local function BuildItemLock()
     if ns.Vendor then ns.Vendor.QueueRefresh = QueueLockRefresh end
     if ns.Auction then ns.Auction.QueueRefresh = QueueLockRefresh end
     if ns.QuestItems then ns.QuestItems.QueueRefresh = QueueLockRefresh end
+    if ns.GearSets then ns.GearSets.QueueRefresh = QueueLockRefresh end
     Lock.SetMerchantOpen = SetMerchantOpen
     Lock.QueueSoldCheck = QueueSoldCheck
     Lock.UpdateMerchantGuard = UpdateMerchantGuard
@@ -4285,6 +4307,8 @@ local function PrintHelp()
     Print("Nor destroyed, auctioned or traded: dropped on the world, put in the auction sell slot or in a trade slot, it goes back to your bags with a popup.")
     Print("/gbf mailglow on | off - cyan ring on bag items attached to the outgoing mail (now: " .. OnOff(Mail.GlowOn()) .. ")")
     Print("/gbf questitems on | off - quest items (needs QuestieDB): red ring = all quests done, safe to destroy; green ring = a quest not started yet, keep it in the bank; plus a tooltip line (now: " .. OnOff(ns.QuestItemsOn()) .. ")")
+    Print("/gbf gearsets on | off - items in an Equipment Manager set get a dark orange ring and a tooltip line naming the set(s) (now: " .. OnOff(ns.GearSetsOn()) .. ")")
+    Print("/gbf gearsetdebug - whether the set API exists, the sets, how many bag items matched and the method used (locations or item IDs)")
     Print("/gbf questdebug - every quest item in the bags (and the bank while it is open): its verdict, the quests behind it and which APIs were found")
     Print("/gbf status - what this client offers and what the next clean-up will do")
 end
@@ -4411,6 +4435,16 @@ local function OnSlash(msg)
         ns.SetQuestItems(nil)
     elseif msg == "questitems on" or msg == "questitems off" then
         ns.SetQuestItems(msg == "questitems on")
+    elseif msg == "gearsets" then
+        ns.SetGearSets(nil)
+    elseif msg == "gearsets on" or msg == "gearsets off" then
+        ns.SetGearSets(msg == "gearsets on")
+    elseif msg == "gearsetdebug" then
+        if ns.GearSets then
+            for _, line in ipairs(ns.GearSets.DebugLines()) do Print(line) end
+        else
+            Print("gearsetdebug: GearSets.lua is not loaded")
+        end
     elseif msg == "questdebug" then
         if ns.QuestItems then
             for _, line in ipairs(ns.QuestItems.DebugLines()) do Print(line) end
@@ -4455,6 +4489,7 @@ local function StatusLine()
         .. " \194\183 vendor total " .. OnOff(ns.VendorTotalOn())
         .. " \194\183 auction total " .. OnOff(ns.AuctionTotalOn())
         .. " \194\183 quest items " .. OnOff(ns.QuestItemsOn())
+        .. " \194\183 gear sets " .. OnOff(ns.GearSetsOn())
         .. " \194\183 only highest price " .. OnOff(ns.HighestOnlyOn())
         .. " \194\183 auction must beat vendor by " .. ns.Threshold() .. "%"
         .. " \194\183 price side " .. ns.PriceSide()
@@ -4524,6 +4559,8 @@ local function MenuEntries()
           func = function() Mail.SetGlow(not Mail.GlowOn()) end },
         { text = "Mark quest items (destroy / bank)", checkbox = true, checked = ns.QuestItemsOn,
           func = function() ns.SetQuestItems(not ns.QuestItemsOn()) end },
+        { text = "Mark gear-set items", checkbox = true, checked = ns.GearSetsOn,
+          func = function() ns.SetGearSets(not ns.GearSetsOn()) end },
     }
 end
 
@@ -4572,6 +4609,7 @@ local function BindSavedVariables()
     if type(db.vendorTotal) ~= "boolean" then db.vendorTotal = true end
     if type(db.auctionTotal) ~= "boolean" then db.auctionTotal = true end
     if type(db.questItems) ~= "boolean" then db.questItems = true end
+    if type(db.gearSets) ~= "boolean" then db.gearSets = true end
     db.ahThreshold = ns.Threshold()
     if db.priceSide ~= "left" and db.priceSide ~= "right" then db.priceSide = "left" end
     if ns.Vendor and ns.Auction then
@@ -4636,6 +4674,12 @@ if ns.QuestItems then
         end
         return list
     end
+end
+if ns.GearSets then
+    ns.GearSets.IsOn = ns.GearSetsOn
+    ns.GearSets.InCombat = InCombat
+    ns.GearSets.Blocked = Blocked
+    if ns.QuestItems then ns.GearSets.Containers = ns.QuestItems.Containers end
 end
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")

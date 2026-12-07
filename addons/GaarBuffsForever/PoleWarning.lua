@@ -32,6 +32,9 @@
   nothing is set on a Blizzard frame; no secret value is compared.
 
   /gbuff pole [on|off]; the setting poleWarning (default on) is also in the menu.
+
+  Since 1.16.2 the option hideOnPole (default on, in the menu) hides the "Missing ..." box and the
+  self-buff strip while a pole is the main-hand weapon (see HidingForPole below).
 ]]
 
 local _G = _G
@@ -178,6 +181,45 @@ end
 
 local function Wanted()
     return On("enabled") and On("poleWarning")
+end
+
+-- ---------------------------------------------------------------------------
+-- Hide the "missing" displays while a pole is equipped (since 1.16.2). The group buff box
+-- (GaarBuffsForever.lua) and the self-buff strip (SelfBuffs.lua) ask ns.HidingForPole(); the answer
+-- is cached and re-read on login, PLAYER_EQUIPMENT_CHANGED and GET_ITEM_INFO_RECEIVED (item info
+-- that had not loaded). Detected by item class / subclass on the main-hand item ID, not by name.
+-- Both displays only change their frames out of combat, so the change shows right after combat.
+-- ---------------------------------------------------------------------------
+local poleEquipped = false
+local poleUnknown = false         -- the main-hand item's class was not available yet
+
+local function PoleInSlot()
+    local idFn = _G.GetInventoryItemID
+    if type(idFn) ~= "function" then return false, false end
+    local ok, id = pcall(idFn, "player", MAIN_SLOT)
+    id = ok and Num(id) or nil
+    if not id then return false, false end
+    local c = _G.C_Item
+    local f = (type(c) == "table" and type(c.GetItemInfoInstant) == "function" and c.GetItemInfoInstant)
+        or (type(_G.GetItemInfoInstant) == "function" and _G.GetItemInfoInstant)
+    if not f then return false, false end
+    local ok2, _, _, _, _, _, classID, subID = pcall(f, id)
+    if not ok2 then return false, false end
+    classID, subID = Num(classID), Num(subID)
+    if not classID then return false, true end
+    return classID == WEAPON_CLASS and subID == POLE_SUBCLASS, false
+end
+
+local function UpdatePoleState()
+    local now, unknown = PoleInSlot()
+    poleUnknown = unknown
+    if now == poleEquipped then return end
+    poleEquipped = now
+    if ns.Refresh then ns.Refresh() end   -- the group box; the strip notices through its signature
+end
+
+function ns.HidingForPole()
+    return poleEquipped and On("hideOnPole") and true or false
 end
 
 -- ---------------------------------------------------------------------------
@@ -366,7 +408,10 @@ end
 
 ns.extras = ns.extras or {}
 ns.extras[#ns.extras + 1] = {
-    options = { { key = "poleWarning", short = "pole", label = "Fishing pole warning in combat (click re-equips your weapons)" } },
+    options = {
+        { key = "poleWarning", short = "pole", label = "Fishing pole warning in combat (click re-equips your weapons)" },
+        { key = "hideOnPole", short = "hidepole", label = "Hide expired buffs while a fishing pole is equipped" },
+    },
     charKeys = { poleWeapons = true, selfBuffDismissed = true },
     Bind = Bind_, Slash = Slash, Help = Help, Status = Status,
 }
@@ -406,7 +451,18 @@ events:SetScript("OnEvent", function(_, event)
     if not ok then Fail(event, err) end
 end)
 
+local poleEvents = _G.CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
+    pcall(poleEvents.RegisterEvent, poleEvents, e)
+end
+poleEvents:SetScript("OnEvent", function(_, event)
+    if event == "GET_ITEM_INFO_RECEIVED" and not poleUnknown then return end
+    local ok, err = pcall(UpdatePoleState)
+    if not ok then Fail(event, err) end
+end)
+
 ns.Pole = {
+    UpdatePoleState = UpdatePoleState, PoleEvents = poleEvents,
     Init = function(panel) local ok, err = pcall(Create, panel) if not ok then Fail("create", err) end end,
     PoleNames = PoleNames, Condition = Condition, BuildMacro = BuildMacro, PickWeapons = PickWeapons,
     Button = function() return btn end, Weapons = function() return weapons end,

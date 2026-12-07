@@ -105,7 +105,7 @@ ADDON_NAME = ADDON_NAME or "GaarBuffsForever"
 ns = ns or {}
 local DOT = " \194\183 "
 
-local VERSION = "1.16.1"
+local VERSION = "1.16.2"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies).
 local BF = _G.GaarForever
@@ -1090,6 +1090,13 @@ local function Update()
     lastUpdate = Now()
     dirty = false
     if not holder or InCombat() then return end
+    -- A fishing pole is equipped (PoleWarning.lua): nothing is listed, no sound.
+    if Active() and ns.HidingForPole and ns.HidingForPole() then
+        missingCount = 0
+        prevMissing = {}
+        Layout({}, {}, module)
+        return
+    end
     if not Active() then
         missingCount = 0
         prevMissing = {}

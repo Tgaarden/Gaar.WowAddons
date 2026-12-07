@@ -26,6 +26,8 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+1.16.2: **hidden while a fishing pole is equipped.** With a fishing pole as your main-hand weapon (found by item class, Weapon / Fishing Poles, not by name) the buff box (missing and expiring buffs, reagents) and the self-buff strip (XP food, campfire, Sleeping Bag) are hidden; they come back right away when the pole comes off. Option *Hide expired buffs while a fishing pole is equipped* (key `hideOnPole`, on by default, in the menu). Frames only change out of combat, so a change made in combat shows when combat ends. The red fishing pole warning row is unchanged.
+
 1.16.1: fix - a *Well Fed* buff whose tooltip mentions experience gain (e.g. "Experience gained from kills increased by 5%") now always counts as the XP food buff; a first, incomplete tooltip read no longer hides it for the session.
 
 New in 1.16: **Sleeping Bag reminder.** WoW Forever's Sleeping Bag gives *Well-Rested* (+3% experience,

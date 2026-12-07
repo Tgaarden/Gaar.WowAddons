@@ -49,6 +49,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 local CHANGES = {
     GaarForever = {
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",
+        ["3.2.165"] = "notes for GaarBagsForever 1.31.3: fix - quest items that QuestieDB only lists as a quest reward (e.g. Goblin Transponder from Gnomer-gooooone!) get their ring; /gbf questdebug tells an item missing from QuestieDB apart from one no quest references",
         ["3.2.164"] = "notes for GaarBagsForever 1.31.2: fix - the quest-item rings are one calm static edge ring again (no pulse, halo or icon tint; 1.31.1 was too violent); red and green colours kept",
         ["3.2.163"] = "notes for GaarBagsForever 1.31.1: fix - the quest-item rings are a clear pulsing glow (edge ring, wider halo and a tint over the icon) instead of a thin ring that looked like a quality border; the keep-in-bank ring and tooltip line are green instead of blue; /gbf questdebug shows the ring's state per item",
         ["3.2.162"] = "notes for GaarBagsForever 1.31.0: new - quest items (item class Quest) get a red ring when every quest that uses them is done or can never be taken (safe to destroy) and a blue ring when a quest that uses them is not started yet (keep in bank), plus a tooltip line; needs the optional QuestieDB library; /gbf questitems on|off, /gbf questdebug",
@@ -214,6 +215,7 @@ local CHANGES = {
         ["3.0.2"] = "a Loot row for GaarLootForever",
     },
     GaarBagsForever = {
+        ["1.31.3"] = "Quest-item rings: quests that reward the item (QuestieDB Item.questRewards) count too, so the Goblin Transponder is green until Gnomer-gooooone! is done; /gbf questdebug says \"item not in QuestieDB\" or \"in QuestieDB, but no quest uses, starts or rewards it\" instead of a plain \"not in QuestieDB\"",
         ["1.31.2"] = "Quest-item rings: back to the single edge ring of 1.31.0 (no halo, no icon tint), but static - no pulse, constant alpha; keep in bank stays green; /gbf questdebug ring line says static",
         ["1.31.1"] = "Quest-item rings: a clear pulsing glow (edge ring, wider halo, tint over the icon) instead of a thin ring that looked like a quality border; keep in bank is now green instead of blue (ring and tooltip line); /gbf questdebug shows each ring's state (shown, visible, alpha, frame level, pulse)",
         ["1.31.0"] = "Quest items: red ring = all quests that use it done or never takeable (safe to destroy), blue ring = a quest that uses it not started yet (keep in bank), tooltip line; needs QuestieDB (optional); option \"Mark quest items (destroy / bank)\", /gbf questitems on|off, /gbf questdebug",

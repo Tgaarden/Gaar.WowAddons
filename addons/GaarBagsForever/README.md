@@ -265,14 +265,16 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   - **Green ring = put it in the bank** (blue up to 1.31.0): at least one quest that uses it is not completed and not in
     your quest log (not started yet, or later in a chain).
   - **No ring: needed now** (an objective of a quest in your log, or it starts a quest you can still take;
-    Blizzard's own yellow quest border stays as it is) or **unknown** (the item is not in QuestieDB,
-    QuestieDB is not loaded, or the client has no completed-quest API). A red ring is never guessed.
+    Blizzard's own yellow quest border stays as it is) or **unknown** (the item has no row in QuestieDB,
+    or it has one but no quest uses, starts or rewards it; QuestieDB is not loaded; or the client has no
+    completed-quest API). A red ring is never guessed.
   - **Tooltip line**, in the ring's colour: "Quest item: safe to destroy (all quests done)",
     "Quest item: keep in bank – <quest>[, +N more]" or "Quest item: needed now – <quest>" (yellow).
 
   The data comes from the optional library **QuestieDB** (`LibQuestieDB`, contract 5, `## OptionalDeps`);
   it is only read, never changed. Without it the feature does nothing. Which quests use an item:
-  QuestieDB's `Item.relatedQuests` and `Item.startQuest` (incomplete on their own), plus an index built
+  QuestieDB's `Item.relatedQuests`, `Item.startQuest` and (since 1.31.3) `Item.questRewards` (incomplete
+  on their own; the Goblin Transponder is linked to Gnomer-gooooone! only as its reward), plus an index built
   here over every quest's objectives (item and spell-item tuples), `sourceItemId`, `requiredSourceItems`
   and item starters. The index is built only for the quest items it has seen (bags, bank, a tooltip),
   200 quests per frame on `C_Timer` (a few dozen frames for the whole database), and kept for the

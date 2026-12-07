@@ -1,15 +1,15 @@
 -- GaarBagsForever: gear-set rings (since 1.32.0).
 --
--- Items in the bags (and the bank while it is open) that belong to one of the Equipment Manager
--- sets (C_EquipmentSet) get a static dark orange ring and a tooltip line "Gear set: Tank, PvP".
+-- Items in the bags (and the bank while it is open) that belong to ANY Equipment Manager set
+-- (C_EquipmentSet) get a static deep orange ring and a tooltip line "Gear set: Tank, PvP". Which set
+-- is currently equipped or active makes no difference.
 --
--- Detection, per set (everything is type-checked and pcall'd; a client without the API simply
--- gets no rings, and /gbf gearsetdebug says why):
+-- Detection, per set, always BOTH methods, unioned (everything is type-checked and pcall'd; a client
+-- without the API simply gets no rings, and /gbf gearsetdebug says why):
 --   locations: C_EquipmentSet.GetItemLocations(setID), each location decoded with
 --              EquipmentManager_UnpackLocation to an exact bag + slot (bank slots: bag -1).
 --              Ignored / empty / missing slots (location <= 1) and equipped items are skipped.
---   itemIDs:   fallback when GetItemLocations (or the decoder) is missing or fails:
---              C_EquipmentSet.GetItemIDs(setID), matched against the item ID in each slot.
+--   itemIDs:   C_EquipmentSet.GetItemIDs(setID), matched against the item ID in each slot.
 -- The map is cached and rebuilt on the next use after EQUIPMENT_SETS_CHANGED,
 -- PLAYER_EQUIPMENT_CHANGED, BAG_UPDATE_DELAYED or PLAYER_ENTERING_WORLD.
 --
@@ -23,7 +23,8 @@ local _G = _G
 local G = {}
 ns.GearSets = G
 
-G.COLOR = { 0.85, 0.40, 0.05 }   -- dark orange; ADD blending darkens less than it looks, alpha stays 1
+G.COLOR = { 0.95, 0.35, 0.00 }   -- deep burnt orange (not gold, not red); the tooltip line uses it too (ff5a00-ish)
+G.COLOR_UNDER = { 0.60, 0.15, 0.00 }  -- ADD layer under the BLEND layer, keeps it from looking dim on dark backgrounds
 G.THROTTLE = 0.5
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }
 
@@ -105,7 +106,7 @@ end
 local dirty = true
 local slotSets = {}     -- "bag:slot" -> { set names } (locations method)
 local itemSets = {}     -- itemID -> { set names } (both methods; the tooltip uses it)
-local idSets = {}       -- itemID -> { set names }, only sets that fell back to the itemID method
+local idSets = {}       -- itemID -> { set names } from GetItemIDs (always built for every set)
 local info = { api = false, sets = 0, names = {}, locations = 0, itemIDs = 0, error = nil }
 
 local function AddName(list, name)
@@ -136,14 +137,13 @@ function G.Rebuild()
         local name = SetInfo(es, id)
         info.sets = info.sets + 1
         info.names[#info.names + 1] = name
-        local usedLoc = false
         if type(es.GetItemLocations) == "function" and type(_G.EquipmentManager_UnpackLocation) == "function" then
             local okL, locs = pcall(es.GetItemLocations, id)
             if okL and type(locs) == "table" then
-                usedLoc = true
                 for _, loc in pairs(locs) do
                     local bag, slot = Decode(loc)
                     if bag then
+                        info.locations = info.locations + 1
                         local key = bag .. ":" .. slot
                         slotSets[key] = slotSets[key] or {}
                         AddName(slotSets[key], name)
@@ -156,7 +156,7 @@ function G.Rebuild()
                 end
             end
         end
-        if not usedLoc and type(es.GetItemIDs) == "function" then
+        if type(es.GetItemIDs) == "function" then
             local okI, items = pcall(es.GetItemIDs, id)
             if okI and type(items) == "table" then
                 for _, item in pairs(items) do
@@ -166,11 +166,11 @@ function G.Rebuild()
                         AddName(itemSets[item], name)
                         idSets[item] = idSets[item] or {}
                         AddName(idSets[item], name)
+                        info.itemIDs = info.itemIDs + 1
                     end
                 end
             end
         end
-        if usedLoc then info.locations = info.locations + 1 else info.itemIDs = info.itemIDs + 1 end
     end
 end
 
@@ -178,16 +178,21 @@ local function Fresh()
     if dirty then pcall(G.Rebuild) end
 end
 
--- The set names for a bag slot, or nil. Location sets match the exact slot; itemID sets by item ID.
+-- The set names for a bag slot, or nil: union of the exact-slot match and the item-ID match.
 function G.SetsFor(bag, slot)
     Fresh()
     local s = slotSets[bag .. ":" .. slot]
-    if s then return s end
+    local ids
     if next(idSets) then
         local id = SlotItemID(bag, slot)
-        if id then return idSets[id] end
+        if id then ids = idSets[id] end
     end
-    return nil
+    if not ids then return s end
+    if not s then return ids end
+    local out = {}
+    for _, n in ipairs(s) do AddName(out, n) end
+    for _, n in ipairs(ids) do AddName(out, n) end
+    return out
 end
 
 function G.NamesForItem(id)
@@ -223,10 +228,16 @@ local function BuildRing(button)
     tex:SetPoint("CENTER", f, "CENTER", 0, 0)
     tex:SetSize(w * RING_SCALE, w * RING_SCALE)
     tex:SetTexture(RING_TEXTURE)
-    tex:SetBlendMode("ADD")
-    tex:SetVertexColor(G.COLOR[1], G.COLOR[2], G.COLOR[3])
+    tex:SetBlendMode("BLEND")   -- normal alpha keeps the saturation; ADD over this bright texture washes toward yellow
+    tex:SetVertexColor(G.COLOR[1], G.COLOR[2], G.COLOR[3], 1)
+    local under = f:CreateTexture(nil, "OVERLAY", nil, 0)
+    under:SetPoint("CENTER", f, "CENTER", 0, 0)
+    under:SetSize(w * RING_SCALE, w * RING_SCALE)
+    under:SetTexture(RING_TEXTURE)
+    under:SetBlendMode("ADD")
+    under:SetVertexColor(G.COLOR_UNDER[1], G.COLOR_UNDER[2], G.COLOR_UNDER[3])
     f.ring = tex
-    f.layers = { tex }
+    f.layers = { tex, under }
     f.owner = button
     f:SetAlpha(0)
     f:Hide()
@@ -346,8 +357,8 @@ function G.DebugLines()
         ", GetItemIDs " .. ((es and type(es.GetItemIDs) == "function") and "yes" or "NO"))
     if info.error then add("note: " .. info.error) end
     add(string.format("sets: %d%s", info.sets, #info.names > 0 and (" (" .. table.concat(info.names, ", ") .. ")") or ""))
-    add(string.format("method: %d set%s by locations, %d by itemIDs", info.locations, info.locations == 1 and "" or "s",
-        info.itemIDs))
+    add(string.format("method: locations + itemIDs (union); %d location match%s, %d itemID entr%s", info.locations,
+        info.locations == 1 and "" or "es", info.itemIDs, info.itemIDs == 1 and "y" or "ies"))
     local matched = 0
     for _, bag in ipairs(G.Containers() or {}) do
         local cc = _G.C_Container

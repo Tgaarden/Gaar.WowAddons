@@ -48,6 +48,8 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.170"] = "notes for GaarBagsForever 1.32.1: gear-set ring is a deeper burnt orange, and every item in any Equipment Manager set is marked whether or not that set is equipped",
+        ["1.32.1"] = "Gear-set rings: deeper burnt orange (BLEND + ADD layers, no gold tint); items in ANY set are marked, slot matches and item-ID matches are unioned and the tooltip lists all set names; /gbf gearsetdebug shows counts per method",
         ["3.2.169"] = "notes for GaarBagsForever 1.32.0: items that belong to an Equipment Manager gear set get a calm dark orange ring and a tooltip line 'Gear set: <names>'; option Mark gear-set items, /gbf gearsets on|off, /gbf gearsetdebug",
         ["3.2.168"] = "notes for GaarGroupForever 1.7.1: the group finder role filter removes the filtered players from the list instead of fading them, so the list closes up and you no longer scroll past empty slots; 'N hidden' still counts them",
         ["3.2.155"] = "notes for GaarMerchantForever 1.9.1: fix - the AH sell panel has room for all 11 rows (Deposit risk was dropped when Break-even was added)",

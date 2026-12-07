@@ -1,7 +1,7 @@
 -- GaarBagsForever: gear-set rings (since 1.32.0).
 --
 -- Items in the bags (and the bank while it is open) that belong to ANY Equipment Manager set
--- (C_EquipmentSet) get a static deep orange ring and a tooltip line "Gear set: Tank, PvP". Which set
+-- (C_EquipmentSet) get a static solid deep orange border and a tooltip line "Gear set: Tank, PvP". Which set
 -- is currently equipped or active makes no difference.
 --
 -- Detection, per set, always BOTH methods, unioned (everything is type-checked and pcall'd; a client
@@ -13,8 +13,8 @@
 -- The map is cached and rebuilt on the next use after EQUIPMENT_SETS_CHANGED,
 -- PLAYER_EQUIPMENT_CHANGED, BAG_UPDATE_DELAYED or PLAYER_ENTERING_WORLD.
 --
--- Own file like QuestItems.lua (the main file is near Lua's limit of 200 locals). The ring is a
--- child frame of the item button, own texture, separate from the quest ring; if the button has a
+-- Own file like QuestItems.lua (the main file is near Lua's limit of 200 locals). The border is 4
+-- edge textures on the item button, own textures, separate from the quest ring; if the button has a
 -- quest ring the gear ring stays off. Created out of combat only; nothing is set on a Blizzard frame.
 local ADDON_NAME, ns = ...
 if type(ns) ~= "table" then ns = {} end
@@ -23,13 +23,14 @@ local _G = _G
 local G = {}
 ns.GearSets = G
 
-G.COLOR = { 1.00, 0.28, 0.00 }   -- deep burnt orange via low green (not gold, not red; quest ring is g=0.10); ADD only. Tooltip line uses it too
-G.COLOR_UNDER = { 0.55, 0.12, 0.00 }  -- ADD layer under the top ADD layer, keeps it from looking dim on dark backgrounds
+G.COLOR = { 0.95, 0.35, 0.00 }   -- deep orange, solid border (not gold, not red; quest ring is g=0.10). Tooltip line uses it too
+G.THICKNESS = 2                  -- px, like Blizzard's item quality border
+G.SUBLEVEL = 5                   -- OVERLAY 5: above the icon, below the stack count / price text (OVERLAY 7)
 G.THROTTLE = 0.5
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }
 
-local RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
-local RING_SCALE = 1.8
+-- NOTE: no glow texture any more. If "Interface\\Buttons\\UI-ActionButton-Border" is ever used again it
+-- must NEVER use BLEND (it has an opaque black background, no alpha; only ADD hides it).
 
 -- Bound by the main file once the DB is there.
 G.IsOn = function() return true end
@@ -211,36 +212,27 @@ end
 
 local rings = setmetatable({}, { __mode = "k" })
 
-local function ButtonWidth(button)
-    local w = type(button.GetWidth) == "function" and PlainNumber(button:GetWidth()) or nil
-    return (w and w > 0) and w or 37
-end
-
+-- Four solid 2px edge textures sitting exactly on the button's edge (where Blizzard's IconBorder sits),
+-- created on the button itself so they draw below the count/price text (OVERLAY 7).
 local function BuildRing(button)
-    local create = _G.CreateFrame
-    if type(create) ~= "function" then return nil end
-    local w = ButtonWidth(button)
-    local f = create("Frame", nil, button)
-    f:SetSize(w * RING_SCALE, w * RING_SCALE)
-    f:SetPoint("CENTER", button, "CENTER", 0, 0)
-    f:SetFrameLevel((type(button.GetFrameLevel) == "function" and PlainNumber(button:GetFrameLevel()) or 0) + 3)
-    local tex = f:CreateTexture(nil, "OVERLAY", nil, 1)
-    tex:SetPoint("CENTER", f, "CENTER", 0, 0)
-    tex:SetSize(w * RING_SCALE, w * RING_SCALE)
-    tex:SetTexture(RING_TEXTURE)
-    tex:SetBlendMode("ADD")   -- NEVER BLEND: UI-ActionButton-Border has an opaque black background (no alpha); only ADD hides it
-    tex:SetVertexColor(G.COLOR[1], G.COLOR[2], G.COLOR[3], 1)
-    local under = f:CreateTexture(nil, "OVERLAY", nil, 0)
-    under:SetPoint("CENTER", f, "CENTER", 0, 0)
-    under:SetSize(w * RING_SCALE, w * RING_SCALE)
-    under:SetTexture(RING_TEXTURE)
-    under:SetBlendMode("ADD")
-    under:SetVertexColor(G.COLOR_UNDER[1], G.COLOR_UNDER[2], G.COLOR_UNDER[3])
-    f.ring = tex
-    f.layers = { tex, under }
-    f.owner = button
-    f:SetAlpha(0)
-    f:Hide()
+    if type(button.CreateTexture) ~= "function" then return nil end
+    local c, t = G.COLOR, G.THICKNESS
+    local edges = {}
+    local function Edge(p1, p2, w, h)
+        local tex = button:CreateTexture(nil, "OVERLAY", nil, G.SUBLEVEL)
+        tex:SetColorTexture(c[1], c[2], c[3], 1)
+        tex:SetPoint(p1, button, p1, 0, 0)
+        tex:SetPoint(p2, button, p2, 0, 0)
+        if w then tex:SetWidth(w) end
+        if h then tex:SetHeight(h) end
+        tex:Hide()
+        edges[#edges + 1] = tex
+    end
+    Edge("TOPLEFT", "TOPRIGHT", nil, t)        -- top
+    Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, t)  -- bottom
+    Edge("TOPLEFT", "BOTTOMLEFT", t, nil)      -- left
+    Edge("TOPRIGHT", "BOTTOMRIGHT", t, nil)    -- right
+    local f = { edges = edges, owner = button }
     rings[button] = f
     return f
 end
@@ -255,13 +247,12 @@ function G.SetRing(button, on)
             f = BuildRing(button)
             if not f then return end
         end
-        if G.Blocked(f) then return end
-        f:SetAlpha(1)
-        f:Show()
+        if G.Blocked(button) then return end
+        for _, e in ipairs(f.edges) do e:Show() end
         f.on = true
     elseif f and f.on then
-        f:SetAlpha(0)
-        if not G.Blocked(f) then f:Hide() end
+        if G.Blocked(button) then return end
+        for _, e in ipairs(f.edges) do e:Hide() end
         f.on = nil
     end
 end

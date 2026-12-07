@@ -257,7 +257,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   `ITEM_LOCK_CHANGED`, `CURSOR_CHANGED`, a bag window opening), so it never goes stale.
 - **Gear-set rings (since 1.32.0, on by default).** Menu checkbox "Mark gear-set items", `/gbf gearsets on|off`,
   saved in `GaarBagsForeverDB.gearSets`. An item in the bags (or the bank while open) that belongs to an Equipment
-  Manager set (`C_EquipmentSet`) gets one static deep orange ring (own texture; a quest ring wins) and a tooltip line
+  Manager set (`C_EquipmentSet`) gets a crisp solid 2px deep orange border on the slot edge, no glow (since 1.32.3; four own edge textures below the count text; a quest ring wins) and a tooltip line
   "Gear set: Tank, PvP". Detection: `GetItemLocations` decoded with `EquipmentManager_UnpackLocation` (exact slot),
   plus `GetItemIDs` matched by item ID (union, every set, equipped or not). Rebuilt on `EQUIPMENT_SETS_CHANGED`, `PLAYER_EQUIPMENT_CHANGED`,
   `BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`. Without the API nothing happens; `/gbf gearsetdebug` says why.
@@ -331,7 +331,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf unlockall`, `/gbf unlockall yes` | Unlock every locked item; the plain form only says how many and asks for `yes` |
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
 | `/gbf questitems`, `/gbf questitems on`, `/gbf questitems off` | (since 1.31.0) Toggle or set the quest-item rings and tooltip line: red = destroy, green = bank (on by default; needs QuestieDB) |
-| `/gbf gearsets`, `/gbf gearsets on`, `/gbf gearsets off` | (since 1.32.0) Toggle or set the deep orange ring and tooltip line ("Gear set: Tank, PvP") on bag and bank items that belong to an Equipment Manager set (on by default; needs `C_EquipmentSet`) |
+| `/gbf gearsets`, `/gbf gearsets on`, `/gbf gearsets off` | (since 1.32.0) Toggle or set the deep orange border and tooltip line ("Gear set: Tank, PvP") on bag and bank items that belong to an Equipment Manager set (on by default; needs `C_EquipmentSet`) |
 | `/gbf gearsetdebug` | (since 1.32.0) Whether the set API exists, the sets, how many bag items matched, and the method (exact slot from `GetItemLocations`, or item ID fallback) |
 | `/gbf questdebug` | (since 1.31.0) Every quest item in the bags (and the bank while open): verdict, quests behind it, and the QuestieDB / completed-quest / quest-log APIs found; since 1.31.1 a `ring:` line per red / green item (shown, visible, alpha, frame level, size) |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |

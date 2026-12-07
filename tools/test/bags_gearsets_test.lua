@@ -85,12 +85,12 @@ end
 eq(rf.edges[1].h, 2, "top 2px"); eq(rf.edges[3].w, 2, "left 2px")
 eq(#b1.texs, 4, "only 4 textures on the button")
 -- UI-ActionButton-Border (if ever used again) must never use BLEND: opaque black background, only ADD hides it.
-eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP", "tooltip line")
+eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP (locked)", "tooltip line")
 eq(G.TooltipLine(102), nil, "no tooltip line for non-set item")
 local lines = {}
 local tip = { AddLine = function(_, t, r, g, b) lines[#lines + 1] = { t, r, g, b } end }
 G.AddTooltip(tip, 100)
-eq(#lines, 1, "tooltip: line added"); eq(lines[1][1], "Gear set: Tank", "tooltip: text")
+eq(#lines, 1, "tooltip: line added"); eq(lines[1][1], "Gear set: Tank (locked)", "tooltip: text")
 eq(lines[1][2], 0.95, "tooltip: orange (aligned with border)"); eq(lines[1][3], 0.35, "tooltip: g")
 
 -- a slot where the same item ID is in a non-set slot: exact slot wins on the location path

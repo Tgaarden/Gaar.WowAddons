@@ -17,30 +17,51 @@ local function drain()
     return n
 end
 
-local function Region()
-    local r = { shown = false }
-    function r:RegisterEvent() end function r:SetScript() end function r:SetSize() end function r:SetPoint() end
-    function r:SetFrameLevel() end function r:SetAlpha(a) self.alpha = a end function r:Show() self.shown = true end
-    function r:Hide() self.shown = false end function r:IsProtected() return false end
-    function r:CreateTexture()
-        local t = {}
-        function t:SetAllPoints() end function t:SetTexture() end function t:SetBlendMode() end
+-- A frame: shown when created (as in the client), visible only while it and every parent are shown.
+local function Region(parent, name)
+    local r = { shown = true, parent = parent, name = name, alpha = 1, level = 0, w = 0, h = 0, texs = {} }
+    function r:RegisterEvent() end function r:SetScript() end function r:HookScript() end
+    function r:SetSize(w, h) self.w, self.h = w, h end function r:GetWidth() return self.w end
+    function r:SetPoint() end function r:SetAllPoints() end function r:GetName() return self.name end
+    function r:SetFrameLevel(l) self.level = l end function r:GetFrameLevel() return self.level end
+    function r:SetAlpha(a) self.alpha = a end function r:GetAlpha() return self.alpha end
+    function r:Show() self.shown = true end function r:Hide() self.shown = false end
+    function r:SetShown(v) self.shown = v and true or false end
+    function r:IsShown() return self.shown end
+    function r:IsVisible()
+        if not self.shown then return false end
+        local p = self.parent
+        if type(p) == "table" and type(p.IsVisible) == "function" then return p:IsVisible() end
+        return true
+    end
+    function r:IsProtected() return false end
+    function r:CreateTexture(_, layer, _, sub)
+        local t = { layer = layer, sub = sub, alpha = 1 }
+        function t:SetAllPoints() end function t:SetPoint() end function t:SetSize(w) self.w = w end
+        function t:SetTexture(file) self.file = file end function t:SetBlendMode(m) self.blend = m end
+        function t:SetAlpha(a) self.alpha = a end
         function t:SetVertexColor(cr, cg, cb) self.rgb = { cr, cg, cb } end
-        r.tex = t
+        r.texs[#r.texs + 1] = t
         return t
     end
     function r:CreateAnimationGroup()
         local g = { playing = false }
-        function g:SetLooping() end function g:Play() self.playing = true end function g:Stop() self.playing = false end
-        function g:CreateAnimation() return { SetFromAlpha = function() end, SetToAlpha = function() end, SetDuration = function() end } end
+        function g:SetLooping(l) self.looping = l end function g:Play() self.playing = true end
+        function g:Stop() self.playing = false end function g:IsPlaying() return self.playing end
+        function g:CreateAnimation()
+            local a = {}
+            function a:SetFromAlpha(v) g.from = v end function a:SetToAlpha(v) g.to = v end
+            function a:SetDuration(v) g.duration = v end
+            return a
+        end
         return g
     end
     return r
 end
 local built = 0
-_G.CreateFrame = function() built = built + 1; return Region() end
+_G.CreateFrame = function(_, name, parent) built = built + 1; return Region(parent, name) end
 
-local class = { [100] = 12, [101] = 12, [102] = 12, [103] = 0, [104] = 12, [105] = 12, [106] = 12, [107] = 12 }
+local class = { [100] = 12, [101] = 12, [102] = 12, [103] = 0, [104] = 12, [105] = 12, [106] = 12, [107] = 12, [108] = 12 }
 _G.C_Item = { GetItemInfoInstant = function(id) return id, "Quest", "Quest", "", 0, class[id], 0 end }
 
 local done = { [1] = true, [4] = true }
@@ -66,6 +87,7 @@ local QUESTS = {
     [6] = { name = "Quest Six", sourceItemId = 105, exclusiveTo = { 1 } },
     [7] = { name = "Quest Seven", requiredSourceItems = { 107 }, preQuestSingle = { 3 } },
     [9] = { name = "Quest Nine", objectives = { nil, nil, { { 101, nil, 1 } } } },
+    [10] = { name = "Quest Ten", objectives = { nil, nil, { { 108, nil, 1 } } } },
 }
 local ALL = {}
 for i = 1, 1000 do ALL[i] = i end   -- 8..1000: quests that use none of our items
@@ -132,7 +154,7 @@ _G.C_Container = { GetContainerItemInfo = function(_, s) return slots[s] and { i
                    GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end }
 local b1, b2, b3, b4 = {}, {}, {}, {}
 Q.Update(b1, 0, 1); eq(Q.RingColor(b1), "red", "red ring on a done quest item")
-Q.Update(b2, 0, 2); eq(Q.RingColor(b2), "blue", "blue ring on a not-started quest item")
+Q.Update(b2, 0, 2); eq(Q.RingColor(b2), "green", "green ring on a not-started quest item")
 Q.Update(b3, 0, 3); eq(Q.RingColor(b3), nil, "no ring when needed now")
 Q.Update(b4, 0, 4); eq(Q.RingColor(b4), nil, "no ring on a non-quest item")
 Q.Update(b1, nil, nil); eq(Q.RingColor(b1), nil, "off screen: ring off")
@@ -148,6 +170,77 @@ do  -- combat: no new ring frame is created
     Q.InCombat = function() return false end
 end
 
+-- ---- the ring is visible: shown, parent shown, pulsing, clearly bigger than a border -----------
+do
+    local bag = Region(nil, "TestBag")
+    local button = Region(bag, "TestBagItem1")
+    button:SetSize(37, 37); button:SetFrameLevel(10)
+    Q.Update(button, 0, 1)
+    local f = Q.RingFrame(button)
+    eq(f ~= nil, true, "ring frame built")
+    if f then
+        eq(f.parent, button, "ring is a child of the item button")
+        eq(f:IsShown(), true, "ring shown")
+        eq(f:IsVisible(), true, "ring visible while the bag is shown")
+        eq(f:GetAlpha(), 1, "ring alpha 1")
+        eq(f:GetFrameLevel() > button:GetFrameLevel(), true, "ring above the button")
+        eq(f.pulse:IsPlaying(), true, "pulse playing")
+        eq(f.pulse.looping, "BOUNCE", "pulse bounces")
+        eq(f.pulse.to <= 0.2, true, "pulse dims deep (to " .. tostring(f.pulse.to) .. ")")
+        eq(f:GetWidth() >= 37 * 2.1, true, "halo reaches out past the quality border (" .. f:GetWidth() .. ")")
+        eq(#f.texs, 3, "three layers: halo, edge ring, icon tint")
+        local ok = true
+        for _, t in ipairs(f.texs) do
+            if t.blend ~= "ADD" or not t.rgb or t.rgb[1] ~= Q.RED[1] or t.rgb[2] ~= Q.RED[2] then ok = false end
+        end
+        eq(ok, true, "every layer additive and red")
+        bag:Hide()
+        eq(f:IsVisible(), false, "bag hidden: ring not visible")
+        bag:Show()
+        eq(f:IsVisible(), true, "bag shown again: ring visible again")
+        local line = table.concat(Q.DebugLines(), "\n")
+        eq(line:find("ring: RED on TestBagItem1 - shown yes, visible yes, alpha 1.00, level 13 (button 10, button visible yes), pulse playing", 1, true) ~= nil,
+            true, "debug ring line: " .. (line:match("ring: [^\n]*") or "none"))
+        Q.Update(b2, nil, nil)      -- b2 (a bare table above) showed slot 2 too; one button per slot here
+        local g = Region(bag, "TestBagItem2"); g:SetSize(37, 37)
+        Q.Update(g, 0, 2)
+        local gf = Q.RingFrame(g)
+        eq(gf and gf.ring.rgb[2] == Q.GREEN[2] and gf.ring.rgb[1] == Q.GREEN[1], true, "bank ring is green")
+        eq(table.concat(Q.DebugLines(), "\n"):find("ring: GREEN on TestBagItem2", 1, true) ~= nil, true, "debug ring line: green")
+        Q.Update(g, nil, nil)
+        Q.Update(b2, 0, 2)
+    end
+    Q.Update(button, nil, nil)
+    eq(table.concat(Q.DebugLines(), "\n"):find("RED on TestBagItem1", 1, true), nil, "debug: a ring moved off screen is not reported as up")
+end
+
+-- ---- the index finishes after the first refresh: the ring comes without reopening the bags ------
+do
+    slots[5] = 108
+    _G.C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 5 or 0 end
+    local bag = Region(nil, "TestBag2")
+    local button = Region(bag, "TestBag2Item5"); button:SetSize(37, 37)
+    -- What the main file's RefreshLocks does: Update every button on screen.
+    local saved = Q.QueueRefresh
+    Q.QueueRefresh = function() refreshes = refreshes + 1; Q.Update(button, 0, 5) end
+    Q.Update(button, 0, 5)      -- the bags open: item 108 is not indexed yet
+    eq(Q.Evaluate(108).tier, "pending", "new item: pending on the first refresh")
+    eq(Q.RingColor(button), nil, "new item: no ring while pending")
+    drain()                     -- the scan runs and finishes; nothing reopens the bags
+    eq(Q.RingColor(button), "green", "scan done: the ring shows without reopening the bags")
+    local f = Q.RingFrame(button)
+    eq(f and f:IsVisible() and f.pulse:IsPlaying(), true, "scan done: ring visible and pulsing")
+    -- A quest event re-evaluates it: quest 10 completed -> red.
+    done[10] = true
+    reeval()
+    eq(Q.RingColor(button), "red", "quest turned in: the ring turns red on the next refresh")
+    done[10] = nil
+    reeval()
+    Q.QueueRefresh = saved
+    slots[5] = nil
+    _G.C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end
+end
+
 -- ---- tooltip lines ----------------------------------------------------------------------
 local function Tip()
     local t = { lines = {} }
@@ -160,7 +253,11 @@ eq(t1.lines[1] and t1.lines[1].text, "Quest item: safe to destroy (all quests do
 eq(t1.lines[1] and t1.lines[1].r, 1, "tooltip: destroy is red")
 local t2 = Tip(); Q.AddTooltip(t2, 101)
 eq(t2.lines[1] and t2.lines[1].text, "Quest item: keep in bank " .. EN_DASH .. " Quest Two, +1 more", "tooltip: bank, +N more")
-eq(t2.lines[1] and t2.lines[1].b, 1, "tooltip: bank is blue")
+do
+    local l = t2.lines[1] or {}
+    eq(l.r == Q.GREEN[1] and l.g == Q.GREEN[2] and l.b == Q.GREEN[3], true, "tooltip: bank line is green")
+    eq(l.g > l.r and l.g > l.b, true, "tooltip: green is mostly green")
+end
 local t3 = Tip(); Q.AddTooltip(t3, 102)
 eq(t3.lines[1] and t3.lines[1].text, "Quest item: needed now " .. EN_DASH .. " Quest Three", "tooltip: needed now (log title)")
 local t4 = Tip(); Q.AddTooltip(t4, 103); eq(#t4.lines, 0, "tooltip: nothing for a non-quest item")
@@ -171,6 +268,7 @@ do
     eq(text:find("C_QuestLog.IsQuestFlaggedCompleted", 1, true) ~= nil, true, "debug names the completion API")
     eq(text:find("contract 5 OK", 1, true) ~= nil, true, "debug: contract OK")
     eq(text:find("RED (destroy)", 1, true) ~= nil, true, "debug lists the red item")
+    eq(text:find("BLUE", 1, true), nil, "debug: no BLUE label any more")
 end
 
 -- ---- completion API missing: never red -----------------------------------------------
@@ -207,5 +305,91 @@ _G.LibQuestieDB = nil
 reeval()
 eq(tier(100), "unknown", "lib gone -> unknown")
 Q.Update(b2, 0, 2); eq(Q.RingColor(b2), nil, "lib gone -> ring off")
+
+-- ---- the mail glow (GaarBagsForever.lua) never touches a quest ring --------------------------
+-- The main file is loaded in an environment of its own; the quest ring on the same button comes
+-- from QuestItems.lua above. The cyan mail ring is put on the button and taken off again (mail
+-- closed), and refreshed with no mail ring at all; the quest ring must stay up throughout.
+_G.LibQuestieDB = LIB
+reeval()
+do
+    local path = "addons/GaarBagsForever/GaarBagsForever.lua"
+    local fh = assert(io.open(path)); local src = fh:read("*a"); fh:close()
+    src = src .. "\n_G.__T = { Mail = Mail, Lock = Lock, Bind = function() BindSavedVariables(); BindCharacterVariables() end }\n"
+    local noop = function() end
+    local function widget()
+        return setmetatable({}, { __index = function(t, k)
+            local f = function() return t end; rawset(t, k, f); return f end })
+    end
+    local mailSlots = {}     -- slot -> { itemID, stackCount, isLocked } in bag 0
+    local G = setmetatable({}, { __index = function(_, k) return _G[k] end })
+    G._G = G
+    G.GaarForever = {
+        NewAddon = function() return { Print = noop } end,
+        OnOff = function(v) return v and "on" or "off" end,
+        InCombat = function() return false end,
+        Plain = function(v) return v end,
+        Str = function(v) return type(v) == "string" and v or nil end,
+        -- No C_Timer: queued refreshes run at once. The container API for the mail glow's slot scan.
+        API = function(a, b) if a == "C_Container" then return G.C_Container[b] end return nil end,
+        Migrate = noop, Call = noop, RenderMenu = noop,
+    }
+    G.C_Container = {
+        GetContainerNumSlots = function(bagID) return bagID == 0 and 1 or 0 end,
+        GetContainerItemInfo = function(bagID, slot) return bagID == 0 and mailSlots[slot] or nil end,
+    }
+    G.CreateFrame = function(kind, name, parent)
+        if parent then return Region(parent, name) end
+        return widget()
+    end
+    G.SlashCmdList = {}
+    G.UIParent = widget()
+    G.GameTooltip = widget()
+    G.hooksecurefunc = noop
+    G.ATTACHMENTS_MAX_SEND = 12
+    G.GetTime = function() return 100 end
+    local attached = {}
+    G.GetSendMailItemLink = function(i)
+        local m = attached[i]
+        return m and ("|cffffffff|Hitem:" .. m.id .. "::::::::|h[Item " .. m.id .. "]|h|r") or nil
+    end
+    G.GetSendMailItem = function(i)
+        local m = attached[i]
+        if not m then return nil end
+        return "Item " .. m.id, m.id, 134400, m.count, 1, true
+    end
+    G.GetCursorInfo = function() return nil end
+    G.StaticPopupDialogs = {}
+    G.StaticPopup_Show = noop
+    local chunk = assert(loadstring(src, "@GBF")); setfenv(chunk, G)
+    local okLoad, err = pcall(chunk, "GaarBagsForever", {})
+    eq(okLoad, true, "main file loads: " .. tostring(err))
+    local T = G.__T
+    T.Bind()
+
+    local bagFrame = Region(nil, "TestMailBag")
+    local button = Region(bagFrame, "TestMailBagItem1"); button:SetSize(37, 37); button:SetFrameLevel(5)
+    T.Lock.Buttons = function() return { button } end
+    T.Lock.ButtonSlot = function() return 0, 1 end
+    Q.Update(button, 0, 1)                    -- item 100 -> red quest ring
+    local qf = Q.RingFrame(button)
+    local function questRingUp() return qf ~= nil and qf:IsVisible() and qf.pulse:IsPlaying() and Q.RingColor(button) == "red" end
+    eq(questRingUp(), true, "mail: quest ring up before the mail opens")
+
+    mailSlots[1] = { itemID = 100, stackCount = 1, isLocked = true }   -- the item sits in a mail slot
+    attached[1] = { id = 100, count = 1 }
+    T.Mail.OnEvent("MAIL_SHOW")
+    eq(T.Mail.Status():find("1 ring shown", 1, true) ~= nil, true, "mail: the cyan ring is on the same button")
+    eq(questRingUp(), true, "mail: quest ring still up beside the mail ring")
+    attached[1] = nil; mailSlots[1].isLocked = false
+    T.Mail.OnEvent("MAIL_SEND_INFO_UPDATE")
+    eq(T.Mail.Status():find("0 rings shown", 1, true) ~= nil, true, "mail: the cyan ring goes off")
+    eq(questRingUp(), true, "mail: taking the mail ring off leaves the quest ring")
+    T.Mail.OnEvent("MAIL_CLOSED")
+    T.Mail.OnEvent("BAG_UPDATE_DELAYED")
+    eq(questRingUp(), true, "mail: closing the mail leaves the quest ring")
+    T.Mail.SetGlow(false)
+    eq(questRingUp(), true, "mail: mail glow off leaves the quest ring")
+end
 
 if fails == 0 then print("bags_questitems_test: ok") else os.exit(1) end

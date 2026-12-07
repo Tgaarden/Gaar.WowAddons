@@ -7,8 +7,8 @@
 --   red   = can be destroyed: every quest that uses the item is completed by this character, or
 --           can never be taken by it (requiredRaces / requiredClasses do not include it, or the
 --           quest is exclusiveTo a quest already completed).
---   blue  = put it in the bank: at least one quest that uses it is not completed and not in the
---           quest log (not started yet, or later in a chain).
+--   green = put it in the bank (blue up to 1.31.0): at least one quest that uses it is not
+--           completed and not in the quest log (not started yet, or later in a chain).
 --   none  = needed now (an objective of a quest in the log, or it starts a quest you can still
 --           take; Blizzard's own quest border stays as it is), or unknown (not in QuestieDB,
 --           QuestieDB not loaded, or no completed-quest API). Never a red that could be wrong.
@@ -38,15 +38,23 @@ Q.CHUNK = 200               -- quests read per frame while the index is built
 Q.BUDGET_MS = 6             -- and at most this long per frame, when debugprofilestop exists
 Q.THROTTLE = 0.5            -- seconds quest / bag events are coalesced over
 
-Q.RED = { 1.00, 0.20, 0.20 }
-Q.BLUE = { 0.30, 0.55, 1.00 }
+Q.RED = { 1.00, 0.15, 0.15 }
+Q.GREEN = { 0.20, 1.00, 0.30 }    -- "keep in bank"; blue (0.30, 0.55, 1.00) up to 1.31.0
 Q.YELLOW = { 1.00, 0.82, 0.00 }   -- the "needed now" tooltip line: Blizzard's quest colour
 
--- The same ring as the mail glow (GaarBagsForever.lua, Mail section), in our own frame per button.
+-- The ring, in our own frame per button. Up to 1.31.0 it was the mail glow's ring as it is
+-- (UI-ActionButton-Border at 1.8x the button, alpha 1 -> 0.35): that size puts the texture's ring
+-- right on the button's edge, where the item-quality border and Blizzard's quest border sit, and
+-- one ADD layer of it is thin, so it read as one more quality border. Since 1.31.1 it is three
+-- ADD layers that pulse together: the ring on the edge, a wider halo out in the gap between the
+-- buttons, and a tint over the icon itself, with a deep and quicker alpha bounce.
 local RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
-local RING_SCALE = 1.8
-local RING_PULSE = 0.8
-local RING_LOW_ALPHA = 0.35
+local FILL_TEXTURE = "Interface\\Buttons\\ButtonHilight-Square"
+local RING_SCALE = 1.8          -- the edge ring (as the mail glow)
+local HALO_SCALE = 2.2          -- the halo: the texture's ring about 4 px outside the edge
+local FILL_ALPHA = 0.45         -- the tint over the icon, at the top of the pulse
+local RING_PULSE = 0.6          -- seconds from bright to dim; it bounces back
+local RING_LOW_ALPHA = 0.15
 local EN_DASH = "\226\128\147"
 
 -- Bound by the main file once the DB is there.
@@ -503,7 +511,7 @@ function Q.Evaluate(id, slotQuest)
         elseif nowQ then
             res = { tier = "now", reason = c.inLog[nowQ] and "a quest in the log uses it" or "starts a quest you can take", show = nowQ }
         elseif not c.done then
-            -- Without a completed-quest API "done" is unknowable: never red; blue only when a
+            -- Without a completed-quest API "done" is unknowable: never red; green only when a
             -- quest using it is later in a chain that is in the log right now.
             if safeOpen then
                 res = { tier = "bank", reason = "later in a chain you are on (no completed-quest API)", show = safeOpen, more = 0 }
@@ -525,20 +533,33 @@ end
 
 local rings = setmetatable({}, { __mode = "k" })
 
+local function ButtonWidth(button)
+    local w = type(button.GetWidth) == "function" and PlainNumber(button:GetWidth()) or nil
+    return (w and w > 0) and w or 37
+end
+
 local function BuildRing(button)
     local create = _G.CreateFrame
     if type(create) ~= "function" then return nil end
-    local w = type(button.GetWidth) == "function" and PlainNumber(button:GetWidth()) or nil
-    w = (w and w > 0) and w or 37
+    local w = ButtonWidth(button)
     local f = create("Frame", nil, button)
-    f:SetSize(w * RING_SCALE, w * RING_SCALE)
+    f:SetSize(w * HALO_SCALE, w * HALO_SCALE)
     f:SetPoint("CENTER", button, "CENTER", 0, 0)
     f:SetFrameLevel((type(button.GetFrameLevel) == "function" and PlainNumber(button:GetFrameLevel()) or 0) + 3)
-    local tex = f:CreateTexture(nil, "OVERLAY")
-    tex:SetAllPoints(f)
-    tex:SetTexture(RING_TEXTURE)
-    tex:SetBlendMode("ADD")
-    f.tex = tex
+    local function Layer(file, size, alpha, sub)
+        local tex = f:CreateTexture(nil, "OVERLAY", nil, sub)
+        tex:SetPoint("CENTER", f, "CENTER", 0, 0)
+        tex:SetSize(size, size)
+        tex:SetTexture(file)
+        tex:SetBlendMode("ADD")
+        if alpha < 1 then tex:SetAlpha(alpha) end
+        return tex
+    end
+    f.halo = Layer(RING_TEXTURE, w * HALO_SCALE, 1, 0)
+    f.ring = Layer(RING_TEXTURE, w * RING_SCALE, 1, 1)
+    f.fill = Layer(FILL_TEXTURE, w, FILL_ALPHA, 2)
+    f.layers = { f.halo, f.ring, f.fill }
+    f.owner = button
     local ag = f:CreateAnimationGroup()
     ag:SetLooping("BOUNCE")
     local a = ag:CreateAnimation("Alpha")
@@ -552,7 +573,7 @@ local function BuildRing(button)
     return f
 end
 
--- color: "red", "blue" or nil (off).
+-- color: "red", "green" or nil (off).
 function Q.SetRing(button, color)
     local f = rings[button]
     if color then
@@ -563,8 +584,8 @@ function Q.SetRing(button, color)
             if not f then return end
         end
         if Q.Blocked(f) then return end
-        local rgb = color == "red" and Q.RED or Q.BLUE
-        f.tex:SetVertexColor(rgb[1], rgb[2], rgb[3])
+        local rgb = color == "red" and Q.RED or Q.GREEN
+        for _, tex in ipairs(f.layers) do tex:SetVertexColor(rgb[1], rgb[2], rgb[3]) end
         f:SetAlpha(1)
         f:Show()
         f.pulse:Play()
@@ -580,6 +601,10 @@ end
 function Q.RingColor(button)
     local f = rings[button]
     return f and f.color or nil
+end
+
+function Q.RingFrame(button)
+    return rings[button]
 end
 
 local function SlotQuestInfo(bag, slot)
@@ -607,10 +632,12 @@ function Q.Update(button, bag, slot)
         local id = info and PlainNumber(info.itemID)
         if id then
             local res = Q.Evaluate(id, SlotQuestInfo(bag, slot))
-            if res.tier == "destroy" then color = "red" elseif res.tier == "bank" then color = "blue" end
+            if res.tier == "destroy" then color = "red" elseif res.tier == "bank" then color = "green" end
         end
     end
     Q.SetRing(button, color)
+    local f = rings[button]
+    if f then f.bag, f.slot = bag, slot end
 end
 
 -- ---- the tooltip line ----------------------------------------------------------
@@ -635,7 +662,7 @@ function Q.TooltipLine(res)
     elseif res.tier == "bank" and lib then
         local text = "Quest item: keep in bank " .. EN_DASH .. " " .. QuestName(lib, ctx, res.show)
         if (res.more or 0) > 0 then text = text .. ", +" .. res.more .. " more" end
-        return text, Q.BLUE
+        return text, Q.GREEN
     elseif res.tier == "now" and lib then
         return "Quest item: needed now " .. EN_DASH .. " " .. QuestName(lib, ctx, res.show), Q.YELLOW
     end
@@ -683,8 +710,51 @@ end
 
 -- ---- /gbf questdebug -------------------------------------------------------------
 
-local TIER_TEXT = { destroy = "RED (destroy)", bank = "BLUE (bank)", now = "needed now (no ring)",
+local TIER_TEXT = { destroy = "RED (destroy)", bank = "GREEN (bank)", now = "needed now (no ring)",
                     unknown = "unknown (no ring)", pending = "pending (no ring)", none = "not a quest item" }
+
+local function Yes(v) return v and "yes" or "NO" end
+
+local function Call(obj, method)
+    local f = type(obj) == "table" and obj[method]
+    if type(f) ~= "function" then return nil end
+    local ok, v = pcall(f, obj)
+    if ok then return Plain(v) end
+    return nil
+end
+
+local function FrameName(frame)
+    local name = Call(frame, "GetName")
+    if type(name) == "string" and name ~= "" then return name end
+    local parent = Call(frame, "GetParent")
+    name = Call(parent, "GetName")
+    if type(name) == "string" and name ~= "" then return "an unnamed button in " .. name end
+    return "an unnamed button"
+end
+
+-- The ring on the button showing bag/slot, as one line: whether it is up and where.
+-- Called for the red and green tiers only.
+function Q.RingDebugLine(bag, slot)
+    -- More than one button can show a slot (the Combined Backpack and a separate bag frame):
+    -- prefer a ring that is on and visible, then one that is on, then any.
+    local f, best = nil, -1
+    for _, r in pairs(rings) do
+        if r.bag == bag and r.slot == slot then
+            local score = (r.color and 2 or 0) + (Call(r, "IsVisible") and 1 or 0)
+            if score > best then f, best = r, score end
+        end
+    end
+    if not f then return "    ring: NO RING FRAME on this slot (open the bags; none is created in combat)" end
+    local button = f.owner
+    local alpha = PlainNumber(Call(f, "GetAlpha"))
+    local level, buttonLevel = PlainNumber(Call(f, "GetFrameLevel")), PlainNumber(Call(button, "GetFrameLevel"))
+    local playing = Call(f.pulse, "IsPlaying")
+    return string.format("    ring: %s on %s - shown %s, visible %s, alpha %s, level %s (button %s, button visible %s), pulse %s, size %.0f (button %.0f)",
+        f.color and string.upper(f.color) or "off", FrameName(button), Yes(Call(f, "IsShown")), Yes(Call(f, "IsVisible")),
+        alpha and string.format("%.2f", alpha) or "?", tostring(level), tostring(buttonLevel), Yes(Call(button, "IsVisible")),
+        playing == nil and "?" or (playing and "playing" or "STOPPED"),
+        PlainNumber(Call(f, "GetWidth")) or 0, ButtonWidth(button))
+end
 
 function Q.DebugLines()
     local out = {}
@@ -700,7 +770,7 @@ function Q.DebugLines()
         add("LibQuestieDB: MISSING - the feature does nothing without QuestieDB")
     end
     local _, doneAPI = Q.CompletionAPI()
-    add("completed-quest API: " .. doneAPI .. (doneAPI == "none" and " (never red; blue only later in a chain you are on)" or ""))
+    add("completed-quest API: " .. doneAPI .. (doneAPI == "none" and " (never red; green only later in a chain you are on)" or ""))
     local c = lib and Q.Context(lib)
     if c then
         local n = 0
@@ -740,6 +810,7 @@ function Q.DebugLines()
                     end
                     if #parts > 0 then add("    quests: " .. table.concat(parts, "; ")) end
                 end
+                if res.tier == "destroy" or res.tier == "bank" then add(Q.RingDebugLine(bag, slot)) end
             end
         end
     end

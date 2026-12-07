@@ -9,7 +9,7 @@ Part of the **Gaar…Forever** suite — [see all addons](https://www.curseforge
 A small standalone addon for the WoW Forever client (`_classic_beta_`, interface 16001). It
 improves Blizzard's own **Combined Backpack** (`ContainerFrameCombinedBags`) and, since 1.7,
 shows how many of an item and how much gold your other characters on the same realm have.
-Since 1.31 quest items get a red (destroy) or blue (bank) ring when the optional QuestieDB library is installed. Since 1.9 you can lock items so a merchant can never get them, since 1.11 they cannot be mailed either, and since 1.12 they cannot be destroyed, auctioned or traded. It needs GaarForever, the family hub, and no other addon or library.
+Since 1.31 quest items get a red (destroy) or green (bank; blue up to 1.31.0) ring when the optional QuestieDB library is installed. Since 1.9 you can lock items so a merchant can never get them, since 1.11 they cannot be mailed either, and since 1.12 they cannot be destroyed, auctioned or traded. It needs GaarForever, the family hub, and no other addon or library.
 
 ## Right-click menu
 
@@ -262,7 +262,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   - **Red pulsing ring = can be destroyed:** every quest that uses the item is completed by this character,
     or can never be taken by it (its `requiredRaces` / `requiredClasses` leave your race or class out, or
     it is `exclusiveTo` a quest you have completed).
-  - **Blue pulsing ring = put it in the bank:** at least one quest that uses it is not completed and not in
+  - **Green pulsing ring = put it in the bank** (blue up to 1.31.0): at least one quest that uses it is not completed and not in
     your quest log (not started yet, or later in a chain).
   - **No ring: needed now** (an objective of a quest in your log, or it starts a quest you can still take;
     Blizzard's own yellow quest border stays as it is) or **unknown** (the item is not in QuestieDB,
@@ -277,16 +277,23 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   and item starters. The index is built only for the quest items it has seen (bags, bank, a tooltip),
   200 quests per frame on `C_Timer` (a few dozen frames for the whole database), and kept for the
   session; until an item is indexed it has no ring. Completed quests: `C_QuestLog.IsQuestFlaggedCompleted`,
-  else `IsQuestFlaggedCompleted`, else `GetQuestsCompleted`; with none of them nothing turns red, and blue
+  else `IsQuestFlaggedCompleted`, else `GetQuestsCompleted`; with none of them nothing turns red, and green
   is only shown when a quest's prerequisite is in your log right now. "Needed now" also holds when an
   objective line in your log names the item, whatever QuestieDB says. The rings are redrawn on
   `QUEST_LOG_UPDATE`, `QUEST_TURNED_IN`, `QUEST_ACCEPTED`, `QUEST_REMOVED`, `BAG_UPDATE_DELAYED`,
   `PLAYERBANKSLOTS_CHANGED` and `BANKFRAME_OPENED` (coalesced over 0.5 s), with the other per-slot labels.
-  The ring is the mail glow's ring in red or blue, in a frame of its own; it is not created in combat.
+  Since 1.31.1 the ring is a pulsing glow that cannot be taken for a quality border: three additive
+  layers that pulse together (alpha 1 to 0.15 and back, 0.6 s each way) - the ring on the button's edge,
+  a wider halo about 4 px out in the gap between the buttons, and a tint over the icon itself. Up to
+  1.31.0 it was only the mail glow's thin edge ring, which sat exactly where the item-quality border and
+  Blizzard's quest border are and was easily missed. It lives in a frame of its own and is not created
+  in combat.
   `/gbf questdebug` lists every quest item in the bags (and the bank while it is open) with its verdict,
   the quests behind it and their state (done / log / never: race, class, exclusive / open), whether
   QuestieDB and its contract were found, which completed-quest and quest-log API is used, and how far
-  the index is.
+  the index is. Since 1.31.1 each red or green item also gets a `ring:` line: the button it sits on,
+  whether the ring frame is shown and visible, its alpha, its frame level against the button's,
+  whether the pulse is playing, and its size against the button's.
 - **The sort direction is left alone.** The addon never calls `C_Container.SetSortBagsRightToLeft`
   and does not read it either. Version 1.2 could switch it; if you changed it there and want
   Forever's default back, run `/run C_Container.SetSortBagsRightToLeft(true)` once.
@@ -309,8 +316,8 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
 | `/gbf locked` | List the locked items as links |
 | `/gbf unlockall`, `/gbf unlockall yes` | Unlock every locked item; the plain form only says how many and asks for `yes` |
 | `/gbf mailglow`, `/gbf mailglow on`, `/gbf mailglow off` | Toggle or set the cyan ring on bag items attached to the outgoing mail (on by default) |
-| `/gbf questitems`, `/gbf questitems on`, `/gbf questitems off` | (since 1.31.0) Toggle or set the quest-item rings and tooltip line: red = destroy, blue = bank (on by default; needs QuestieDB) |
-| `/gbf questdebug` | (since 1.31.0) Every quest item in the bags (and the bank while open): verdict, quests behind it, and the QuestieDB / completed-quest / quest-log APIs found |
+| `/gbf questitems`, `/gbf questitems on`, `/gbf questitems off` | (since 1.31.0) Toggle or set the quest-item rings and tooltip line: red = destroy, green = bank (on by default; needs QuestieDB) |
+| `/gbf questdebug` | (since 1.31.0) Every quest item in the bags (and the bank while open): verdict, quests behind it, and the QuestieDB / completed-quest / quest-log APIs found; since 1.31.1 a `ring:` line per red / green item (shown, visible, alpha, frame level, pulse) |
 | `/gbf forget <name>` | Remove a character from this realm's counts and gold (not the one you are playing). Say what was removed |
 | `/gbf side`, `/gbf side left`, `/gbf side right` | (since 1.25.0) Toggle or set the side of the item the price labels sit on (default left) |
 | `/gbf highest`, `/gbf highest on`, `/gbf highest off` | (since 1.24.0) Toggle or set showing only the higher of the vendor and auction price (default on) |

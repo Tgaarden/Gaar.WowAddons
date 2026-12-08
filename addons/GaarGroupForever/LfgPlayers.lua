@@ -217,12 +217,68 @@ function P.LevelAuto()
     return not (M.cdb and M.cdb.lfgLevelAuto == false)
 end
 
+-- The default level range of your own listing's instance(s): lo, hi, names or nil. Per activity the
+-- suggested range (minLevelSuggestion/maxLevelSuggestion) when > 0, else minLevel/maxLevel; several
+-- activities give the union. Reads GetActivityInfoTable, or GetActivityInfo when the table API is missing.
+local function activityLevels(lfg, id)
+    local info = M.Q(lfg.GetActivityInfoTable, id)
+    if type(info) == "table" then
+        local a, b = plainNum(info.minLevelSuggestion), plainNum(info.maxLevelSuggestion)
+        if not (a and a > 0 and b and b > 0) then a, b = plainNum(info.minLevel), plainNum(info.maxLevel) end
+        return a, b, plainStr(info.fullName) or plainStr(info.shortName)
+    end
+    if type(lfg.GetActivityInfo) == "function" then
+        local ok, name, _, _, _, minL, maxL = pcall(lfg.GetActivityInfo, id)
+        if ok then return plainNum(minL), plainNum(maxL), plainStr(name) end
+    end
+end
+
+function P.InstanceRange()
+    local lfg = _G.C_LFGList
+    if type(lfg) ~= "table" or not M.Q(lfg.HasActiveEntryInfo) then return nil end
+    local info = M.Q(lfg.GetActiveEntryInfo)
+    if type(info) ~= "table" then return nil end
+    local ids = plain(info.activityIDs)
+    local list = {}
+    if type(ids) == "table" then for _, id in ipairs(ids) do list[#list + 1] = plainNum(id) end end
+    local single = plainNum(info.activityID)
+    if #list == 0 and single then list[1] = single end
+    local lo, hi, names = nil, nil, {}
+    for _, id in ipairs(list) do
+        if id and id ~= 0 then
+            local a, b, name = activityLevels(lfg, id)
+            if a and b and a > 0 and b > 0 then
+                if a > b then a, b = b, a end
+                lo = (not lo or a < lo) and a or lo
+                hi = (not hi or b > hi) and b or hi
+                if name then names[#names + 1] = name end
+            end
+        end
+    end
+    if not lo then return nil end
+    return clampLevel(lo), clampLevel(hi), table.concat(names, ", ")
+end
+
+-- The auto range and where it comes from: lo, hi, source text.
+function P.AutoRange()
+    local lo, hi, name = P.InstanceRange()
+    if lo then return lo, hi, (name ~= "" and name or "your listing") end
+    local me = P.MyLevel()
+    return me - P.LEVEL_SPAN, me + P.LEVEL_SPAN, nil
+end
+
+function P.AutoSource()
+    local lo, hi, src = P.AutoRange()
+    lo, hi = clampLevel(lo), clampLevel(hi)
+    if src then return "Auto: " .. src .. " " .. lo .. "-" .. hi end
+    return "Auto: your level \194\177" .. P.LEVEL_SPAN
+end
+
 -- min, max (inclusive, clamped to 1..max level, min <= max).
 function P.LevelRange()
     local lo, hi
     if P.LevelAuto() or not M.cdb then
-        local me = P.MyLevel()
-        lo, hi = me - P.LEVEL_SPAN, me + P.LEVEL_SPAN
+        lo, hi = P.AutoRange()
     else
         lo = tonumber(M.cdb.lfgLevelMin) or 1
         hi = tonumber(M.cdb.lfgLevelMax) or P.MaxLevel()
@@ -1031,7 +1087,7 @@ function P.Create()
     dash:SetText("-")
     f.maxBox = levelBox(f, function(n) P.SetLevelRange(nil, n) end)
     f.maxBox:SetPoint("LEFT", dash, "RIGHT", 6, 0)
-    f.autoCheck = checkButton(f, "Auto (my level \194\177" .. P.LEVEL_SPAN .. ")", function(on) P.SetLevelAuto(on) end)
+    f.autoCheck = checkButton(f, P.AutoSource(), function(on) P.SetLevelAuto(on) end)
     f.autoCheck:SetPoint("LEFT", f.maxBox, "RIGHT", 4, 0)
 
     -- Row B: classes
@@ -1150,6 +1206,7 @@ function P.Paint()
         pcall(box.SetTextColor, box, auto and 0.6 or 1, auto and 0.6 or 1, auto and 0.6 or 1)
     end
     f.autoCheck:SetChecked(auto)
+    f.autoCheck.label:SetText(P.AutoSource())
     f.activityCheck:SetChecked(P.SameActivity())
     f.activityNote:SetText(P.ActivityNote())
     f.count:SetText(P.HeaderText())
@@ -1303,7 +1360,7 @@ function P.DebugLines()
         "shown " .. s.shown .. ", hidden " .. s.hidden .. " - hidden by (a player can fail several): role " .. s.by.role
             .. ", level " .. s.by.level .. ", class " .. s.by.class .. ", activity " .. s.by.activity,
         "roles: " .. table.concat(roles, ", ") .. DOT .. "level " .. ctx.lo .. "-" .. ctx.hi
-            .. (P.LevelAuto() and (" (auto, you are " .. ctx.me .. ")") or " (manual)")
+            .. (P.LevelAuto() and (" (" .. P.AutoSource() .. "; you are " .. ctx.me .. ")") or " (manual)")
             .. DOT .. "classes off: " .. (#off > 0 and table.concat(off, ", ") or "none"),
         "same activity: " .. (not P.SameActivity() and "off" or (ctx.own and "on" or "on but inactive (no listing of your own)")),
         "refresh mode: " .. P.ModeText() .. " - why: " .. (P.SEARCH_RESTRICTED and P.SEARCH_WHY or "SEARCH_RESTRICTED = false"),

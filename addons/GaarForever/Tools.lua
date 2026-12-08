@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.177"] = "notes for GaarGroupForever 1.8.3: the Players window Auto level range follows the instance of your own listing (suggested range, union for several), else your level +-3; the source is shown next to the boxes",
         ["3.2.176"] = "notes for GaarGroupForever 1.8.2: fix the Players window class filter missing Druid on Classic-era clients (class list no longer cut at GetNumClasses)",
         ["3.2.175"] = "notes for GaarGroupForever 1.8.1: the Players window now docks to the right of the group finder's side tabs instead of overlapping them",
         ["3.2.174"] = "notes for GaarGroupForever 1.8.0: a Players window next to the group finder lists only the solo players (filters: role, level range, class, same activity as your listing; Whisper / Invite; a refresh reminder that lights up the Refresh button); Blizzard's own group finder list is no longer changed",

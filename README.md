@@ -553,6 +553,27 @@ Bump `## Version` in both TOCs and merge first; the tag must match the TOC versi
 - **Settings bridges** (removed in hub 3.2.91): the zips used to carry the old `Better...Forever`
   folder next to each new one. They are gone; each zip holds only its own `Gaar...Forever/` folder.
 
+## Gaar Forever Suite
+
+`GaarForeverSuite` is ONE zip with every Gaar Forever addon (the `GaarForever` hub plus all
+`Gaar*Forever` addons that have a CurseForge project), so everything installs in one download.
+Folders are exactly the same as in the individual zips, so SavedVariables are untouched. Install
+either the Suite OR the individual addons, not both.
+
+- Build locally: `tools/build-suite.sh [-o outdir] [-n notes-file]` (default `dist-suite/`, gitignored).
+  It prints the included addons and versions. The set is automatic: addon folder + same-named TOC
+  with `## Version` + a non-null id in `tools/curseforge-projects.json`. GaarVanguard (own rolling
+  release), GaarProbe and legacy folders are not included. Packaging is shared with the individual
+  releases via `tools/lib-package.sh`.
+- The suite has its own version in `tools/suite/VERSION`. Bump it when you want a new suite release
+  (the zip always contains the addon versions on `main` at that tag).
+- Release: `tools/release.sh GaarForeverSuite` pushes tag `GaarForeverSuite-v<version>`;
+  `.github/workflows/release-suite.yml` builds the zip, makes the GitHub Release and uploads to
+  CurseForge. The suite has no CurseForge relations.
+- One-time setup: create the CurseForge project "Gaar Forever Suite" and put its id in
+  `tools/curseforge-projects.json` as `"GaarForeverSuite"`. While it is `null`, CurseForge is skipped
+  and only the GitHub Release is made.
+
 ## Support
 
 If you enjoy these addons, you can [buy me a coffee](https://buymeacoffee.com/tgaarden) ☕

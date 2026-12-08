@@ -267,9 +267,11 @@ function P.Classes()
     local have
     local n = plainNum(M.Q(_G.GetNumClasses))
     local getInfo = _G.GetClassInfo
-    if n and n > 0 and type(getInfo) == "function" then
+    if type(getInfo) == "function" then
+        -- Classic-era clients: GetNumClasses() counts the classes (9) but Druid is classID 11, so a
+        -- 1..n loop misses it. Scan past the count and skip the gaps (1.8.2).
         have = {}
-        for i = 1, n do
+        for i = 1, math.max(n or 0, 13) do
             local ok, _, file = pcall(getInfo, i)
             if ok and type(file) == "string" and not IsSecret(file) then have[file] = true end
         end

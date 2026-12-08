@@ -233,6 +233,22 @@ eq(P.LevelAuto(), true, "/ggf players level auto")
 -- ---- 6. classes ----
 local cl = table.concat(P.Classes(), ",")
 eq(cl, "WARRIOR,PALADIN,HUNTER,ROGUE,PRIEST,SHAMAN,MAGE,WARLOCK,DRUID", "classes: sort order, only those the client names")
+-- Classic-era: GetNumClasses()=9 but Druid is classID 11 (gaps at 10) -> Druid must still be listed
+do
+    local ids11 = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", false, false, "DRUID" }
+    G.GetNumClasses = function() return 9 end
+    G.GetClassInfo = function(i) local f = ids11[i]; if f then return f, f, i end end
+    P.classList = nil
+    eq(table.concat(P.Classes(), ","), cl, "classes: Druid (classID 11) present although GetNumClasses()=9")
+    G.GetNumClasses, G.GetClassInfo = nil, nil
+    P.classList = nil
+end
+ok(P.ClassOn("DRUID"), "a class with no saved key is on")
+ok(P.ClassOn("NOSUCHCLASS"), "an unknown class is on")
+do
+    local ctx = P.Context()
+    eq(P.Check({ classFile = "NOSUCHCLASS" }, ctx), nil, "unknown class token is never hidden")
+end
 P.ToggleClass("MAGE")
 eq(G.GaarGroupForeverDB.lfgClassesOff, "MAGE", "class off saved")
 P.Build()

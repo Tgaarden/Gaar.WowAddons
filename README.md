@@ -570,9 +570,9 @@ either the Suite OR the individual addons, not both.
 - Release: `tools/release.sh GaarForeverSuite` pushes tag `GaarForeverSuite-v<version>`;
   `.github/workflows/release-suite.yml` builds the zip, makes the GitHub Release and uploads to
   CurseForge. The suite has no CurseForge relations.
-- One-time setup: create the CurseForge project "Gaar Forever Suite" and put its id in
-  `tools/curseforge-projects.json` as `"GaarForeverSuite"`. While it is `null`, CurseForge is skipped
-  and only the GitHub Release is made.
+- CurseForge project: "Gaar Forever Suite" exists (id 1860736, https://www.curseforge.com/wow/addons/gaarforeversuite),
+  set as `"GaarForeverSuite"` in `tools/curseforge-projects.json`. If the id is ever `null`, CurseForge is
+  skipped and only the GitHub Release is made.
 
 ## Support
 

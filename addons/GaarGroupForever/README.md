@@ -89,31 +89,41 @@ aggro (is tanking) gets a gold tint and the main-tank shield icon. The header na
 - **Option** `threat` (on by default): right-click menu / hub **Threat bars (group, attackable
   target)**, or `/ggf threat on|off|toggle`.
 
-## Group finder role filter (1.7.0)
+## Players window next to the group finder (1.8.0)
 
-When you have a listing of your own in the group finder (the **Your Listing** row in the Browse tab),
-the players under the **Players** header can be filtered by role.
+Blizzard's group finder lists **Groups** above **Players**, so with many groups you had to scroll down
+after every refresh. Since 1.8.0 a separate **Players** window lists only the solo players of the
+current search. Blizzard's own window is left exactly as Blizzard made it (the 1.7 header toggles,
+"N hidden" and list editing are gone).
 
-- **Toggles**: three small role icons (Tank, Healer, DPS, Blizzard's group finder role icons) at the
-  right end of the Players header, just left of its **−**. Click one to hide or show that role; an
-  off role is greyed out. Each icon has a tooltip. All three are on by default.
-- **Matching**: a player is shown while **any** of the roles they list is on, so a Tank/Healer stays
-  while Healer is on. Players who list no role are always shown. All three on = the list is not
-  touched at all.
-- **Last role**: the last role that is on cannot be switched off (the list is never emptied by
-  mistake); `/ggf lfg all` switches all three on again.
-- **Count**: `N hidden` next to the icons (also players scrolled out of view).
-- **Scope**: only solo players under the Players header, only while you have a listing. Your own row
-  and the **Groups** list are never filtered.
-- **Saved** account-wide in `GaarGroupForeverDB` (`lfgTank`, `lfgHealer`, `lfgDps`).
-- **How** (since 1.7.1): a hidden player is **removed** from the list, so it closes up and the scroll
-  range shrinks; there is no empty slot to scroll past. Switching a role back on (or `/ggf lfg all`)
-  rebuilds the list at once, which clears the selection the way Blizzard's own refresh does. The card
-  you have selected is never removed, so **Send Message** and **Group Invite** always target a player
-  you can see. A role the game keeps secret is never compared: that player is shown.
-- **Fallback**: if the list cannot be edited on your client, hidden cards are faded out (alpha 0, no
-  mouse) instead and leave an empty slot, as in 1.7.0. `/ggf lfg` and `/ggf status` show the mode
-  (`removed` or `faded`) and how many players were removed.
+- **Follows the group finder**: opens when the group finder opens, closes when it closes, docked to
+  its right side. Drag it to move it (the offset is remembered); **Reset the Players window position**
+  in the menu or `/ggf players reset` docks it again. `/ggf players off` (or the menu checkbox **Players
+  window with the group finder**) stops it from following; `/ggf players` shows or hides it by hand.
+- **List**: solo players only (no groups, not your own listing, no delisted ones), closest level to
+  yours first, then by name. Each row: class icon, name in class colour, level (difficulty colour),
+  role icons, zone, activity and comment. Hover for a tooltip with everything (zone, roles, playstyle,
+  comment, all activities, those matching yours first).
+- **Filters** (header: `N shown / M hidden`):
+  - **Roles** Tank / Healer / DPS: a player is shown while any of their roles is on; players listing
+    no role are always shown; the last role that is on cannot be switched off.
+  - **Level**: min and max boxes; **Auto** (on by default) = your level -3 to +3, clamped to 1..max
+    level. Typing a number switches Auto off.
+  - **Class**: one icon per class of the client; click to hide or show a class.
+  - **Same activity as my listing**: only players who listed one of your listing's activities. With no
+    listing of your own it is inactive and says so.
+- **Whisper / Invite**: click a row to select it, then **Whisper** or **Invite**; right-click a row
+  whispers at once.
+- **Refresh**: the **Refresh** button runs the same search as the group finder's own Refresh (its
+  category and activities). The **Auto** button sets a reminder: Off, 15, 30, 60 or 120 s. The game only
+  allows a group finder search from a click (`C_LFGList.Search` is a restricted call), so the addon never
+  searches by itself: the button counts down (`Refresh (12s)`) and then pulses as `Refresh (due)`. Not in
+  combat. The list also updates by itself whenever new results arrive (also from Blizzard's own
+  Refresh).
+- **Saved**: roles (`lfgTank`, `lfgHealer`, `lfgDps`, the same keys as the 1.7 filter, so your choices
+  carry over), classes, same activity, follow, reminder and position account-wide in
+  `GaarGroupForeverDB`; the level range per character in `GaarGroupForeverCharDB`.
+- `/ggf players debug` prints how many players each filter hides, the refresh mode and why.
 
 ## Commands
 
@@ -133,8 +143,10 @@ the players under the **Players** header can be filtered by role.
 | `/ggf marks on\|off\|collapse\|expand\|clear` | the raid-marker row; `clear` removes the marks it can reach |
 | `/ggf log` / `log clear` | the last 20 dungeon runs / empty the log |
 | `/ggf threat on\|off\|toggle` | the threat bars at the bottom; `/ggf threat` alone prints their status |
-| `/ggf lfg tank\|healer\|dps [on\|off]` / `lfg all` | the group finder role filter (no on/off = toggle); `/ggf lfg` alone prints its state |
-| `/ggf status` | settings, group state, which countdown path is used, the threat bars' state (plain or secret values), the group finder role filter (viewer frame found, players filtered), and the last 5 actions the game blocked for this addon this session (if any) |
+| `/ggf players` | show or hide the Players window; `on` / `off` = open it with the group finder; `reset` = dock it again; `debug` = counts per filter and the refresh mode |
+| `/ggf players tank\|healer\|dps [on\|off]` / `players all` | role filter (no on/off = toggle); `all` switches every role and class on. `/ggf lfg ...` still works as an alias |
+| `/ggf players level auto\|<min> <max>` / `activity on\|off` / `interval off\|15\|30\|60\|120` | level range, same activity, refresh reminder |
+| `/ggf status` | settings, group state, which countdown path is used, the threat bars' state (plain or secret values), the Players window (shown, following the group finder, reminder), and the last 5 actions the game blocked for this addon this session (if any) |
 
 ## With GaarForever (required)
 
@@ -189,11 +201,10 @@ ends. Only players running this addon see the CC marker.
 
 ## How it is built
 
-Plain (non-secure) buttons; none of the calls used is protected, and no Blizzard frame is touched, except
-that the role filter removes filtered player nodes from the group finder list's DataProvider after
-`hooksecurefunc(LFGBrowseFrame, "UpdateResults")` (and calls `LFGBrowseFrame:UpdateResults()` to bring
-removed players back), falling back to fading cards (`SetAlpha` / `EnableMouse` after
-`hooksecurefunc("LFGBrowseSearchEntry_Update")`) if the list cannot be edited.
+Plain (non-secure) buttons; none of the calls used is protected (the one restricted call, `C_LFGList.Search`,
+only runs from a click on the Players window's Refresh), and no Blizzard frame is changed: the Players window only
+hooks `LFGParentFrame`'s `OnShow` / `OnHide` (`HookScript`) to follow the group finder, anchors itself
+to its right side and reads `C_LFGList`; it never writes a field on, or edits the list of, a Blizzard frame.
 Every handler runs in `pcall`, every client API is checked with `type(...) == "function"` first, and
 a secret value is never compared: it is treated as no value. The modes are a table (`Modes`) with a
 hook per mode (`ModeHooks`); the role modules (`Roles.lua`, `Tank.lua`, `Healer.lua`, `Dps.lua`) use it, plus the

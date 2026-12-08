@@ -305,10 +305,28 @@ eq(P.IsShown(), true, "follow on while the group finder is open: shown")
 P.frame.GetLeft = function() return 810 end
 P.frame.GetTop = function() return 690 end
 P.SaveOffset()
-eq(G.GaarGroupForeverDB.playersX, 10, "drag offset x saved")
+eq(G.GaarGroupForeverDB.playersX, 10 - 52, "drag offset x saved (relative to the dock point: fallback 48 + gap 4)")
 eq(G.GaarGroupForeverDB.playersY, -10, "drag offset y saved")
 M.OnSlash("players reset")
 eq(G.GaarGroupForeverDB.playersX, 0, "reset offset")
+-- dock point: past the group finder's side tabs
+eq(P.DockExtra(parent), 52, "no side tabs found: fallback 48 + gap 4")
+local function tabAt(r) return { GetRight = function() return r end } end
+local withTabs = { GetRight = function() return 800 end,
+    ListingTab = tabAt(836), BrowsingTab = tabAt(836), WhoListingTab = tabAt(838) }
+eq(P.DockExtra(withTabs), 42, "rightmost side tab right edge (838) + gap 4, relative to the right edge (800)")
+local secretTabs = { GetRight = function() return 800 end, ListingTab = { GetRight = function() return SECRET end } }
+eq(P.DockExtra(secretTabs), 52, "secret tab edge: fallback")
+eq(P.dockX, 52, "Place docks 52 px right of the group finder (fallback)")
+-- a saved offset from the 1.8.0 dock is reset once
+G.GaarGroupForeverDB.playersX, G.GaarGroupForeverDB.playersY, G.GaarGroupForeverDB.playersDock = 7, -3, nil
+P.Place()
+eq(G.GaarGroupForeverDB.playersX, 0, "1.8.0 offset reset to the new default dock")
+eq(G.GaarGroupForeverDB.playersDock, P.DOCK_VERSION, "dock version stored")
+G.GaarGroupForeverDB.playersX = 5
+P.Place()
+eq(G.GaarGroupForeverDB.playersX, 5, "a new-dock offset is kept")
+G.GaarGroupForeverDB.playersX = 0
 
 -- ---- 10. rows, select, whisper, invite ----
 P.Paint()

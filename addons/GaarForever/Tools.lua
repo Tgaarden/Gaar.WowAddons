@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.175"] = "notes for GaarGroupForever 1.8.1: the Players window now docks to the right of the group finder's side tabs instead of overlapping them",
         ["3.2.174"] = "notes for GaarGroupForever 1.8.0: a Players window next to the group finder lists only the solo players (filters: role, level range, class, same activity as your listing; Whisper / Invite; a refresh reminder that lights up the Refresh button); Blizzard's own group finder list is no longer changed",
         ["3.2.173"] = "notes for GaarBagsForever 1.33.0: items in an Equipment Manager set are auto-locked (virtual lock) while they are in a set; option Auto-lock gear-set items, /gbf gearlock on|off",
         ["3.2.172"] = "notes for GaarBagsForever 1.32.3: gear-set marker is now a crisp solid dark-orange border (like the item quality border), no glow",
@@ -339,6 +340,7 @@ local CHANGES = {
         ["1.3.0"] = "Shaman support (imbue, Lightning Shield, reagents, dispel)",
     },
     GaarGroupForever = {
+        ["1.8.1"] = "Players window moved right so it no longer overlaps the group finder's side tabs (docked just past the rightmost tab; a position saved with 1.8.0 is reset once; /ggf players reset uses the new dock)",
         ["1.8.0"] = "Players window: opens and closes with the group finder, docked to its right side (drag to move, Reset in the menu); lists only the solo players of the current search, closest level first. Filters: Tank/Healer/DPS, level range (auto = your level +-3, or your own min/max), class icons, same activity as your listing; 'N shown / M hidden'. Click selects, Whisper / Invite buttons, right-click whispers, tooltip with zone, roles, comment and activities. Refresh button + reminder (Off, 15, 30, 60, 120 s): the game only allows a search from a click, so when it is due the button pulses instead of searching by itself. Blizzard's group finder list is untouched again (the 1.7 header toggles and list editing are gone; the role choices carry over). /ggf players [on|off|debug|reset|...]",
         ["1.7.1"] = "Group finder role filter: filtered players are removed from the list instead of faded, so it closes up and the scroll range shrinks (no empty slots). Switching a role back on (or /ggf lfg all) brings them back at once; the selected player is never removed. If the list cannot be edited the filter falls back to fading; /ggf lfg shows the mode and how many were removed",
         ["1.7.0"] = "Group finder role filter: Tank, Healer and DPS toggles at the right end of the Players header under your own listing (left of the -). A player is shown while any of their roles is on; players listing no role are always shown; the last role cannot be switched off. 'N hidden' next to the icons. Hidden cards are faded out (not removed), so Group Invite and Send Message keep working. Saved; /ggf lfg tank|healer|dps [on|off], /ggf lfg all; /ggf status shows the viewer and how many are filtered",

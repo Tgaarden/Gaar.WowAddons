@@ -41,7 +41,7 @@
 
   Settings: GaarGroupForeverDB (account): lfgTank / lfgHealer / lfgDps (the same keys the 1.7 role
   filter used, so they carry over), lfgClassesOff ("WARRIOR,MAGE"), lfgSameActivity, playersFollow,
-  playersInterval, playersX / playersY (offset from the group finder's top-right corner).
+  playersInterval, playersX / playersY (offset from the dock point past the group finder's side tabs, 1.8.1), playersDock.
   GaarGroupForeverCharDB (per character): lfgLevelAuto, lfgLevelMin, lfgLevelMax.
 ]]
 
@@ -777,13 +777,52 @@ function P.ParentFrame()
     end
 end
 
+-- The group finder's side tabs (ListingTab / BrowsingTab / WhoListingTab, parentKeys in
+-- Blizzard_LFGVanilla_ParentFrame.xml) stick out of LFGParentFrame's right edge. Dock past them (1.8.1).
+P.DOCK_GAP = 4
+P.DOCK_FALLBACK = 48 -- extra x beyond the right edge when the tabs cannot be measured
+P.TAB_KEYS = { "ListingTab", "BrowsingTab", "WhoListingTab" }
+P.DOCK_VERSION = 2   -- bump: saved offsets from an older dock are reset once
+
+-- x offset (in the group finder's scale) from its right edge to just past the side tabs. Read-only.
+function P.DockExtra(anchor)
+    local okR, pr = pcall(function() return anchor:GetRight() end)
+    pr = okR and plainNum(pr) or nil
+    local right
+    if pr then
+        for _, key in ipairs(P.TAB_KEYS) do
+            local tab = anchor[key]
+            if type(tab) == "table" and type(tab.GetRight) == "function" then
+                local ok, r = pcall(tab.GetRight, tab)
+                r = ok and plainNum(r) or nil
+                if r and (not right or r > right) then right = r end
+            end
+        end
+    end
+    local extra = right and right - pr or 0
+    if extra < 1 then extra = P.DOCK_FALLBACK end
+    return extra + P.DOCK_GAP
+end
+
+local function scaleRatio(anchor, f)
+    local ok, as, s = pcall(function() return anchor:GetEffectiveScale(), f:GetEffectiveScale() end)
+    as, s = ok and plainNum(as), ok and plainNum(s)
+    if not as or not s or s == 0 then return 1 end
+    return as / s
+end
+
 function P.Place()
     local f = P.frame
     if not f then return end
     f:ClearAllPoints()
     local anchor = P.parent or P.ParentFrame()
     if anchor then
-        f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", tonumber(M.db and M.db.playersX) or 0, tonumber(M.db and M.db.playersY) or 0)
+        if M.db and M.db.playersDock ~= P.DOCK_VERSION then
+            M.db.playersDock = P.DOCK_VERSION
+            M.db.playersX, M.db.playersY = 0, 0
+        end
+        P.dockX = P.DockExtra(anchor) * scaleRatio(anchor, f)
+        f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", P.dockX + (tonumber(M.db and M.db.playersX) or 0), tonumber(M.db and M.db.playersY) or 0)
     else
         f:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0)
     end
@@ -797,7 +836,7 @@ function P.SaveOffset()
     local ok2, l, t, s = pcall(function() return f:GetLeft(), f:GetTop(), f:GetEffectiveScale() end)
     ar, at, as, l, t, s = plainNum(ar), plainNum(at), plainNum(as), plainNum(l), plainNum(t), plainNum(s)
     if not ok or not ok2 or not (ar and at and as and l and t and s) or s == 0 then return end
-    M.db.playersX = math.floor(l - ar * as / s + 0.5)
+    M.db.playersX = math.floor(l - ar * as / s - P.DockExtra(anchor) * as / s + 0.5)
     M.db.playersY = math.floor(t - at * as / s + 0.5)
     P.Place()
 end
@@ -805,6 +844,7 @@ end
 function P.ResetPos()
     if not M.db then return end
     M.db.playersX, M.db.playersY = 0, 0
+    M.db.playersDock = P.DOCK_VERSION
     P.Place()
 end
 

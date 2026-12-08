@@ -110,7 +110,9 @@ G.C_LFGList = {
     end,
     GetActivityInfoTable = function(aid)
         local names = { [101] = "Deadmines", [102] = "Wailing Caverns", [103] = "Shadowfang Keep" }
-        return { fullName = names[aid], categoryID = 2 }
+        local r = state.acts and state.acts[aid] or {}
+        return { fullName = names[aid], categoryID = 2, minLevelSuggestion = r.sMin, maxLevelSuggestion = r.sMax,
+            minLevel = r.min, maxLevel = r.max }
     end,
     HasActiveEntryInfo = function() return state.listing end,
     GetActiveEntryInfo = function() if state.listing then return { activityIDs = state.own } end end,
@@ -229,6 +231,37 @@ lo, hi = P.LevelRange()
 eq(lo .. "-" .. hi, "25-35", "/ggf players level 25 35")
 M.OnSlash("players level auto")
 eq(P.LevelAuto(), true, "/ggf players level auto")
+
+-- ---- 5b. auto range follows the instance of your own listing ----
+state.level = 30
+do
+    local function rng() local a, b = P.LevelRange(); return a .. "-" .. b end
+    P.SetLevelAuto(true)
+    state.listing = false
+    eq(rng(), "27-33", "no listing: my level +-3")
+    eq(P.AutoSource(), "Auto: your level \194\177" .. P.LEVEL_SPAN, "source text without listing")
+    state.listing, state.own = true, { 102 }
+    state.acts = { [102] = { sMin = 17, sMax = 24, min = 10, max = 30 } }
+    eq(rng(), "17-24", "listing: suggested range preferred")
+    eq(P.AutoSource(), "Auto: Wailing Caverns 17-24", "source text names the instance")
+    state.acts = { [102] = { sMin = 0, sMax = 0, min = 15, max = 22 } }
+    eq(rng(), "15-22", "listing: min/max when no suggestion")
+    state.own = { 101, 102 }
+    state.acts = { [101] = { sMin = 10, sMax = 20 }, [102] = { sMin = 17, sMax = 24 } }
+    eq(rng(), "10-24", "several activities: union")
+    state.acts = { [101] = {}, [102] = {} }
+    eq(rng(), "27-33", "listing without usable range: +-3")
+    state.acts = { [101] = { sMin = 10, sMax = 20 }, [102] = { sMin = 17, sMax = 24 } }
+    P.SetLevelRange(40, 50)
+    eq(rng(), "40-50", "typing a number: manual kept")
+    ok(not P.LevelAuto(), "manual: auto off")
+    P.SetLevelAuto(true)
+    eq(rng(), "10-24", "auto re-enabled: instance range")
+    state.listing, state.own, state.acts = false, { 101 }, nil
+    eq(rng(), "27-33", "listing ended: back to +-3")
+    state.own = { 101 }
+    P.SetLevelAuto(true)
+end
 
 -- ---- 6. classes ----
 local cl = table.concat(P.Classes(), ",")

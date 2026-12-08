@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - "*-v*"
+      - "!GaarForeverSuite-v*"   # the suite has its own workflow, release-suite.yml
   workflow_dispatch:
     inputs:
       addon:
@@ -76,9 +77,10 @@ jobs:
         run: |
           set -euo pipefail
           a="${{ steps.meta.outputs.addon }}"
+          . tools/lib-package.sh
           mkdir -p staging
-          cp -R "src/addons/$a" "staging/$a"
-          (cd staging && zip -r "../$a-${{ steps.meta.outputs.version }}.zip" "$a" -x '*/.*')
+          stage_addon src/addons "$a" staging
+          zip_staging staging "$PWD/$a-${{ steps.meta.outputs.version }}.zip" "$a"
           unzip -l "$a-${{ steps.meta.outputs.version }}.zip"
 
       - name: Changelog

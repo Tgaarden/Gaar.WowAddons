@@ -6,7 +6,7 @@
   "gameVersionNames": [
     "1.60.1"
   ],
-  "_comment_relations": "relations: addon -> CurseForge project relations sent with every upload (slug = CurseForge project slug; type = requiredDependency | optionalDependency | ...). Addons not listed send none.",
+  "_comment_relations": "relations: addon -> CurseForge project relations sent with every upload (slug = CurseForge project slug; type = requiredDependency | optionalDependency | ...). Addons not listed send none (GaarForeverSuite is deliberately absent: it bundles everything, so no relations).",
   "relations": {
     "GaarBagsForever": [
       {

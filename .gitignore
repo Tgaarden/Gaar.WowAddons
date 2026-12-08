@@ -5,3 +5,4 @@
 # SavedVariables belong to the character, not the code
 *.lua.bak
 WTF/
+dist-suite/

@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.180"] = "notes for GaarBarsForever 1.8.0: the action button of the equipped Equipment Manager set gets the orange gear-set border",
         ["3.2.179"] = "notes for GaarBagsForever 1.34.0: locked items (padlock, manual or gear-set) are left out of the bag footer's vendor and auction totals",
         ["3.2.178"] = "the minimap button tooltip is a short list: one line per addon with its version and on/off, instead of long settings summaries that ran off the screen (full state still in /gf status)",
         ["3.2.177"] = "notes for GaarGroupForever 1.8.3: the Players window Auto level range follows the instance of your own listing (suggested range, union for several), else your level +-3; the source is shown next to the boxes",
@@ -397,6 +398,7 @@ local CHANGES = {
         ["1.0.3"] = "the addon's own name in its chat lines",
     },
     GaarBarsForever = {
+        ["1.8.0"] = "Equipment Manager sets on the action bars: the button of the set you have equipped gets the same orange border as gear-set items in the bags; no border when it is not equipped. /gbars gearsets on|off (default on), /gbars gearsetdebug",
         ["1.7.4"] = "Stay in form: out of combat in a druid form, a press that cannot work right now for another reason than the form does nothing, so you stay in the form. Travel Form (and Flight Forms) gets [outdoors] and Aquatic Form [swimming] on the action bars and stance bar (form to form as before where it works; Cat Form indoors + Travel Form no longer drops you to caster form), a mount [outdoors,noswimming]; a caster spell on cooldown or out of range, and an unknown-indoors fallback action, get a no-op. Re-decided on indoor/outdoor, usability, cooldown, target and form changes (throttled) plus a light range/cooldown poll; /gbars formdebug shows the blocked reason (e.g. blocked: not usable here (indoors)). Combat and the bear lock are unchanged",
         ["1.7.3"] = "Faerie Fire is no longer on the caster-only list: it is a single spell on this client that can be cast in Bear / Cat Form, so pressing it never leaves the form. Everything else is unchanged",
         ["1.7.1"] = "Bear form lock in combat: also holds back a caster spell (Healing Touch, Rejuvenation, Mark of the Wild, ...), an item that needs caster form or a mount - this client leaves Bear Form by itself to cast them, so one press pulled you out of bear. Same Press again to leave Bear Form, the second press casts it; mouse and keybinds. Maul, potions and everything usable in bear are untouched. Decided out of combat: live while you are in bear, otherwise the caster-only names, mounts and what was seen leaving bear before; /gbars formdebug counts both kinds",

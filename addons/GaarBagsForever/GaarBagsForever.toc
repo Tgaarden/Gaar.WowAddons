@@ -4,7 +4,7 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 1.35.0
+## Version: 1.36.0
 ## X-Curse-Project-ID: 1766812
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
@@ -17,7 +17,6 @@ VendorPrice.lua
 VendorTotal.lua
 AuctionPrice.lua
 QuestItems.lua
-RoundBorder.lua
 GearSets.lua
 BagScale.lua
 GaarBagsForever.lua

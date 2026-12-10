@@ -121,7 +121,6 @@ _G.C_EquipmentSet = { GetEquipmentSetIDs = function() return { 1 } end, GetEquip
 local ns = {}
 _G.C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end
 assert(loadfile("addons/GaarBagsForever/VendorTotal.lua"))("GaarBagsForever", ns)
-assert(loadfile("addons/GaarBagsForever/RoundBorder.lua"))("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/GearSets.lua"))("GaarBagsForever", ns)
 local GS = ns.GearSets
 local f = loadstring(src, "@GBF"); setfenv(f, G)

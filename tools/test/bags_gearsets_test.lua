@@ -59,7 +59,6 @@ local api = {
 _G.C_EquipmentSet = api
 
 local ns = {}
-assert(loadfile("addons/GaarBagsForever/RoundBorder.lua"))("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/GearSets.lua"))("GaarBagsForever", ns)
 local G = ns.GearSets
 local on = true
@@ -75,16 +74,16 @@ eq(G.RingOn(b2), true, "loc: second set item gets a ring")
 eq(G.RingOn(b3), false, "loc: non-set item has none")
 eq(table.concat(G.SetsFor(0, 2), ", "), "Tank, PvP", "loc: both set names")
 local rf = G.RingFrame(b1)
-eq(#rf.edges, 4 + 4 * G.RADIUS, "ring: 4 edges + 4 corners x RADIUS rows")
-for i, e in ipairs(rf.edges) do
-    eq(e.file, nil, "edge " .. i .. ": no UI-ActionButton-Border (no glow)")
-    eq(e.blend, nil, "edge " .. i .. ": default BLEND, never ADD glow")
-    eq(e.col[1], 0.95, "edge " .. i .. " r"); eq(e.col[2], 0.35, "edge " .. i .. " g"); eq(e.col[3], 0, "edge " .. i .. " b"); eq(e.col[4], 1, "edge " .. i .. " alpha")
-    eq(e.layer, "OVERLAY", "edge " .. i .. " layer"); eq(e.sub < 7, true, "edge " .. i .. " below text (OVERLAY 7)")
-    eq(e.shown, true, "edge " .. i .. " shown when on")
+eq(#rf.layers, G.LAYERS, "ring: one texture per layer"); eq(#rf.layers, 2, "ring: 2 stacked layers")
+eq(rf.owner, b1, "ring frame parented to the button"); eq(rf.parent, b1, "ring frame is a child of the button")
+eq(rf.w, 37 * 1.8, "ring frame 1.8x the button"); eq(rf.level, 3, "frame level button + 3 (like the quest ring)")
+for i, e in ipairs(rf.layers) do
+    eq(e.file, "Interface\\Buttons\\UI-ActionButton-Border", "layer " .. i .. ": quest-ring texture")
+    eq(e.blend, "ADD", "layer " .. i .. ": ADD blend (BLEND would give black squares)")
+    eq(e.rgb[1], 0.95, "layer " .. i .. " r"); eq(e.rgb[2], 0.35, "layer " .. i .. " g"); eq(e.rgb[3], 0, "layer " .. i .. " b")
+    eq(e.layer, "OVERLAY", "layer " .. i .. " layer"); eq(e.sub, i, "layer " .. i .. " sublevel")
 end
-eq(rf.edges[1].h, 2, "top 2px"); eq(rf.edges[3].w, 2, "left 2px")
-eq(#b1.texs, 4 + 4 * G.RADIUS, "only the border textures on the button")
+eq(rf.shown, true, "ring frame shown when on"); eq(#b1.texs, 0, "no textures on the button itself")
 -- UI-ActionButton-Border (if ever used again) must never use BLEND: opaque black background, only ADD hides it.
 eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP (locked)", "tooltip line")
 eq(G.TooltipLine(102), nil, "no tooltip line for non-set item")
@@ -111,7 +110,7 @@ itemIDs[2][3] = nil; itemIDs[2][2] = nil; slots["0:4"] = 200; G.Invalidate()
 -- quest ring wins
 ns.QuestItems = { RingColor = function(b) return b == b2 and "red" or nil end }
 G.Update(b2, 0, 2)
-eq(G.RingOn(b2), false, "quest ring wins: gear ring hidden"); eq(b2.texs[1].shown, false, "quest ring wins: edges hidden")
+eq(G.RingOn(b2), false, "quest ring wins: gear ring hidden"); eq(G.RingFrame(b2).shown, false, "quest ring wins: ring frame hidden")
 ns.QuestItems = nil
 G.Update(b2, 0, 2)
 eq(G.RingOn(b2), true, "no quest ring: gear ring back")
@@ -129,7 +128,7 @@ slots["0:1"] = 100
 -- off toggle
 on = false
 G.Update(b1, 0, 1)
-eq(G.RingOn(b1), false, "off: ring removed"); eq(b1.texs[1].shown, false, "off: edges hidden")
+eq(G.RingOn(b1), false, "off: ring removed"); eq(G.RingFrame(b1).shown, false, "off: ring frame hidden")
 eq(G.AddTooltip(tip, 100), nil, "off: no tooltip") eq(#lines, 1, "off: no extra tooltip line")
 on = true
 G.Update(b1, 0, 1)

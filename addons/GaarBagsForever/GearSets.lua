@@ -1,7 +1,7 @@
 -- GaarBagsForever: gear-set rings (since 1.32.0).
 --
 -- Items in the bags (and the bank while it is open) that belong to ANY Equipment Manager set
--- (C_EquipmentSet) get a static solid deep orange border and a tooltip line "Gear set: Tank, PvP". Which set
+-- (C_EquipmentSet) get a static deep orange ring (the quest-item ring look) and a tooltip line "Gear set: Tank, PvP". Which set
 -- is currently equipped or active makes no difference.
 --
 -- Detection, per set, always BOTH methods, unioned (everything is type-checked and pcall'd; a client
@@ -14,7 +14,7 @@
 -- PLAYER_EQUIPMENT_CHANGED, BAG_UPDATE_DELAYED or PLAYER_ENTERING_WORLD.
 --
 -- Own file like QuestItems.lua (the main file is near Lua's limit of 200 locals). The border is a
--- RoundBorder (4 edge textures + rounded corners) on the item button, own textures, separate from the quest ring; if the button has a
+-- ring frame like the quest ring (ADD-blended UI-ActionButton-Border), own frame, separate from the quest ring; if the button has a
 -- quest ring the gear ring stays off. Created out of combat only; nothing is set on a Blizzard frame.
 local ADDON_NAME, ns = ...
 if type(ns) ~= "table" then ns = {} end
@@ -23,10 +23,10 @@ local _G = _G
 local G = {}
 ns.GearSets = G
 
-G.COLOR = { 0.95, 0.35, 0.00 }   -- deep orange, solid border (not gold, not red; quest ring is g=0.10). Tooltip line uses it too
-G.THICKNESS = 2                  -- px, like Blizzard's item quality border
-G.RADIUS = 3                     -- corner radius in px (rounded like the action bars' gear-set border; tune here)
-G.SUBLEVEL = 5                   -- OVERLAY 5: above the icon, below the stack count / price text (OVERLAY 7)
+G.COLOR = { 0.95, 0.35, 0.00 }   -- deep orange ring (not gold, not red; quest ring is g=0.10). Tooltip line uses it too
+G.LAYERS = 2                     -- stacked ADD layers (1 or 2); one layer looked gold-ish, the quest ring's red also uses 2
+G.RING_SCALE = 1.8               -- ring size as a multiple of the button, same as the quest / mail ring
+G.RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
 G.THROTTLE = 0.5
 G.LockOn = function() return true end   -- bound by the main file: "Auto-lock gear-set items" (since 1.33.0)
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }
@@ -230,16 +230,38 @@ end
 
 local rings = setmetatable({}, { __mode = "k" })
 
--- Solid 2px rounded border (RoundBorder.lua: 4 edges + a pixel-staircase quarter ring per corner) sitting
--- exactly on the button's edge (where Blizzard's IconBorder sits), created on the button itself so it draws
--- below the count/price text (OVERLAY 7).
+-- The quest ring's look (QuestItems.lua BuildRing), static: our own frame on the button (frame level +3),
+-- 1.8x the button, centred, G.LAYERS ADD-blended UI-ActionButton-Border textures (OVERLAY 1 and 2) tinted
+-- G.COLOR. Never BLEND (the texture's opaque black background would show as black squares).
+local function PlainNumber(v)
+    if type(v) == "number" and (not _G.issecretvalue or not _G.issecretvalue(v)) then return v end
+    return nil
+end
+
 local function BuildRing(button)
-    local RB = ns.RoundBorder
-    if not RB then return nil end
+    local create = _G.CreateFrame
+    if type(create) ~= "function" then return nil end
+    local w = type(button.GetWidth) == "function" and PlainNumber(button:GetWidth()) or nil
+    if not (w and w > 0) then w = 37 end
+    local size = w * G.RING_SCALE
+    local f = create("Frame", nil, button)
+    f:SetSize(size, size)
+    f:SetPoint("CENTER", button, "CENTER", 0, 0)
+    f:SetFrameLevel((type(button.GetFrameLevel) == "function" and PlainNumber(button:GetFrameLevel()) or 0) + 3)
     local c = G.COLOR
-    local border = RB.Create(button, G.THICKNESS, G.RADIUS, c[1], c[2], c[3], 1, "OVERLAY", G.SUBLEVEL)
-    if not border then return nil end
-    local f = { border = border, edges = border.textures, owner = button }
+    local layers = {}
+    for i = 1, math.max(1, math.min(2, G.LAYERS)) do
+        local tex = f:CreateTexture(nil, "OVERLAY", nil, i)
+        tex:SetPoint("CENTER", f, "CENTER", 0, 0)
+        tex:SetSize(size, size)
+        tex:SetTexture(G.RING_TEXTURE)
+        tex:SetBlendMode("ADD")
+        tex:SetVertexColor(c[1], c[2], c[3])
+        layers[i] = tex
+    end
+    f.layers = layers
+    f.owner = button
+    f:Hide()
     rings[button] = f
     return f
 end
@@ -255,11 +277,11 @@ function G.SetRing(button, on)
             if not f then return end
         end
         if G.Blocked(button) then return end
-        f.border:Show()
+        f:Show()
         f.on = true
     elseif f and f.on then
         if G.Blocked(button) then return end
-        f.border:Hide()
+        f:Hide()
         f.on = nil
     end
 end

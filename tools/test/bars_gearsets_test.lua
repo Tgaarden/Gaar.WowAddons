@@ -1,4 +1,4 @@
--- GaarBarsForever GearSets.lua (1.8.1) in a stub client: an action button holding an Equipment
+-- GaarBarsForever GearSets.lua (1.9.0) in a stub client: an action button holding an Equipment
 -- Manager set shows the orange gear-set border only while that set is equipped.
 -- Run from the repo root: luajit tools/test/bars_gearsets_test.lua
 local passes, fails = 0, 0
@@ -24,6 +24,8 @@ local function Tex(parent)
 end
 local function Button(slot)
     local b = { action = slot, textures = {} }
+    function b:GetWidth() return 36 end
+    function b:GetFrameLevel() return 5 end
     function b:CreateTexture(_, layer, _, sub)
         local t = Tex(self); t.layer, t.sub = layer, sub
         self.textures[#self.textures + 1] = t
@@ -38,9 +40,25 @@ G._G = G
 G.InCombatLockdown = function() return combat end
 G.GetActionInfo = function(s) local a = actions[s]; if a then return a[1], a[2] end end
 G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
-G.CreateFrame = function()
-    return { RegisterEvent = function(_, e) registered[e] = true end,
-        SetScript = function(_, _, fn) frameHandlers = fn end }
+G.CreateFrame = function(_, _, parent)
+    local f = { parent = parent, shown = true, w = 0, level = 0, textures = {} }
+    function f:RegisterEvent(e) registered[e] = true end
+    function f:SetScript(_, fn) frameHandlers = fn end
+    function f:SetSize(w) self.w = w end
+    function f:SetPoint() end
+    function f:SetFrameLevel(l) self.level = l end
+    function f:Show() self.shown = true end
+    function f:Hide() self.shown = false end
+    function f:CreateTexture(_, layer, _, sub)
+        local t = Tex(self); t.layer, t.sub = layer, sub
+        function t:SetTexture(p) self.file = p end
+        function t:SetBlendMode(m) self.blend = m end
+        function t:SetVertexColor(r, g, b) self.rgb = { r, g, b } end
+        self.textures[#self.textures + 1] = t
+        return t
+    end
+    if parent then parent.frames = parent.frames or {}; parent.frames[#parent.frames + 1] = f end
+    return f
 end
 local function byName(n) for id, s in pairs(sets) do if id == n then return s end end end
 G.C_EquipmentSet = {
@@ -80,13 +98,19 @@ check(not ring(btns[4]), "unknown set -> no border")
 check(ring(G.MultiBarBottomLeftButton1), "other bar covered")
 check(not ring(btns[5]), "empty slot -> no border")
 
--- look: 4 edges + 3 pixel rows x 4 corners (radius 3), 2px colour, OVERLAY sublevel 5
-local t = btns[1].textures
-check(#t == 4 + 4 * GS.RADIUS, "four edges + corner pieces")
-for _, tx in ipairs(t) do check(tx.layer == "OVERLAY" and tx.sub == 5 and tx.color[1] == 0.95, "every piece same layer/colour") end
-check(t[1].layer == "OVERLAY" and t[1].sub == 5, "OVERLAY sublevel 5")
-check(t[1].color[1] == 0.95 and t[1].color[2] == 0.35 and t[1].color[3] == 0, "same colour as bag border")
-check(t[1].shown and t[#t].shown, "edges + corners shown")
+-- look: the quest ring: child frame at level+3, 1.8x, 2 stacked ADD layers of UI-ActionButton-Border
+check(#btns[1].textures == 0, "no textures on the button itself")
+local rf = btns[1].frames[1]
+check(#btns[1].frames == 1 and rf.parent == btns[1], "one ring frame, child of the button")
+check(rf.w == 36 * 1.8 and rf.level == 8, "1.8x the button, frame level +3")
+check(#rf.textures == GS.LAYERS and GS.LAYERS == 2, "two stacked layers")
+for i, tx in ipairs(rf.textures) do
+    check(tx.file == "Interface\\Buttons\\UI-ActionButton-Border", "layer " .. i .. " texture")
+    check(tx.blend == "ADD", "layer " .. i .. " ADD blend")
+    check(tx.layer == "OVERLAY" and tx.sub == i, "layer " .. i .. " OVERLAY sublevel " .. i)
+    check(tx.rgb[1] == 0.95 and tx.rgb[2] == 0.35 and tx.rgb[3] == 0, "layer " .. i .. " colour")
+end
+check(rf.shown, "ring frame shown")
 
 -- events: swap sets
 check(registered.EQUIPMENT_SWAP_FINISHED and registered.ACTIONBAR_PAGE_CHANGED
@@ -94,7 +118,7 @@ check(registered.EQUIPMENT_SWAP_FINISHED and registered.ACTIONBAR_PAGE_CHANGED
 sets.Feral.equipped, sets.Resto.equipped = false, true
 frameHandlers(nil, "EQUIPMENT_SWAP_FINISHED"); flush()
 check(not ring(btns[1]) and ring(btns[2]), "swap moves the border")
-check(not btns[1].textures[1].shown, "edges hidden again")
+check(not btns[1].frames[1].shown, "ring frame hidden again")
 
 -- druid form paging: slot 1 now holds another action
 actions[1] = { "spell", 1 }
@@ -111,7 +135,7 @@ frameHandlers(nil, "PLAYER_EQUIPMENT_CHANGED"); flush()
 check(not ring(btns[1]), "hidden in combat")
 btns[7].textures = {}; actions[7] = { "equipmentset", "Resto" }
 frameHandlers(nil, "ACTIONBAR_SLOT_CHANGED"); flush()
-check(not ring(btns[7]) and #btns[7].textures == 0, "no texture created in combat")
+check(not ring(btns[7]) and not btns[7].frames, "no texture created in combat")
 combat = false
 frameHandlers(nil, "PLAYER_REGEN_ENABLED"); flush()
 check(ring(btns[7]), "built after combat")

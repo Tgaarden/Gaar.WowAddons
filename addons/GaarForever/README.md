@@ -54,6 +54,8 @@ its settings (`GaarBagsForeverDB`, `GaarQuestsForeverDB` and so on) and its slas
 
 ## All Gaar…Forever addons
 
+Want everything? **[GaarForeverSuite](https://www.curseforge.com/wow/addons/gaarforeversuite)** is one download with the hub and every addon below. Install either the Suite or the individual addons, not both.
+
 | Addon | What it does |
 |---|---|
 | [GaarBagsForever](https://www.curseforge.com/wow/addons/gaarbagsforever) | Movable backpack with Clean Up Bags, item counts and gold across characters, and Alt-click item locks. |
@@ -63,6 +65,7 @@ its settings (`GaarBagsForeverDB`, `GaarQuestsForeverDB` and so on) and its slas
 | [GaarChatForever](https://www.curseforge.com/wow/addons/gaarchatforever) | Switchable chat tweaks: short channel names, class colours, timestamps, copyable links, whisper sound and a message feed. |
 | [GaarFishingForever](https://www.curseforge.com/wow/addons/gaarfishingforever) | Double right-click to cast and reel in, session stats, and an optional Fishing 1-300 route. |
 | [GaarForever](https://www.curseforge.com/wow/addons/gaarforever) | The hub: shared library, minimap button, options pages, per-character settings and export/import. |
+| [GaarForeverSuite](https://www.curseforge.com/wow/addons/gaarforeversuite) | Every Gaar…Forever addon, hub included, in one download. Use it instead of the individual addons, not next to them. |
 | [GaarFramesForever](https://www.curseforge.com/wow/addons/gaarframesforever) | X-Perl-style unit frames for player, target, target of target, focus, pet and party. |
 | [GaarGpsForever](https://www.curseforge.com/wow/addons/gaargpsforever) | One waypoint with arrow and distance, corpse routing, gather points, and graveyard and flight path pins. |
 | [GaarGroupForever](https://www.curseforge.com/wow/addons/gaargroupforever) | Party helper: role pick, ready/role check, pull countdown, markers and pre-pull check. |

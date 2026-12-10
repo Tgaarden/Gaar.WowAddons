@@ -255,9 +255,9 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   give one ring, not two (with two identical stacks it may sit on the twin). It is worked out
   from scratch on every refresh (`MAIL_SEND_INFO_UPDATE`, `BAG_UPDATE_DELAYED`,
   `ITEM_LOCK_CHANGED`, `CURSOR_CHANGED`, a bag window opening), so it never goes stale.
-- **Gear-set rings (since 1.32.0, on by default; rounded corners since 1.35.0).** Menu checkbox "Mark gear-set items", `/gbf gearsets on|off`,
+- **Gear-set rings (since 1.32.0, on by default; ring look since 1.36.0).** Menu checkbox "Mark gear-set items", `/gbf gearsets on|off`,
   saved in `GaarBagsForeverDB.gearSets`. An item in the bags (or the bank while open) that belongs to an Equipment
-  Manager set (`C_EquipmentSet`) gets a crisp solid 2px deep orange border on the slot edge, no glow (since 1.32.3; four own edge textures below the count text; a quest ring wins) and a tooltip line
+  Manager set (`C_EquipmentSet`) gets a deep orange ring in the quest-item ring look (since 1.36.0: an own frame, ADD-blended `UI-ActionButton-Border` at 1.8x the slot, two stacked layers, static; colour/layers are `G.COLOR` / `G.LAYERS` in GearSets.lua; a quest ring wins) and a tooltip line
   "Gear set: Tank, PvP". Detection: `GetItemLocations` decoded with `EquipmentManager_UnpackLocation` (exact slot),
   plus `GetItemIDs` matched by item ID (union, every set, equipped or not). Rebuilt on `EQUIPMENT_SETS_CHANGED`, `PLAYER_EQUIPMENT_CHANGED`,
   `BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`. Without the API nothing happens; `/gbf gearsetdebug` says why.

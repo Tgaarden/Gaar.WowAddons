@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.184"] = "notes for GaarBagsForever 1.36.0 and GaarBarsForever 1.9.0: the orange gear-set marker is now the same soft ring as the quest-item and mail rings, on bag items and on equipped-set action buttons",
         ["3.2.183"] = "notes for GaarBagsForever 1.35.0: the orange gear-set border on bag items now has rounded corners (shared RoundBorder helper)",
         ["3.2.182"] = "notes for GaarBarsForever 1.8.1: the orange gear-set border on action buttons now has rounded corners that follow the icon",
         ["3.2.181"] = "notes for GaarBagsForever 1.34.1: the bag footer totals redraw at once when a padlock is toggled or the gear-set lock changes",
@@ -62,6 +63,7 @@ local CHANGES = {
         ["3.2.172"] = "notes for GaarBagsForever 1.32.3: gear-set marker is now a crisp solid dark-orange border (like the item quality border), no glow",
         ["3.2.171"] = "notes for GaarBagsForever 1.32.2: fix gear-set ring showing black squares (texture needs ADD blending, never BLEND)",
         ["3.2.170"] = "notes for GaarBagsForever 1.32.1: gear-set ring is a deeper burnt orange, and every item in any Equipment Manager set is marked whether or not that set is equipped",
+        ["1.36.0"] = "The gear-set marker on bag items now looks like the quest-item and mail rings: a soft deep-orange ring (2 stacked additive layers of the same border texture, 1.8x the slot, static). The solid rounded border and its RoundBorder helper are gone. Colour and layer count are G.COLOR / G.LAYERS at the top of GearSets.lua",
         ["1.35.0"] = "The orange gear-set border on bag items now has rounded corners (new RoundBorder helper: 4 edges + a pixel-staircase quarter ring per corner, radius 3). The quest-item glow rings and the mail ring are soft textures and are unchanged",
         ["1.34.1"] = "Bag footer totals (Sell to vendor / Sell on auction) and their tooltip now update at once when you lock or unlock an item (Alt-click), when gear-set membership changes, or when /gbf gearlock is toggled; before, they only caught up on the next bag change",
         ["1.34.0"] = "Bag footer totals (Sell to vendor / Sell on auction) no longer count locked items (padlock: manual lock or gear-set auto-lock); per-item price text unchanged",
@@ -403,6 +405,7 @@ local CHANGES = {
         ["1.0.3"] = "the addon's own name in its chat lines",
     },
     GaarBarsForever = {
+        ["1.9.0"] = "The orange marker on the action button of the equipped Equipment Manager set now looks like the quest-item ring in the bags: a soft deep-orange ring (2 stacked additive layers, 1.8x the button, static) instead of the solid rounded border. Colour and layers are G.COLOR / G.LAYERS at the top of GearSets.lua",
         ["1.8.1"] = "The orange equipped-set border on the action buttons now has rounded corners (radius 3 px, a pixel staircase per corner) that follow the icon's own rounded corners; same colour, 2px, crisp solid line. Radius is G.RADIUS in GearSets.lua",
         ["1.8.0"] = "Equipment Manager sets on the action bars: the button of the set you have equipped gets the same orange border as gear-set items in the bags; no border when it is not equipped. /gbars gearsets on|off (default on), /gbars gearsetdebug",
         ["1.7.4"] = "Stay in form: out of combat in a druid form, a press that cannot work right now for another reason than the form does nothing, so you stay in the form. Travel Form (and Flight Forms) gets [outdoors] and Aquatic Form [swimming] on the action bars and stance bar (form to form as before where it works; Cat Form indoors + Travel Form no longer drops you to caster form), a mount [outdoors,noswimming]; a caster spell on cooldown or out of range, and an unknown-indoors fallback action, get a no-op. Re-decided on indoor/outdoor, usability, cooldown, target and form changes (throttled) plus a light range/cooldown poll; /gbars formdebug shows the blocked reason (e.g. blocked: not usable here (indoors)). Combat and the bear lock are unchanged",

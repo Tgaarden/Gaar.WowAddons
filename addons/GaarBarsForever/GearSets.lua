@@ -1,10 +1,10 @@
 --[[
-  GaarBarsForever - GearSets.lua: equipped-set border on action buttons (since 1.8.0).
+  GaarBarsForever - GearSets.lua: equipped-set border on action buttons (since 1.8.0, rounded corners 1.8.1).
 
   An Equipment Manager set dragged onto a bar is a button whose GetActionInfo(slot) says
   "equipmentset". While that set is the equipped one the button gets the same solid deep-orange
   2px border as gear-set items in GaarBagsForever's bags (colour 0.95 / 0.35 / 0.00, four edge
-  textures, OVERLAY sublevel 5, below the count text at OVERLAY 7). Not equipped, or not a set:
+  textures plus a pixel-staircase quarter ring per corner (radius G.RADIUS), OVERLAY sublevel 5, below the count text at OVERLAY 7). Not equipped, or not a set:
   no border.
 
   * Slot -> set: GetActionInfo(button.action) -> "equipmentset", id. On this client id is the set
@@ -30,6 +30,7 @@ NS.GearSets = G
 
 G.COLOR = { 0.95, 0.35, 0.00 }   -- the same as GaarBagsForever's GearSets.lua
 G.THICKNESS = 2
+G.RADIUS = 3                     -- corner radius in px, following the action icon's rounded corners (tune here)
 G.SUBLEVEL = 5
 G.KEY = "gearSets"
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "EQUIPMENT_SWAP_FINISHED",
@@ -122,21 +123,47 @@ end
 local function BuildRing(button)
     if type(button.CreateTexture) ~= "function" then return nil end
     local c, t = G.COLOR, G.THICKNESS
+    local r = math.max(0, G.RADIUS)
     local edges = {}
-    local function Edge(p1, p2, w, h)
+    local function Rect(point, x, y, w, h)
+        -- x, y: offset of the rect's corner nearest the anchor `point`, pointing into the button
         local tex = button:CreateTexture(nil, "OVERLAY", nil, G.SUBLEVEL)
         tex:SetColorTexture(c[1], c[2], c[3], 1)
-        tex:SetPoint(p1, button, p1, 0, 0)
-        tex:SetPoint(p2, button, p2, 0, 0)
+        local sx = point:find("LEFT") and 1 or -1
+        local sy = point:find("TOP") and -1 or 1
+        tex:SetPoint(point, button, point, x * sx, y * sy)
+        tex:SetSize(w, h)
+        tex:Hide()
+        edges[#edges + 1] = tex
+    end
+    local function Span(p1, p2, x1, y1, x2, y2, w, h)
+        local tex = button:CreateTexture(nil, "OVERLAY", nil, G.SUBLEVEL)
+        tex:SetColorTexture(c[1], c[2], c[3], 1)
+        tex:SetPoint(p1, button, p1, x1, y1)
+        tex:SetPoint(p2, button, p2, x2, y2)
         if w then tex:SetWidth(w) end
         if h then tex:SetHeight(h) end
         tex:Hide()
         edges[#edges + 1] = tex
     end
-    Edge("TOPLEFT", "TOPRIGHT", nil, t)
-    Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, t)
-    Edge("TOPLEFT", "BOTTOMLEFT", t, nil)
-    Edge("TOPRIGHT", "BOTTOMRIGHT", t, nil)
+    -- straight edges, shortened by the radius at both ends
+    Span("TOPLEFT", "TOPRIGHT", r, 0, -r, 0, nil, t)
+    Span("BOTTOMLEFT", "BOTTOMRIGHT", r, 0, -r, 0, nil, t)
+    Span("TOPLEFT", "BOTTOMLEFT", 0, -r, 0, r, t, nil)
+    Span("TOPRIGHT", "BOTTOMRIGHT", 0, -r, 0, r, t, nil)
+    -- corners: per pixel row, the run of cells whose centre lies in the ring [r - t, r] around (r, r)
+    for row = 0, r - 1 do
+        local first, last
+        for col = 0, r - 1 do
+            local d = math.sqrt((r - col - 0.5) ^ 2 + (r - row - 0.5) ^ 2)
+            if d <= r and d >= r - t then first = first or col; last = col end
+        end
+        if first then
+            for _, pt in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+                Rect(pt, first, row, last - first + 1, 1)
+            end
+        end
+    end
     local f = { edges = edges }
     rings[button] = f
     return f

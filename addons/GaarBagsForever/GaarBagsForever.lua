@@ -79,7 +79,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.33.0"
+local VERSION = "1.34.0"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -4723,7 +4723,7 @@ if ns.Vendor then
     ns.Vendor.CoinText = ns.CoinTextOn
     ns.Vendor.GetFontSize = function() return ns.FontSize() end
 end
-if ns.VendorTotal then ns.VendorTotal.IsOn = ns.VendorTotalOn; ns.VendorTotal.AuctionIsOn = ns.AuctionTotalOn end
+if ns.VendorTotal then ns.VendorTotal.IsOn = ns.VendorTotalOn; ns.VendorTotal.AuctionIsOn = ns.AuctionTotalOn; ns.VendorTotal.IsLocked = Lock.IsLocked end
 if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
 if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end
 if ns.QuestItems then

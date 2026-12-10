@@ -23,6 +23,7 @@ ns.VendorTotal = VT
 
 VT.IsOn = function() return true end        -- replaced by the main file (setting vendorTotal)
 VT.AuctionIsOn = function() return true end -- replaced by the main file (setting auctionTotal)
+VT.IsLocked = function() return false end -- replaced by the main file (the central IsItemLocked: manual lock OR gear-set)
 VT.THROTTLE = 0.2
 VT.TOP = 5
 local LABEL, SHORT_LABEL, AUCTION_LABEL = "Sell to vendor:", "Vendor:", "Sell on auction:"
@@ -169,7 +170,7 @@ local function IsBound(info, bag, slot)
     return nil
 end
 
--- Rows for both totals: { id, name, count, price (vendor), quality, ah (Auctionator per item), bound }.
+-- Rows for both totals (locked items are skipped): { id, name, count, price (vendor), quality, ah (Auctionator per item), bound }.
 -- A hasNoValue item has no vendor price but may still have an AH price.
 function VT.Scan(bags, wantAH)
     local rows = {}
@@ -186,7 +187,9 @@ function VT.Scan(bags, wantAH)
             local ok, info = pcall(get, bag, slot)
             if ok and type(info) == "table" then
                 local id = PlainNumber(info.itemID)
-                if id then
+                -- Locked items (padlock: manual or gear-set) are left out of both totals (since 1.34.0).
+                local okL, locked = pcall(VT.IsLocked, id)
+                if id and not (okL and locked) then
                     local link = Plain(info.hyperlink)
                     link = type(link) == "string" and link or nil
                     local row = { id = id, name = link or ("item:" .. id),

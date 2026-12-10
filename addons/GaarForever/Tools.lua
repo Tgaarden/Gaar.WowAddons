@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.179"] = "notes for GaarBagsForever 1.34.0: locked items (padlock, manual or gear-set) are left out of the bag footer's vendor and auction totals",
         ["3.2.178"] = "the minimap button tooltip is a short list: one line per addon with its version and on/off, instead of long settings summaries that ran off the screen (full state still in /gf status)",
         ["3.2.177"] = "notes for GaarGroupForever 1.8.3: the Players window Auto level range follows the instance of your own listing (suggested range, union for several), else your level +-3; the source is shown next to the boxes",
         ["3.2.176"] = "notes for GaarGroupForever 1.8.2: fix the Players window class filter missing Druid on Classic-era clients (class list no longer cut at GetNumClasses)",
@@ -57,6 +58,7 @@ local CHANGES = {
         ["3.2.172"] = "notes for GaarBagsForever 1.32.3: gear-set marker is now a crisp solid dark-orange border (like the item quality border), no glow",
         ["3.2.171"] = "notes for GaarBagsForever 1.32.2: fix gear-set ring showing black squares (texture needs ADD blending, never BLEND)",
         ["3.2.170"] = "notes for GaarBagsForever 1.32.1: gear-set ring is a deeper burnt orange, and every item in any Equipment Manager set is marked whether or not that set is equipped",
+        ["1.34.0"] = "Bag footer totals (Sell to vendor / Sell on auction) no longer count locked items (padlock: manual lock or gear-set auto-lock); per-item price text unchanged",
         ["1.33.0"] = "Gear-set auto-lock: items in any Equipment Manager set count as locked (padlock, blocked from sale/mail/auction/trade/destroy) while in a set; never saved, cannot be unlocked by hand; /gbf gearlock on|off",
         ["1.32.3"] = "Gear-set marker: glow removed, now a solid 2px deep-orange border on the slot edge (below the count text); quest ring unchanged",
         ["1.32.2"] = "Gear-set ring fix: black squares removed, both layers use ADD again (the border texture has an opaque black background); deep burnt orange via low green, static",

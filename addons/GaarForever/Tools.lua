@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.178"] = "the minimap button tooltip is a short list: one line per addon with its version and on/off, instead of long settings summaries that ran off the screen (full state still in /gf status)",
         ["3.2.177"] = "notes for GaarGroupForever 1.8.3: the Players window Auto level range follows the instance of your own listing (suggested range, union for several), else your level +-3; the source is shown next to the boxes",
         ["3.2.176"] = "notes for GaarGroupForever 1.8.2: fix the Players window class filter missing Druid on Classic-era clients (class list no longer cut at GetNumClasses)",
         ["3.2.175"] = "notes for GaarGroupForever 1.8.1: the Players window now docks to the right of the group finder's side tabs instead of overlapping them",

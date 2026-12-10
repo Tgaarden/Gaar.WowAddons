@@ -56,7 +56,7 @@ local Lib = _G.GaarForever
 local Tools = type(ns) == "table" and ns.Tools or nil -- Tools.lua (3.1); nil if it failed to load
 
 local TITLE = "GaarForever"
-local VERSION = "3.2.177"
+local VERSION = "3.2.178"
 local PREFIX = "|cff33ff99GaarForever|r: "
 local EN_DASH = "\226\128\147"
 
@@ -527,12 +527,16 @@ local function BuildMinimapButton()
         if not tip then return end
         tip:SetOwner(self, "ANCHOR_LEFT")
         tip:AddLine(TITLE)
+        -- One short line per addon (name left, version + state right); the full per-addon
+        -- summaries stay in /gf status.
         for _, a in ipairs(ADDONS) do
-            local line = StatusOf(a)
-            if line then
-                tip:AddLine(a.label .. ": " .. line, 1, 1, 1)
+            local api = API(a)
+            if api then
+                tip:AddDoubleLine(a.title, tostring(api.version or "?") .. "  on", 1, 1, 1, 0.2, 1, 0.2)
+            elseif AddOnLoaded(a.name) then
+                tip:AddDoubleLine(a.title, "needs update", 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
             else
-                tip:AddLine(a.label .. ": " .. a.title .. " not installed", 0.6, 0.6, 0.6)
+                tip:AddDoubleLine(a.title, "not installed", 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
             end
         end
         tip:AddLine("Click: options", 1, 1, 1)

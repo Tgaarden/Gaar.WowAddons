@@ -59,6 +59,7 @@ local api = {
 _G.C_EquipmentSet = api
 
 local ns = {}
+assert(loadfile("addons/GaarBagsForever/RoundBorder.lua"))("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/GearSets.lua"))("GaarBagsForever", ns)
 local G = ns.GearSets
 local on = true
@@ -74,7 +75,7 @@ eq(G.RingOn(b2), true, "loc: second set item gets a ring")
 eq(G.RingOn(b3), false, "loc: non-set item has none")
 eq(table.concat(G.SetsFor(0, 2), ", "), "Tank, PvP", "loc: both set names")
 local rf = G.RingFrame(b1)
-eq(#rf.edges, 4, "ring: 4 edge textures")
+eq(#rf.edges, 4 + 4 * G.RADIUS, "ring: 4 edges + 4 corners x RADIUS rows")
 for i, e in ipairs(rf.edges) do
     eq(e.file, nil, "edge " .. i .. ": no UI-ActionButton-Border (no glow)")
     eq(e.blend, nil, "edge " .. i .. ": default BLEND, never ADD glow")
@@ -83,7 +84,7 @@ for i, e in ipairs(rf.edges) do
     eq(e.shown, true, "edge " .. i .. " shown when on")
 end
 eq(rf.edges[1].h, 2, "top 2px"); eq(rf.edges[3].w, 2, "left 2px")
-eq(#b1.texs, 4, "only 4 textures on the button")
+eq(#b1.texs, 4 + 4 * G.RADIUS, "only the border textures on the button")
 -- UI-ActionButton-Border (if ever used again) must never use BLEND: opaque black background, only ADD hides it.
 eq(select(1, G.TooltipLine(101)), "Gear set: Tank, PvP (locked)", "tooltip line")
 eq(G.TooltipLine(102), nil, "no tooltip line for non-set item")

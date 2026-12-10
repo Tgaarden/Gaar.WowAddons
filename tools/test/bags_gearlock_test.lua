@@ -120,6 +120,7 @@ local setItems = { [1] = { 500, 501 } }
 _G.C_EquipmentSet = { GetEquipmentSetIDs = function() return { 1 } end, GetEquipmentSetInfo = function() return "Tank" end,
     GetItemLocations = function() return { [1] = 1001 } end, GetItemIDs = function(id) return setItems[id] end }
 local ns = {}
+assert(loadfile("addons/GaarBagsForever/RoundBorder.lua"))("GaarBagsForever", ns)
 assert(loadfile("addons/GaarBagsForever/GearSets.lua"))("GaarBagsForever", ns)
 local GS = ns.GearSets
 local f = loadstring(src, "@GBF"); setfenv(f, G)

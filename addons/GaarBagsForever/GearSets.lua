@@ -13,8 +13,8 @@
 -- The map is cached and rebuilt on the next use after EQUIPMENT_SETS_CHANGED,
 -- PLAYER_EQUIPMENT_CHANGED, BAG_UPDATE_DELAYED or PLAYER_ENTERING_WORLD.
 --
--- Own file like QuestItems.lua (the main file is near Lua's limit of 200 locals). The border is 4
--- edge textures on the item button, own textures, separate from the quest ring; if the button has a
+-- Own file like QuestItems.lua (the main file is near Lua's limit of 200 locals). The border is a
+-- RoundBorder (4 edge textures + rounded corners) on the item button, own textures, separate from the quest ring; if the button has a
 -- quest ring the gear ring stays off. Created out of combat only; nothing is set on a Blizzard frame.
 local ADDON_NAME, ns = ...
 if type(ns) ~= "table" then ns = {} end
@@ -25,6 +25,7 @@ ns.GearSets = G
 
 G.COLOR = { 0.95, 0.35, 0.00 }   -- deep orange, solid border (not gold, not red; quest ring is g=0.10). Tooltip line uses it too
 G.THICKNESS = 2                  -- px, like Blizzard's item quality border
+G.RADIUS = 3                     -- corner radius in px (rounded like the action bars' gear-set border; tune here)
 G.SUBLEVEL = 5                   -- OVERLAY 5: above the icon, below the stack count / price text (OVERLAY 7)
 G.THROTTLE = 0.5
 G.LockOn = function() return true end   -- bound by the main file: "Auto-lock gear-set items" (since 1.33.0)
@@ -229,27 +230,16 @@ end
 
 local rings = setmetatable({}, { __mode = "k" })
 
--- Four solid 2px edge textures sitting exactly on the button's edge (where Blizzard's IconBorder sits),
--- created on the button itself so they draw below the count/price text (OVERLAY 7).
+-- Solid 2px rounded border (RoundBorder.lua: 4 edges + a pixel-staircase quarter ring per corner) sitting
+-- exactly on the button's edge (where Blizzard's IconBorder sits), created on the button itself so it draws
+-- below the count/price text (OVERLAY 7).
 local function BuildRing(button)
-    if type(button.CreateTexture) ~= "function" then return nil end
-    local c, t = G.COLOR, G.THICKNESS
-    local edges = {}
-    local function Edge(p1, p2, w, h)
-        local tex = button:CreateTexture(nil, "OVERLAY", nil, G.SUBLEVEL)
-        tex:SetColorTexture(c[1], c[2], c[3], 1)
-        tex:SetPoint(p1, button, p1, 0, 0)
-        tex:SetPoint(p2, button, p2, 0, 0)
-        if w then tex:SetWidth(w) end
-        if h then tex:SetHeight(h) end
-        tex:Hide()
-        edges[#edges + 1] = tex
-    end
-    Edge("TOPLEFT", "TOPRIGHT", nil, t)        -- top
-    Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, t)  -- bottom
-    Edge("TOPLEFT", "BOTTOMLEFT", t, nil)      -- left
-    Edge("TOPRIGHT", "BOTTOMRIGHT", t, nil)    -- right
-    local f = { edges = edges, owner = button }
+    local RB = ns.RoundBorder
+    if not RB then return nil end
+    local c = G.COLOR
+    local border = RB.Create(button, G.THICKNESS, G.RADIUS, c[1], c[2], c[3], 1, "OVERLAY", G.SUBLEVEL)
+    if not border then return nil end
+    local f = { border = border, edges = border.textures, owner = button }
     rings[button] = f
     return f
 end
@@ -265,11 +255,11 @@ function G.SetRing(button, on)
             if not f then return end
         end
         if G.Blocked(button) then return end
-        for _, e in ipairs(f.edges) do e:Show() end
+        f.border:Show()
         f.on = true
     elseif f and f.on then
         if G.Blocked(button) then return end
-        for _, e in ipairs(f.edges) do e:Hide() end
+        f.border:Hide()
         f.on = nil
     end
 end

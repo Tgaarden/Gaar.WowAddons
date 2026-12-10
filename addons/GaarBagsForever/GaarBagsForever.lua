@@ -79,7 +79,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.34.0"
+local VERSION = "1.34.1"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -3006,6 +3006,9 @@ local function BuildItemLock()
         -- The mail section (since 1.11) follows every refresh: a bag opening, items moving, a lock
         -- toggled while an item sits in an outgoing attachment.
         if Lock.OnRefresh then pcall(Lock.OnRefresh) end
+        -- The footer totals skip locked items (1.34.0), so every lock change (padlock toggle,
+        -- gear-set membership, gear-lock option) must redraw them too (throttled in VendorTotal).
+        if ns.VendorTotal then pcall(ns.VendorTotal.Queue) end
     end
 
     QueueLockRefresh = function()

@@ -305,6 +305,9 @@ function VT.Render()
     end
     f:SetSize(math.max(16, (PlainNumber(fs:GetStringWidth()) or 0) + 2), 16)
     f:Show()
+    -- Tooltip open while the totals change (e.g. a padlock toggled): redraw it from the new numbers.
+    local tip = _G.GameTooltip
+    if type(tip) == "table" and type(tip.GetOwner) == "function" and tip:GetOwner() == f then pcall(VT.Tooltip, f) end
 end
 
 -- One redraw per THROTTLE seconds however many events arrive.

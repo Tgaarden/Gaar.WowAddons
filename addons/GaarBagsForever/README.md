@@ -255,7 +255,7 @@ Right-click the Combined Backpack's round bag portrait (top-left) to open this a
   give one ring, not two (with two identical stacks it may sit on the twin). It is worked out
   from scratch on every refresh (`MAIL_SEND_INFO_UPDATE`, `BAG_UPDATE_DELAYED`,
   `ITEM_LOCK_CHANGED`, `CURSOR_CHANGED`, a bag window opening), so it never goes stale.
-- **Gear-set rings (since 1.32.0, on by default).** Menu checkbox "Mark gear-set items", `/gbf gearsets on|off`,
+- **Gear-set rings (since 1.32.0, on by default; rounded corners since 1.35.0).** Menu checkbox "Mark gear-set items", `/gbf gearsets on|off`,
   saved in `GaarBagsForeverDB.gearSets`. An item in the bags (or the bank while open) that belongs to an Equipment
   Manager set (`C_EquipmentSet`) gets a crisp solid 2px deep orange border on the slot edge, no glow (since 1.32.3; four own edge textures below the count text; a quest ring wins) and a tooltip line
   "Gear set: Tank, PvP". Detection: `GetItemLocations` decoded with `EquipmentManager_UnpackLocation` (exact slot),

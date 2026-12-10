@@ -47,6 +47,9 @@
       that needs caster form, a mount) is held back once with
       "Press again to leave Bear Form"; the next press of that button goes through.
       /gbars bearlock on|off, /gbars formdebug. Forms.lua, see there.
+    * gearSets (on): a button holding an Equipment Manager set gets the orange gear-set border
+      (as in GaarBagsForever's bags) only while that set is equipped. /gbars gearsets on|off,
+      /gbars gearsetdebug. GearSets.lua, see there.
     * A master switch (/gbars on|off) and one switch per feature (/gbars <feature> on|off), all in
       GaarBarsForeverDB (account-wide), and one menu entry each for the hub.
     * /gbars for help, /gbars status for the hooks found, the buttons handled and whether the
@@ -97,7 +100,7 @@ ADDON_NAME = ADDON_NAME or "GaarBarsForever"
 NS = type(NS) == "table" and NS or {} -- shared with BookTab.lua (the spellbook tab)
 local DOT = " \194\183 "
 
-local VERSION = "1.7.4"
+local VERSION = "1.8.0"
 
 local BF = _G.GaarForever
 local A = BF.NewAddon("GaarBarsForever", { title = "GaarBarsForever", version = VERSION })
@@ -132,6 +135,8 @@ local FEATURES = {
       label = "Spellbook: orange frames on spell icons (low-rank ring, rotation helper)" },
     { key = "flyouts", cmd = "flyout", default = true,
       label = "Flyouts on action buttons (drop on the +)" },
+    { key = "gearSets", cmd = "gearsets", default = true,
+      label = "Orange border on the equipped Equipment Manager set (action bars)" },
     { key = "formUnshift", cmd = "unshift", default = true, druidOnly = true,
       label = "Leave form automatically (out of combat)" },
     { key = "formBearLock", cmd = "bearlock", default = true, druidOnly = true,
@@ -1368,6 +1373,11 @@ local function ApplyAll()
         local ok, err = pcall(FM.Apply)
         if not ok then Fail("forms", err) end
     end
+    local GS = NS.GearSets
+    if GS and type(GS.Apply) == "function" then
+        local ok, err = pcall(GS.Apply)
+        if not ok then Fail("gearsets", err) end
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1428,6 +1438,7 @@ local function PrintHelp()
     if NS.Forms and NS.Forms.IsDruid() then
         Print("/gbars formdebug - forms, bear index, the form overlays, keys, armed state and the restricted timer")
     end
+    Print("/gbars gearsetdebug - action buttons holding an Equipment Manager set, and whether it is equipped")
     Print("/gbars status - the hooks found, the buttons handled and whether the client hid any values")
 end
 
@@ -1479,6 +1490,11 @@ local function PrintStatus()
         local ok, line = pcall(FM.StatusLine)
         Print(ok and tostring(line) or ("forms: status failed: " .. tostring(line)))
     end
+    local GS = NS.GearSets
+    if GS and type(GS.StatusLine) == "function" then
+        local ok, line = pcall(GS.StatusLine)
+        Print(ok and tostring(line) or ("gear-set borders: status failed: " .. tostring(line)))
+    end
     local sample = list[1] and list[1].icon
     local cd = list[1] and list[1].cd
     Print("issecretvalue: " .. YesNo(_G.issecretvalue ~= nil)
@@ -1521,6 +1537,12 @@ local function OnSlash(msg)
             SetEnabled(cmd == "on")
         elseif cmd == "status" then
             PrintStatus()
+        elseif cmd == "gearsetdebug" then
+            if NS.GearSets and type(NS.GearSets.Debug) == "function" then
+                NS.GearSets.Debug()
+            else
+                Print("gear-set borders: GearSets.lua not loaded")
+            end
         elseif cmd == "formdebug" then
             if NS.Forms and type(NS.Forms.Debug) == "function" then
                 NS.Forms.Debug()

@@ -4,7 +4,7 @@
 ## Category: Gaar Forever
 ## Category-enUS: Gaar Forever
 ## Author: Gaar
-## Version: 1.7.4
+## Version: 1.8.0
 ## X-Curse-Project-ID: 1808601
 ## X-Donate: https://buymeacoffee.com/tgaarden
 ## IconTexture: Interface\Icons\Ability_Marksmanship
@@ -18,3 +18,4 @@ BookTab.lua
 Flyouts.lua
 FlyoutEditor.lua
 Forms.lua
+GearSets.lua

@@ -3,8 +3,9 @@
 -- stack count over every item that can be auctioned: bound items are skipped, items without an AH price
 -- are only counted), own option auctionTotal.
 --
--- The total vendor sell value of everything in the bags shown in that window (sum of sellPrice x
--- stack count over every slot; items without a sell price count 0; bank not included). It sits on
+-- The total vendor sell value of everything in the carried bags - the ones in that window and a
+-- bag in a window of its own (Forever's fifth bag slot) alike (sum of sellPrice x stack count over
+-- every slot; items without a sell price count 0; bank and keyring not included). It sits on
 -- the LEFT of the bottom bar, level with Blizzard's money on the right, in the money text's font,
 -- with the same coin icons: the label in gold, the value in white. Hovering it lists the split
 -- (junk / other) and the five most valuable items.
@@ -137,15 +138,40 @@ end
 
 -- ---- reading the bags -----------------------------------------------------------------------
 
--- The bags the window shows: backpack and bags 1-4, plus the reagent bag (5) only if the window
--- really holds item buttons of it (on the retail layout it is a separate window).
+-- The bags the totals cover: every bag the character carries - backpack, bags 1-4 and the fifth
+-- bag slot (Enum.BagIndex.ReagentBag) - whether its items sit in the Combined Backpack or in a
+-- window of their own; never the bank or the keyring. VT.Containers (set by the main file: its
+-- CarriedContainers, the same list as the tooltip counts) gives the bag IDs. Without it: bags 0-4,
+-- plus 5 when the window holds item buttons of it.
+-- Up to 1.36.1 only the bags with item buttons in the window were read, so on Forever (bag 5 has its
+-- own window) an unlocked stack there never reached the totals: with every other item padlocked,
+-- "Sell on auction" read 0 (1.36.2).
+VT.Containers = nil
 function VT.Bags(window)
-    local list = { 0, 1, 2, 3, 4 }
+    local list, seen = {}, {}
+    local function add(id)
+        id = PlainNumber(id)
+        if id and not seen[id] then seen[id] = true; list[#list + 1] = id end
+    end
+    local keyring = PlainNumber(_G.KEYRING_CONTAINER)
+    local enum = type(_G.Enum) == "table" and type(_G.Enum.BagIndex) == "table" and _G.Enum.BagIndex or nil
+    if enum and PlainNumber(enum.Keyring) then keyring = PlainNumber(enum.Keyring) end
+    if type(VT.Containers) == "function" then
+        local ok, ids = pcall(VT.Containers)
+        if ok and type(ids) == "table" then
+            for _, id in ipairs(ids) do
+                if PlainNumber(id) ~= keyring then add(id) end
+            end
+        elseif not ok then
+            VT.lastError = tostring(ids)
+        end
+    end
+    if #list == 0 then for id = 0, 4 do add(id) end end
     if type(window) == "table" and type(window.EnumerateValidItems) == "function" then
         local ok, err = pcall(function()
             for _, button in window:EnumerateValidItems() do
                 local id = type(button.GetBagID) == "function" and PlainNumber(button:GetBagID())
-                if id == 5 then list[#list + 1] = 5; return end
+                if id == 5 then add(5); return end
             end
         end)
         if not ok then VT.lastError = tostring(err) end
@@ -170,41 +196,53 @@ local function IsBound(info, bag, slot)
     return nil
 end
 
+-- One slot as the totals see it, or nil when it is empty: { bag, slot, id, count, link, locked
+-- (true / false; true too when the lock check fails), row (nil when locked) }. Shared by VT.Scan
+-- and /gbf totaldebug, so the debug lines show exactly what the footer counts.
+function VT.ReadSlot(bag, slot, wantAH)
+    local C = _G.C_Container
+    local get = type(C) == "table" and C.GetContainerItemInfo
+    local price = ns.Vendor and ns.Vendor.SellPrice
+    if type(get) ~= "function" or type(price) ~= "function" then return nil end
+    local ok, info = pcall(get, bag, slot)
+    if not ok or type(info) ~= "table" then return nil end
+    local id = PlainNumber(info.itemID)
+    if not id then return nil end
+    local link = Plain(info.hyperlink)
+    link = type(link) == "string" and link or nil
+    local e = { bag = bag, slot = slot, id = id, link = link, count = PlainNumber(info.stackCount) or 1 }
+    -- Locked items (padlock: manual or gear-set) are left out of both totals (since 1.34.0).
+    local okL, locked = pcall(VT.IsLocked, id)
+    e.locked = (okL and locked) and true or false
+    if not okL then e.lockError = tostring(locked) end
+    if e.locked then return e end
+    local row = { id = id, name = link or ("item:" .. id), count = e.count, quality = PlainNumber(info.quality) }
+    if Plain(info.hasNoValue) ~= true then row.price = price(id, link) end
+    local A = ns.Auction
+    if wantAH and A and A.Lookup then
+        row.bound = IsBound(info, bag, slot) == true
+        if not row.bound then
+            local okA, p = pcall(A.Lookup, id, link)
+            row.ah = okA and PlainNumber(p) or nil
+        end
+    end
+    e.row = row
+    return e
+end
+
 -- Rows for both totals (locked items are skipped): { id, name, count, price (vendor), quality, ah (Auctionator per item), bound }.
 -- A hasNoValue item has no vendor price but may still have an AH price.
 function VT.Scan(bags, wantAH)
     local rows = {}
     local C = _G.C_Container
-    local get = type(C) == "table" and C.GetContainerItemInfo
     local slotsOf = type(C) == "table" and C.GetContainerNumSlots
-    local price = ns.Vendor and ns.Vendor.SellPrice
-    if type(get) ~= "function" or type(slotsOf) ~= "function" or type(price) ~= "function" then return rows end
-    local A = ns.Auction
+    if type(slotsOf) ~= "function" then return rows end
     for _, bag in ipairs(bags) do
         local okN, n = pcall(slotsOf, bag)
         n = okN and PlainNumber(n) or 0
         for slot = 1, n do
-            local ok, info = pcall(get, bag, slot)
-            if ok and type(info) == "table" then
-                local id = PlainNumber(info.itemID)
-                -- Locked items (padlock: manual or gear-set) are left out of both totals (since 1.34.0).
-                local okL, locked = pcall(VT.IsLocked, id)
-                if id and not (okL and locked) then
-                    local link = Plain(info.hyperlink)
-                    link = type(link) == "string" and link or nil
-                    local row = { id = id, name = link or ("item:" .. id),
-                        count = PlainNumber(info.stackCount) or 1, quality = PlainNumber(info.quality) }
-                    if Plain(info.hasNoValue) ~= true then row.price = price(id, link) end
-                    if wantAH and A and A.Lookup then
-                        row.bound = IsBound(info, bag, slot) == true
-                        if not row.bound then
-                            local okA, p = pcall(A.Lookup, id, link)
-                            row.ah = okA and PlainNumber(p) or nil
-                        end
-                    end
-                    rows[#rows + 1] = row
-                end
-            end
+            local e = VT.ReadSlot(bag, slot, wantAH)
+            if e and e.row then rows[#rows + 1] = e.row end
         end
     end
     return rows
@@ -360,6 +398,83 @@ function VT.Tooltip(owner)
         tip:AddLine("Auctionator's price per item x stack; before the AH cut.", 0.7, 0.7, 0.7, true)
     end
     tip:Show()
+end
+
+-- /gbf totaldebug: what the footer counts, slot by slot, from the same VT.ReadSlot the totals use.
+-- One line per item: bag/slot, item ID, count, locked?, vendor, auction and whether it is in the
+-- auction total (and why not). Then the bags left out (bank, keyring) and the totals.
+function VT.DebugLines()
+    local out = {}
+    local function add(s) out[#out + 1] = s end
+    local A = ns.Auction
+    local ahFound = A ~= nil and type(A.Available) == "function" and A.Available() == true
+    local ahOn = VT.AuctionIsOn() and ahFound
+    local window = VT.window
+    add("totaldebug: vendor total " .. (VT.IsOn() and "on" or "off") .. " \194\183 auction total "
+        .. (VT.AuctionIsOn() and "on" or "off") .. " \194\183 Auctionator " .. (ahFound and "found" or "not found")
+        .. " \194\183 bag window " .. (window and (window:IsShown() and "open" or "closed") or "not hooked"))
+    local bags = VT.Bags(window)
+    local counted = {}
+    for _, b in ipairs(bags) do counted[b] = true end
+    add("bags counted: " .. table.concat(bags, ", "))
+    local C = _G.C_Container
+    local slotsOf = type(C) == "table" and C.GetContainerNumSlots
+    if type(slotsOf) ~= "function" then add("C_Container.GetContainerNumSlots missing: nothing can be read"); return out end
+    local function Size(bag)
+        local ok, n = pcall(slotsOf, bag)
+        return ok and PlainNumber(n) or 0
+    end
+    local rows, lockedSlots = {}, 0
+    for _, bag in ipairs(bags) do
+        for slot = 1, Size(bag) do
+            local e = VT.ReadSlot(bag, slot, ahOn)
+            if e then
+                local line = "bag " .. bag .. " slot " .. slot .. ": item " .. e.id .. " x" .. e.count
+                    .. (e.link and (" " .. e.link) or "")
+                if e.locked then
+                    lockedSlots = lockedSlots + 1
+                    local g = ns.GearSets
+                    local okG, names = false, nil
+                    if g and type(g.LockNames) == "function" then okG, names = pcall(g.LockNames, e.id) end
+                    local why = (okG and type(names) == "table" and #names > 0) and ("gear set: " .. table.concat(names, ", ")) or "manual"
+                    add(line .. " \194\183 locked (" .. why .. ") \194\183 AH total: no (locked)")
+                else
+                    local r = e.row
+                    rows[#rows + 1] = r
+                    local v = PlainNumber(r.price)
+                    local vendor = (v and v > 0) and ("vendor " .. Coins(v) .. " each, " .. Coins(v * e.count)) or "vendor none"
+                    local ah, inAH
+                    if not ahOn then
+                        ah, inAH = "AH -", "no (" .. (ahFound and "auction total off" or "Auctionator not found") .. ")"
+                    elseif r.bound then
+                        ah, inAH = "AH -", "no (bound)"
+                    elseif r.ah and r.ah > 0 then
+                        ah, inAH = "AH " .. Coins(r.ah) .. " each, " .. Coins(r.ah * e.count), "yes"
+                    else
+                        ah, inAH = "AH none", "no (no AH price)"
+                    end
+                    add(line .. " \194\183 unlocked" .. (e.lockError and (" (lock check failed: " .. e.lockError .. ")") or "")
+                        .. " \194\183 " .. vendor .. " \194\183 " .. ah .. " \194\183 AH total: " .. inAH)
+                end
+            end
+        end
+    end
+    -- Bags with slots that are not counted (bank, keyring, anything unexpected).
+    for bag = -3, 20 do
+        if not counted[bag] then
+            local n = Size(bag)
+            if n > 0 then add("bag " .. bag .. " (" .. n .. " slots): not counted (bank or keyring)") end
+        end
+    end
+    local r = VT.Sum(rows)
+    local a = VT.AuctionSum(rows)
+    add("vendor total " .. Coins(r.total) .. " \194\183 auction total " .. Coins(a.total) .. " (priced " .. a.priced
+        .. ", no AH data " .. a.noData .. ", bound " .. a.bound .. " items; locked " .. lockedSlots .. " slots)")
+    local fs = VT.fs
+    local shown = VT.frame and VT.frame:IsShown()
+    add("footer now: " .. ((shown and fs and type(fs.GetText) == "function" and fs:GetText()) or "(hidden)"))
+    if VT.lastError then add("last error: " .. VT.lastError) end
+    return out
 end
 
 -- Called once the Combined Backpack exists (the main file calls it where it hooks the window).

@@ -27,7 +27,7 @@ local function Region(parent, name)
         function t:SetWidth(w) self.w = w end function t:SetHeight(h) self.h = h end
         function t:Show() self.shown = true end function t:Hide() self.shown = false end
         function t:IsShown() return self.shown end
-        function t:SetVertexColor(a, b, c) self.rgb = { a, b, c } end
+        function t:SetVertexColor(a, b, c) self.rgb = { a, b, c } end function t:SetAlpha(a) self.alpha = a end
         r.texs[#r.texs + 1] = t
         return t
     end
@@ -80,6 +80,7 @@ eq(rf.w, 37 * 1.8, "ring frame 1.8x the button"); eq(rf.level, 3, "frame level b
 for i, e in ipairs(rf.layers) do
     eq(e.file, "Interface\\Buttons\\UI-ActionButton-Border", "layer " .. i .. ": quest-ring texture")
     eq(e.blend, "ADD", "layer " .. i .. ": ADD blend (BLEND would give black squares)")
+    eq(e.alpha, 0.7, "layer " .. i .. " alpha (softer glow)")
     eq(e.rgb[1], 0.95, "layer " .. i .. " r"); eq(e.rgb[2], 0.35, "layer " .. i .. " g"); eq(e.rgb[3], 0, "layer " .. i .. " b")
     eq(e.layer, "OVERLAY", "layer " .. i .. " layer"); eq(e.sub, i, "layer " .. i .. " sublevel")
 end

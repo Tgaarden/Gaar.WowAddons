@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.185"] = "notes for GaarBagsForever 1.36.1 and GaarBarsForever 1.9.1: the quest-item (red and green) and gear-set glow is a bit softer (ring alpha 0.7)",
         ["3.2.184"] = "notes for GaarBagsForever 1.36.0 and GaarBarsForever 1.9.0: the orange gear-set marker is now the same soft ring as the quest-item and mail rings, on bag items and on equipped-set action buttons",
         ["3.2.183"] = "notes for GaarBagsForever 1.35.0: the orange gear-set border on bag items now has rounded corners (shared RoundBorder helper)",
         ["3.2.182"] = "notes for GaarBarsForever 1.8.1: the orange gear-set border on action buttons now has rounded corners that follow the icon",

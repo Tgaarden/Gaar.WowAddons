@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.186"] = "notes for GaarBagsForever 1.36.2: the bag footer totals now count every carried bag, also a bag in the fifth bag slot that has its own window; /gbf totaldebug lists what the totals count",
         ["3.2.185"] = "notes for GaarBagsForever 1.36.1 and GaarBarsForever 1.9.1: the quest-item (red and green) and gear-set glow is a bit softer (ring alpha 0.7)",
         ["3.2.184"] = "notes for GaarBagsForever 1.36.0 and GaarBarsForever 1.9.0: the orange gear-set marker is now the same soft ring as the quest-item and mail rings, on bag items and on equipped-set action buttons",
         ["3.2.183"] = "notes for GaarBagsForever 1.35.0: the orange gear-set border on bag items now has rounded corners (shared RoundBorder helper)",
@@ -245,6 +246,7 @@ local CHANGES = {
         ["3.0.2"] = "a Loot row for GaarLootForever",
     },
     GaarBagsForever = {
+        ["1.36.2"] = "Fix: the bag footer totals (Sell to vendor / Sell on auction) skipped a bag shown in its own window (Forever's fifth bag slot, e.g. a Spidersilk Sack): they only read bags whose items sit in the Combined Backpack, so an unlocked stack there was never counted and, with everything else padlocked, the auction total read 0. The totals now read every carried bag (the same list as the tooltip counts; never the bank or keyring). New /gbf totaldebug: one line per bag item with bag/slot, item ID, count, locked (manual or gear set), vendor and auction price, and whether it is in the auction total and why not; then the bags left out and the totals",
         ["1.31.4"] = "Quest-item rings: a quest that rewards an item does not need it - reward-only items (Goblin Transponder) get no ring and the tooltip line \"Quest item: reward from <quest>\"; red/green/needed now use the quests that use the item only; /gbf questdebug lists reward quests",
         ["1.31.3"] = "Quest-item rings: quests that reward the item (QuestieDB Item.questRewards) count too, so the Goblin Transponder is green until Gnomer-gooooone! is done; /gbf questdebug says \"item not in QuestieDB\" or \"in QuestieDB, but no quest uses, starts or rewards it\" instead of a plain \"not in QuestieDB\"",
         ["1.31.2"] = "Quest-item rings: back to the single edge ring of 1.31.0 (no halo, no icon tint), but static - no pulse, constant alpha; keep in bank stays green; /gbf questdebug ring line says static",

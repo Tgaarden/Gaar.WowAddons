@@ -79,7 +79,7 @@ local _G = _G
 local ADDON_NAME, ns = ...
 ADDON_NAME = ADDON_NAME or "GaarBagsForever"
 if type(ns) ~= "table" then ns = {} end
-local VERSION = "1.36.1"
+local VERSION = "1.36.2"
 
 -- How far the search box moves right to make room for the clean-up button: the button's width
 -- plus a gap that clears the search box's own left border art.
@@ -4368,6 +4368,7 @@ local function PrintHelp()
     Print("/gbf gearlock on | off - items in an Equipment Manager set count as locked (padlock, never sold/mailed/auctioned/traded/destroyed) while they are in a set (now: " .. OnOff(ns.GearLockOn()) .. ")")
     Print("/gbf gearsetdebug - whether the set API exists, the sets, how many bag items matched and the method used (locations or item IDs)")
     Print("/gbf questdebug - every quest item in the bags (and the bank while it is open): its verdict, the quests behind it and which APIs were found")
+    Print("/gbf totaldebug - every bag item the footer totals see: bag/slot, item, count, locked?, vendor and auction price, and whether (and why not) it is in the auction total")
     Print("/gbf status - what this client offers and what the next clean-up will do")
 end
 
@@ -4512,6 +4513,17 @@ local function OnSlash(msg)
             for _, line in ipairs(ns.QuestItems.DebugLines()) do Print(line) end
         else
             Print("questdebug: QuestItems.lua is not loaded")
+        end
+    elseif msg == "totaldebug" then
+        if ns.VendorTotal and ns.VendorTotal.DebugLines then
+            local ok, lines = pcall(ns.VendorTotal.DebugLines)
+            if ok then
+                for _, line in ipairs(lines) do Print(line) end
+            else
+                Print("totaldebug failed: " .. tostring(lines))
+            end
+        else
+            Print("totaldebug: VendorTotal.lua is not loaded")
         end
     elseif msg == "status" then
         PrintStatus()
@@ -4727,6 +4739,8 @@ if ns.Vendor then
     ns.Vendor.GetFontSize = function() return ns.FontSize() end
 end
 if ns.VendorTotal then ns.VendorTotal.IsOn = ns.VendorTotalOn; ns.VendorTotal.AuctionIsOn = ns.AuctionTotalOn; ns.VendorTotal.IsLocked = Lock.IsLocked end
+-- The footer totals read every carried bag (also Forever's fifth bag slot, which has its own window).
+if ns.VendorTotal then ns.VendorTotal.Containers = CarriedContainers end
 if ns.Vendor then ns.Vendor.GetColor = function() return { ns.LabelColor("vendor") } end end
 if ns.Auction then ns.Auction.GetColor = function() return { ns.LabelColor("auction") } end end
 if ns.QuestItems then

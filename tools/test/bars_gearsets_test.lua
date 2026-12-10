@@ -1,4 +1,4 @@
--- GaarBarsForever GearSets.lua (1.8.0) in a stub client: an action button holding an Equipment
+-- GaarBarsForever GearSets.lua (1.8.1) in a stub client: an action button holding an Equipment
 -- Manager set shows the orange gear-set border only while that set is equipped.
 -- Run from the repo root: luajit tools/test/bars_gearsets_test.lua
 local passes, fails = 0, 0
@@ -16,6 +16,7 @@ local function Tex(parent)
     function t:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
     function t:SetPoint() end
     function t:SetWidth() end
+    function t:SetSize() end
     function t:SetHeight() end
     function t:Show() self.shown = true end
     function t:Hide() self.shown = false end
@@ -79,12 +80,13 @@ check(not ring(btns[4]), "unknown set -> no border")
 check(ring(G.MultiBarBottomLeftButton1), "other bar covered")
 check(not ring(btns[5]), "empty slot -> no border")
 
--- look: 4 edges, 2px colour, OVERLAY sublevel 5
+-- look: 4 edges + 3 pixel rows x 4 corners (radius 3), 2px colour, OVERLAY sublevel 5
 local t = btns[1].textures
-check(#t == 4, "four edge textures")
+check(#t == 4 + 4 * GS.RADIUS, "four edges + corner pieces")
+for _, tx in ipairs(t) do check(tx.layer == "OVERLAY" and tx.sub == 5 and tx.color[1] == 0.95, "every piece same layer/colour") end
 check(t[1].layer == "OVERLAY" and t[1].sub == 5, "OVERLAY sublevel 5")
 check(t[1].color[1] == 0.95 and t[1].color[2] == 0.35 and t[1].color[3] == 0, "same colour as bag border")
-check(t[1].shown, "edges shown")
+check(t[1].shown and t[#t].shown, "edges + corners shown")
 
 -- events: swap sets
 check(registered.EQUIPMENT_SWAP_FINISHED and registered.ACTIONBAR_PAGE_CHANGED

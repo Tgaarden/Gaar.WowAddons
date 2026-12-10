@@ -59,6 +59,7 @@ Q.NEUTRAL = { 0.80, 0.80, 0.80 }  -- the "reward from" tooltip line: no action n
 -- border on the button is hidden (it mixed with the red into orange) and restored when it goes off.
 local RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
 local RING_SCALE = 1.8
+local RING_ALPHA = 0.7   -- glow intensity factor on every ring layer (ADD blend: scales the added light)
 local EN_DASH = "\226\128\147"
 
 -- Bound by the main file once the DB is there.
@@ -587,11 +588,13 @@ local function BuildRing(button)
     tex:SetSize(w * RING_SCALE, w * RING_SCALE)
     tex:SetTexture(RING_TEXTURE)
     tex:SetBlendMode("ADD")
+    tex:SetAlpha(RING_ALPHA)
     local tex2 = f:CreateTexture(nil, "OVERLAY", nil, 2)
     tex2:SetPoint("CENTER", f, "CENTER", 0, 0)
     tex2:SetSize(w * RING_SCALE, w * RING_SCALE)
     tex2:SetTexture(RING_TEXTURE)
     tex2:SetBlendMode("ADD")
+    tex2:SetAlpha(RING_ALPHA)
     tex2:Hide()
     f.ring = tex
     f.layers = { tex, tex2 }

@@ -54,6 +54,7 @@ G.CreateFrame = function(_, _, parent)
         function t:SetTexture(p) self.file = p end
         function t:SetBlendMode(m) self.blend = m end
         function t:SetVertexColor(r, g, b) self.rgb = { r, g, b } end
+        function t:SetAlpha(a) self.alpha = a end
         self.textures[#self.textures + 1] = t
         return t
     end
@@ -107,6 +108,7 @@ check(#rf.textures == GS.LAYERS and GS.LAYERS == 2, "two stacked layers")
 for i, tx in ipairs(rf.textures) do
     check(tx.file == "Interface\\Buttons\\UI-ActionButton-Border", "layer " .. i .. " texture")
     check(tx.blend == "ADD", "layer " .. i .. " ADD blend")
+    check(tx.alpha == 0.7, "layer " .. i .. " alpha 0.7 (softer glow)")
     check(tx.layer == "OVERLAY" and tx.sub == i, "layer " .. i .. " OVERLAY sublevel " .. i)
     check(tx.rgb[1] == 0.95 and tx.rgb[2] == 0.35 and tx.rgb[3] == 0, "layer " .. i .. " colour")
 end

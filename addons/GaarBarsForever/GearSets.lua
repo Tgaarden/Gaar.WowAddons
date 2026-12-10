@@ -31,6 +31,7 @@ NS.GearSets = G
 G.COLOR = { 0.95, 0.35, 0.00 }   -- the same as GaarBagsForever's GearSets.lua
 G.LAYERS = 2                     -- stacked ADD layers (1 or 2); one layer looked gold-ish, the quest ring's red also uses 2
 G.RING_SCALE = 1.8               -- ring size as a multiple of the button, same as GaarBagsForever's quest / mail ring
+G.RING_ALPHA = 0.7               -- glow intensity factor on every ring layer (ADD blend: scales the added light)
 G.RING_TEXTURE = "Interface\\Buttons\\UI-ActionButton-Border"
 G.KEY = "gearSets"
 G.EVENTS = { "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "EQUIPMENT_SWAP_FINISHED",
@@ -143,6 +144,7 @@ local function BuildRing(button)
         tex:SetTexture(G.RING_TEXTURE)
         tex:SetBlendMode("ADD")
         tex:SetVertexColor(c[1], c[2], c[3])
+        tex:SetAlpha(G.RING_ALPHA)
         layers[i] = tex
     end
     f.layers = layers

@@ -217,6 +217,7 @@ do
         end
         local n, ok = shownLayers(f)
         eq(n, 2, "red: two stacked ADD layers")
+        eq(f.texs[1].alpha == 0.7 and f.texs[2].alpha == 0.7, true, "red layers alpha 0.7 (softer glow)")
         eq(ok, true, "red layers are additive edge-ring textures")
         eq(f.texs[1].rgb[1] == Q.RED[1] and f.texs[1].rgb[2] == Q.RED[2] and f.texs[2].rgb[2] == Q.RED[2], true, "both layers red")
         eq(f.texs[1].w, f.texs[2].w, "layers are the same size")
@@ -238,6 +239,7 @@ do
             eq(gn, 1, "green: one ADD layer"); eq(gok, true, "green layer is additive")
             eq(gf:GetWidth(), f:GetWidth(), "green and red rings are the same size")
             eq(gf:GetAlpha(), 1, "green is static, alpha 1")
+        eq(gf.texs[1].alpha, 0.7, "green layer alpha 0.7 (softer glow)")
         end
         eq(table.concat(Q.DebugLines(), "\n"):find("static, 1 layer, size", 1, true) ~= nil, true, "debug line: green reports 1 layer")
         eq(table.concat(Q.DebugLines(), "\n"):find("ring: GREEN on TestBagItem2", 1, true) ~= nil, true, "debug ring line: green")

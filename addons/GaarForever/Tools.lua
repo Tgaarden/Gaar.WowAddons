@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.187"] = "notes for GaarMailForever 1.5.3: the new-mail envelope on the minimap now goes away once the mail is read (Forever did not tell Blizzard's icon to hide); /gmail mailicon on|off, /gmail icondebug",
         ["3.2.186"] = "notes for GaarBagsForever 1.36.2: the bag footer totals now count every carried bag, also a bag in the fifth bag slot that has its own window; /gbf totaldebug lists what the totals count",
         ["3.2.185"] = "notes for GaarBagsForever 1.36.1 and GaarBarsForever 1.9.1: the quest-item (red and green) and gear-set glow is a bit softer (ring alpha 0.7)",
         ["3.2.184"] = "notes for GaarBagsForever 1.36.0 and GaarBarsForever 1.9.0: the orange gear-set marker is now the same soft ring as the quest-item and mail rings, on bag items and on equipped-set action buttons",
@@ -383,6 +384,7 @@ local CHANGES = {
         ["1.0.3"] = "the addon's own name in its chat lines",
     },
     GaarMailForever = {
+        ["1.5.3"] = "Fix: the new-mail envelope on the minimap stayed after the mail was read. Blizzard's icon only hides itself when the client sends UPDATE_PENDING_MAIL, which Forever does not reliably send again after reading, and HasNewMail() can lag. GaarMail now checks again on inbox update, mailbox closed, pending mail and entering the world (and 0.5 / 2 / 5 s later) and hides Blizzard's icon when HasNewMail() is false or the inbox was just seen with every mail read; it never shows it, Blizzard does that for new mail. Option: /gmail mailicon on|off (on). New /gmail icondebug: icon shown?, HasNewMail(), unread mail in the inbox, the last pending-mail event and our last hide",
         ["1.3.0"] = "right-click mailbox portrait: opens the addon's menu",
         ["1.1.0"] = "Renamed to GaarMailForever (new folders; settings move over automatically on first login; new /gmail commands, old ones still work)",
         ["1.0.3"] = "the addon's own name in its chat lines and menu errors",

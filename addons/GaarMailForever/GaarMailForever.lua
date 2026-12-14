@@ -36,6 +36,11 @@
                                 Blizzard does for an empty subject).
     mailNotice   (default on)   A chat line at login and when new mail arrives, with the senders
                                 GetLatestThreeSenders gives (only plain values are printed).
+    mailIcon     (default on)   Blizzard's envelope on the minimap only hides itself on UPDATE_PENDING_MAIL,
+                                which Forever does not reliably send again after the mail is read.
+                                This hides it when HasNewMail() is false, or the inbox was just seen
+                                with every mail read (re-checked on inbox update, mailbox closed,
+                                pending mail, entering the world). Never shows it. /gmail icondebug.
 
   Safety: every handler runs in pcall (the last error is kept for /gmail status), every client
   API is checked with type(...) == "function", and a secret value is treated as no value, never
@@ -49,7 +54,7 @@ local _G = _G
 local ADDON_NAME = ...
 ADDON_NAME = ADDON_NAME or "GaarMailForever"
 local DOT = " \194\183 "
-local VERSION = "1.5.2"
+local VERSION = "1.5.3"
 
 -- The shared library (GaarForever's Lib.lua, loaded first through ## Dependencies).
 local BF = _G.GaarForever
@@ -70,6 +75,7 @@ local FEATURES = {
     { key = "recipients", cmd = "recipients", label = "Recipient list", def = true },
     { key = "sendMulti", cmd = "sendmulti", label = "Alt-click to attach", def = true },
     { key = "mailNotice", cmd = "notice", label = "New mail notice", def = true },
+    { key = "mailIcon", cmd = "mailicon", label = "Hide the minimap mail icon once the mail is read", def = true },
     { key = "subject", cmd = "subject", label = "Default subject (From <your name>)", def = true },
 }
 local SAVED_KEYS = { enabled = true, recent = true, alts = true }
@@ -705,6 +711,127 @@ local function AnnounceMail()
 end
 
 -- ---------------------------------------------------------------------------
+-- Minimap mail icon
+--
+-- Blizzard's envelope on the minimap (MinimapCluster.IndicatorFrame.MailFrame on Forever,
+-- MiniMapMailFrame on older clients) is shown or hidden ONLY from its own UPDATE_PENDING_MAIL
+-- handler, from HasNewMail() at that moment. On Forever that event does not reliably come again
+-- once the mail has been read, and HasNewMail() can lag behind the inbox, so the envelope stayed
+-- until the next login. mailIcon checks again when the mail state can have changed (inbox
+-- update, mailbox closed, pending-mail update, entering the world, each also 0.5 / 2 / 5 s
+-- later) and hides Blizzard's frame when there is no new mail: HasNewMail() is false, or the
+-- inbox was just seen in full with every mail read (trusted while the mailbox is open and
+-- ICON_GRACE seconds after it closes). It never shows the frame: Blizzard's handler does that
+-- when new mail arrives. Only Hide() and the parent's Layout() are called, no script is replaced.
+-- ---------------------------------------------------------------------------
+
+local ICON_GRACE = 15              -- seconds after closing the mailbox the read inbox beats HasNewMail()
+local ICON_RECHECKS = { 0.5, 2, 5 }
+local icon = { checks = 0 }        -- inbox, closedAt, pendingAt, pendingValue, hideAt, hideWhy, lastCheck
+
+local function Now() return type(_G.GetTime) == "function" and _G.GetTime() or 0 end
+
+local function MailIconFrame()
+    local mc = _G.MinimapCluster
+    local ind = type(mc) == "table" and mc.IndicatorFrame
+    local f = type(ind) == "table" and ind.MailFrame
+    if type(f) == "table" and type(f.Hide) == "function" then return f, "MinimapCluster.IndicatorFrame.MailFrame" end
+    f = _G.MiniMapMailFrame
+    if type(f) == "table" and type(f.Hide) == "function" then return f, "MiniMapMailFrame" end
+end
+
+-- true / false, or nil when the client does not say (no API, error or a secret value).
+local function HasNew()
+    if type(_G.HasNewMail) ~= "function" then return nil end
+    local ok, v = pcall(_G.HasNewMail)
+    if not ok then return nil end
+    v = Plain(v)
+    if v == nil then return nil end
+    return v and true or false
+end
+
+-- Counts the unread mail in the inbox (mailbox open only). A header that does not say it was
+-- read (nil, secret) counts as unread, so a half-loaded inbox never hides the icon. keepEmpty:
+-- an empty read does not replace an earlier one (the client may clear the inbox before
+-- MAIL_CLOSED).
+local function ReadInbox(keepEmpty)
+    if type(_G.GetInboxNumItems) ~= "function" or type(_G.GetInboxHeaderInfo) ~= "function" then return end
+    local n, total = _G.GetInboxNumItems()
+    n, total = Num(n), Num(total)
+    if not n then return end
+    if keepEmpty and n == 0 and icon.inbox then return end
+    local unread = 0
+    for i = 1, n do
+        local wasRead = select(9, _G.GetInboxHeaderInfo(i))
+        if not Plain(wasRead) then unread = unread + 1 end
+    end
+    icon.inbox = { n = n, total = total or n, unread = unread, at = Now() }
+end
+
+-- The inbox, seen in full and all read, still counts: mailbox open, or closed less than
+-- ICON_GRACE seconds ago.
+local function InboxAllRead()
+    local ib = icon.inbox
+    if not ib or ib.unread > 0 or ib.total > ib.n then return false end
+    if mailOpen then return true end
+    return icon.closedAt ~= nil and Now() - icon.closedAt <= ICON_GRACE
+end
+
+-- Returns what it did, for /gmail icondebug.
+local function CheckMailIcon(why)
+    icon.checks = icon.checks + 1
+    icon.lastCheck = why
+    if not Feature("mailIcon") then return "feature off" end
+    local f = MailIconFrame()
+    if not f then return "no mail icon frame on this client" end
+    local hasNew, allRead = HasNew(), InboxAllRead()
+    if hasNew ~= false and not allRead then
+        return hasNew and "new mail: left to Blizzard" or "HasNewMail() unknown: left alone"
+    end
+    if not f:IsShown() then return "already hidden" end
+    f:Hide()
+    local p = type(f.GetParent) == "function" and f:GetParent()
+    if type(p) == "table" and type(p.Layout) == "function" then pcall(p.Layout, p) end
+    icon.hideAt = Now()
+    icon.hideWhy = why .. (hasNew and " (inbox all read, HasNewMail() still true)" or " (HasNewMail() false)")
+    return "hidden"
+end
+
+local function ScheduleIconChecks(why)
+    Safe("mail icon", CheckMailIcon, why)
+    if type(_G.C_Timer) ~= "table" or type(_G.C_Timer.After) ~= "function" then return end
+    for _, d in ipairs(ICON_RECHECKS) do
+        _G.C_Timer.After(d, function() Safe("mail icon", CheckMailIcon, why .. " +" .. d .. "s") end)
+    end
+end
+
+local function Ago(t) return t and string.format("%.1f s ago", Now() - t) or "never" end
+
+local function PrintIconDebug()
+    local f, name = MailIconFrame()
+    local tex = f and f.MailIcon
+    Print("mail icon: feature " .. OnOff(Feature("mailIcon")) .. DOT .. (f and (name .. " " .. (f:IsShown() and "SHOWN" or "hidden")
+        .. (type(tex) == "table" and type(tex.IsShown) == "function" and (" (envelope " .. (tex:IsShown() and "shown" or "hidden") .. ")") or ""))
+        or "no mail icon frame on this client"))
+    local senders = {}
+    if type(_G.GetLatestThreeSenders) == "function" then
+        for _, s in ipairs({ _G.GetLatestThreeSenders() }) do
+            s = Str(s)
+            if s and s ~= "" then senders[#senders + 1] = s end
+        end
+    end
+    local hasNew = HasNew()
+    Print("HasNewMail(): " .. (hasNew == nil and "unknown" or tostring(hasNew)) .. DOT .. "latest senders: "
+        .. (#senders > 0 and table.concat(senders, ", ") or "none"))
+    local ib = icon.inbox
+    Print("inbox: " .. (ib and (ib.n .. " shown / " .. ib.total .. " total, " .. ib.unread .. " unread, read " .. Ago(ib.at)) or "not seen yet")
+        .. DOT .. "mailbox " .. (mailOpen and "open" or ("closed " .. Ago(icon.closedAt))) .. DOT .. "inbox all read counts: " .. (InboxAllRead() and "yes" or "no"))
+    Print("last UPDATE_PENDING_MAIL: " .. Ago(icon.pendingAt) .. (icon.pendingAt and (", HasNewMail() then " .. tostring(icon.pendingValue)) or ""))
+    Print("last hidden by us: " .. Ago(icon.hideAt) .. (icon.hideWhy and (" - " .. icon.hideWhy) or "") .. DOT .. icon.checks .. " checks, last: " .. tostring(icon.lastCheck or "none"))
+    Print("check now: " .. tostring(CheckMailIcon("icondebug")))
+end
+
+-- ---------------------------------------------------------------------------
 -- Settings and commands
 -- ---------------------------------------------------------------------------
 
@@ -713,6 +840,7 @@ local function Refresh()
     Safe("blizzard open all", UpdateBlizzOpenAll)
     RefreshRecipientButton()
     if run and not Feature("openAll") then Finish("stopped") end
+    Safe("mail icon", CheckMailIcon, "settings")
 end
 
 local function SetEnabled(v) if db then db.enabled = v and true or false; Refresh() end end
@@ -733,14 +861,15 @@ end
 
 -- The intro GaarForever shows at the top of this addon's Options page, and the first line of
 -- the help.
-local INTRO = "Mailbox helpers: an Open All button, an optional clean-up of empty mail, a recipient list with your own characters and recent names, Alt-click to attach items and a new-mail notice, and a default subject (From <your name>) once a recipient is chosen. Nice to know: Shift-click Open All for money only; COD mail is never paid; Ctrl+Alt-click attaches up to 12 stacks of an item; attaching works out of combat only."
+local INTRO = "Mailbox helpers: an Open All button, an optional clean-up of empty mail, a recipient list with your own characters and recent names, Alt-click to attach items and a new-mail notice (the minimap mail icon hides once the mail is read), and a default subject (From <your name>) once a recipient is chosen. Nice to know: Shift-click Open All for money only; COD mail is never paid; Ctrl+Alt-click attaches up to 12 stacks of an item; attaching works out of combat only."
 
 local function PrintHelp()
     Print("Right-click the mailbox window's round portrait (top-left): this addon's menu (the same options as the hub menu).")
     Print(INTRO)
     Print("/gmail on|off - master switch")
-    Print("/gmail openall|blizzopenall|deleteempty|recipients|sendmulti|notice|subject on|off - one feature")
+    Print("/gmail openall|blizzopenall|deleteempty|recipients|sendmulti|notice|mailicon|subject on|off - one feature")
     Print("/gmail open - run Open All (mailbox open); /gmail status")
+    Print("/gmail icondebug - the minimap mail icon: shown?, HasNewMail(), unread mail in the inbox, the last pending-mail event and our last hide; checks again now")
 end
 
 local function PrintStatus()
@@ -765,6 +894,7 @@ local function OnSlash(msg)
         return Print("master " .. word)
     end
     if word == "open" then return StartOpenAll(false) end
+    if word == "icondebug" then return PrintIconDebug() end
     local f = FindFeature(word)
     if f and (arg == "on" or arg == "off") then
         SetFeature(f.key, arg == "on")
@@ -860,7 +990,8 @@ end
 
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
-    "MAIL_SUCCESS", "MAIL_SEND_INFO_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "UI_ERROR_MESSAGE", "UPDATE_PENDING_MAIL" }) do
+    "MAIL_SUCCESS", "MAIL_SEND_INFO_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "UI_ERROR_MESSAGE", "UPDATE_PENDING_MAIL",
+    "PLAYER_ENTERING_WORLD" }) do
     pcall(events.RegisterEvent, events, e)
 end
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
@@ -887,15 +1018,23 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         elseif event == "MAIL_SHOW" then
             mailOpen = true
             announced = false
+            icon.inbox = nil -- read again at the first MAIL_INBOX_UPDATE
             CreateFrames()
             Safe("position open all", PositionOpenButton)
             Refresh()
         elseif event == "MAIL_CLOSED" then
+            if mailOpen then Safe("mail icon", ReadInbox, true) end
             mailOpen = false
+            icon.closedAt = Now()
             Finish("mailbox closed")
             HideMenu()
+            ScheduleIconChecks("mailbox closed")
         elseif event == "MAIL_INBOX_UPDATE" or event == "MAIL_SUCCESS" then
             Answered()
+            if event == "MAIL_INBOX_UPDATE" and mailOpen then
+                Safe("mail icon", ReadInbox)
+                ScheduleIconChecks("inbox update")
+            end
         elseif event == "MAIL_SEND_INFO_UPDATE" then
             OnAttachChanged()
         elseif event == "MAIL_SEND_SUCCESS" then
@@ -908,7 +1047,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             local msg = Str(arg2)
             if run and msg and msg == _G.ERR_INV_FULL then Finish("bags are full") end
         elseif event == "UPDATE_PENDING_MAIL" then
+            icon.pendingAt, icon.pendingValue = Now(), HasNew()
             AnnounceMail()
+            ScheduleIconChecks("pending mail")
+        elseif event == "PLAYER_ENTERING_WORLD" then
+            ScheduleIconChecks("entering world")
         end
     end)
     if not ok then Fail(event, err) end

@@ -25,6 +25,7 @@ Right-click the mailbox window's round portrait (top-left) to open this addon's 
 | Alt-click to attach | `sendmulti` | on | On the Send Mail tab, **Alt-click** an item in your bags to attach it. **Ctrl+Alt-click** attaches up to 12 stacks of the same item. Out of combat only. |
 | Default subject | `subject` | on | Once a recipient is chosen (list, typed and left with Enter/Tab/click away, or filled in by the client), an empty **Subject** becomes `From <your full name>` (e.g. `From Dru Tics`). Only an empty subject or our own earlier default is replaced; text you typed is never touched. Attaching an item replaces our default with the item name, as Blizzard does for an empty subject. |
 | New mail notice | `notice` | on | A chat line at login and when new mail arrives, with the senders from `GetLatestThreeSenders` (plain values only). |
+| Hide the minimap mail icon once the mail is read | `mailicon` | on | Blizzard's envelope on the minimap (`MinimapCluster.IndicatorFrame.MailFrame`) only hides itself on `UPDATE_PENDING_MAIL`, which Forever does not reliably send again after the mail is read, so it stayed until the next login. This checks again on inbox update, mailbox closed, pending mail and entering the world (and 0.5 / 2 / 5 s later) and calls `Hide()` on Blizzard's frame when `HasNewMail()` is false, or when the inbox was just seen in full with every mail read (trusted while the mailbox is open and 15 s after it closes). It never shows the icon: Blizzard does that when new mail arrives. No script is replaced. |
 
 ## Safety rules
 
@@ -45,9 +46,10 @@ Right-click the mailbox window's round portrait (top-left) to open this addon's 
 |---|---|
 | `/gmail` or `/gmail help` | Help |
 | `/gmail on`, `/gmail off` | Master switch |
-| `/gmail openall\|blizzopenall\|deleteempty\|recipients\|sendmulti\|notice\|subject on\|off` | One feature on or off (without `on`/`off` it prints the state) |
+| `/gmail openall\|blizzopenall\|deleteempty\|recipients\|sendmulti\|notice\|mailicon\|subject on\|off` | One feature on or off (without `on`/`off` it prints the state) |
 | `/gmail open` | Run Open All, the same as the button (mailbox must be open) |
 | `/gmail status` | Version, master and every feature, mailbox open or closed, Open All running or idle, remembered names, the last error caught |
+| `/gmail icondebug` | The minimap mail icon: which frame and whether it is shown, `HasNewMail()` and the latest senders, the inbox last seen (shown / total / unread), whether the read inbox still counts, the last `UPDATE_PENDING_MAIL` and our last hide (and why); then checks again and says what it did |
 
 Also `/gaarmailforever`. Settings are saved account-wide in `GaarMailForeverDB`
 (the features, `recent`, `alts`).

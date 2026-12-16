@@ -23,7 +23,12 @@
   look with that tab's icon), the way What's Training? covers the tab its page replaces. It goes
   away with our panel, so Blizzard's tabs look exactly as before once one of them is used.
   Spells and macros inside flyouts whose macro is on a bar count as on the bars
-  (B.FlyoutBarEntries, Flyouts.lua).
+  (B.FlyoutBarEntries, Flyouts.lua), and so do the spells on the stance / shapeshift bar
+  (GetShapeshiftFormInfo: paladin auras, warrior stances, druid forms, stealth ...).
+  Shift-click on a spell on any spellbook page (Blizzard's or ours) excludes it from this list or
+  includes it again (all ranks, per character: GaarBarsForeverCharDB.missingHidden), marks it with
+  a small dimmed cross and says so in chat. With the chat edit box open, shift-click stays
+  Blizzard's (link in chat) and nothing is toggled.
 
   The entries look like Blizzard's spellbook items (same atlases, fonts, grid and paging). Hover
   shows the spell tooltip, a left-drag picks the spell up (out of combat) so it can be dropped on
@@ -133,6 +138,22 @@ local function Safe(where, fn, ...)
     local ok, err = pcall(fn, ...)
     if not ok then Err(where, err) end
     return ok
+end
+
+local function Say(msg)
+    local cf = _G.DEFAULT_CHAT_FRAME
+    if cf and type(cf.AddMessage) == "function" then cf:AddMessage("|cff33ff99GaarBars:|r " .. msg) end
+end
+
+local function ChatEditOpen()
+    local f = _G.ChatEdit_GetActiveWindow
+    if type(f) ~= "function" then return false end
+    local ok, w = pcall(f)
+    return ok and w ~= nil and w ~= false
+end
+
+local function ShiftDown()
+    return type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown() == true
 end
 
 local function On() return type(B.On) == "function" and B.On(FEATURE) == true end
@@ -312,6 +333,31 @@ local function BarScan()
             end
         end
     end
+    -- The stance / shapeshift bar (paladin auras, warrior stances, druid forms, rogue stealth, ...):
+    -- not action slots, so asked of GetShapeshiftFormInfo. Classic returns icon, active, castable,
+    -- spellID; older builds icon, name, active, castable. Both are read, matched by id and name.
+    local nForms = type(_G.GetNumShapeshiftForms) == "function" and _G.GetNumShapeshiftForms or nil
+    local formInfo = type(_G.GetShapeshiftFormInfo) == "function" and _G.GetShapeshiftFormInfo or nil
+    if nForms and formInfo then
+        local okN, n = pcall(nForms)
+        n = okN and not Secret(n) and Num(n) or 0
+        for i = 1, n do
+            local okF, _, second, _, fourth = pcall(formInfo, i)
+            if okF then
+                local sid = (not Secret(fourth)) and type(fourth) == "number" and fourth or nil
+                local nm = (not Secret(second)) and type(second) == "string" and second or nil
+                if sid then
+                    Record(sid)
+                    if not nm then nm = SpellName(sid) end
+                end
+                if nm then
+                    local e = byName[nm]
+                    if not e then e = {}; byName[nm] = e end
+                    if not e.max then e.unranked = true end -- the form button always casts the best rank
+                end
+            end
+        end
+    end
     -- Spells and macros inside flyouts on buttons that are on the bars count as on the bars.
     if type(B.FlyoutBarEntries) == "function" then
         local okF, entries = pcall(B.FlyoutBarEntries)
@@ -337,12 +383,29 @@ local function FoundOnBar(id)
     return next(slots) ~= nil
 end
 
+-- Spells the player excluded from the list with shift-click (per character, by spell name so every
+-- rank is covered): GaarBarsForeverCharDB.missingHidden = { [name] = true }.
+local function HiddenSet(create)
+    local d = _G.GaarBarsForeverCharDB
+    if type(d) ~= "table" then
+        if not create then return {} end
+        d = {}
+        _G.GaarBarsForeverCharDB = d
+    end
+    if type(d.missingHidden) ~= "table" then
+        if not create then return {} end
+        d.missingHidden = {}
+    end
+    return d.missingHidden
+end
+
 local function Compute()
     local groups = CollectBook()
+    local hidden = HiddenSet(false)
     local barIds, barByName = BarScan()
     local out, missing, low = {}, 0, 0
     for _, g in ipairs(groups) do
-        if g.id then
+        if g.id and not hidden[g.name] then
             local onBar = barByName[g.name]
             local any = onBar ~= nil
             if not any then
@@ -777,6 +840,20 @@ local function BuildEntry(p)
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:RegisterForDrag("LeftButton")
     b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("shift-type1", "gaarnone") -- shift-click toggles the exclusion, it never casts
+    b:SetScript("PostClick", function(self, button)
+        Safe("shiftclick", function()
+            if button == "LeftButton" and ShiftDown() then
+                if ChatEditOpen() then
+                    local link = self.spellID and ((_G.C_Spell and _G.C_Spell.GetSpellLink and _G.C_Spell.GetSpellLink(self.spellID))
+                        or (_G.GetSpellLink and _G.GetSpellLink(self.spellID)))
+                    if link and type(_G.ChatEdit_InsertLink) == "function" then _G.ChatEdit_InsertLink(link) end
+                else
+                    BT.ShiftClick(self.spellID, button)
+                end
+            end
+        end)
+    end)
     b.entry = e
     b.Icon = b:CreateTexture(nil, "ARTWORK", nil, -1)
     b.Icon:SetSize(36, 36)
@@ -1104,6 +1181,45 @@ local function Render()
 end
 
 -- ---------------------------------------------------------------------------
+-- Shift-click on a spell (any spellbook page, ours included) hides it from / shows it in the list
+-- ---------------------------------------------------------------------------
+
+local RefreshMarks -- defined with the item sweep
+
+-- Toggles the exclusion of the spell with this id (all ranks); returns the new state, or nil.
+function BT.ToggleHidden(id)
+    local name = SpellName(Num(id))
+    if not name then return nil end
+    local set = HiddenSet(true)
+    local nowHidden = not set[name]
+    set[name] = nowHidden or nil
+    Say(name .. (nowHidden and " hidden from " or " shown again in ") .. HEADER_TEXT)
+    S.dirty = true
+    Safe("refresh", function()
+        if RefreshMarks then RefreshMarks() end
+        if S.open then Render() else Compute() end
+    end)
+    return nowHidden
+end
+
+function BT.IsHidden(id)
+    local name = SpellName(Num(id))
+    return name ~= nil and HiddenSet(false)[name] == true
+end
+
+-- A shift-click (left button) on a spell button. Blizzard may fire it on both press and release,
+-- so a second call within a moment is ignored. With the chat edit box open the click is Blizzard's
+-- (link in chat) and nothing is toggled.
+local lastToggle = -1
+function BT.ShiftClick(id, button)
+    if button ~= "LeftButton" or not ShiftDown() or ChatEditOpen() or not id then return false end
+    local now = type(_G.GetTime) == "function" and _G.GetTime() or 0
+    if now - lastToggle < 0.25 then return true end
+    lastToggle = now
+    return BT.ToggleHidden(id) ~= nil
+end
+
+-- ---------------------------------------------------------------------------
 -- Blizzard's marks on its own spellbook items
 --
 -- Two textures on each of Blizzard's item buttons (Blizzard_SpellBookItem.xml) are hidden from
@@ -1128,6 +1244,8 @@ local IM = {
     glowHid = setmetatable({}, { __mode = "k" }),  -- ActionBarHighlight textures hidden by us
     coverHid = setmetatable({}, { __mode = "k" }), -- AssistedCombatIconCover textures hidden by us
     hooked = setmetatable({}, { __mode = "k" }),   -- item frames hooked
+    clickHooked = setmetatable({}, { __mode = "k" }), -- item buttons with our OnClick hook
+    marks = setmetatable({}, { __mode = "k" }),    -- item button -> our "hidden" marker texture
     glows = 0, covers = 0,
 }
 
@@ -1210,6 +1328,25 @@ local function OnItemCover(el)
     if type(btn) == "table" then Safe("rotation frame", MarkCover, btn, true) end
 end
 
+-- A small dimmed cross in the top-right corner of the spells excluded from the list. One texture of
+-- ours per item button (a child texture, no field of Blizzard's is written).
+local MARK_TEXTURE = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
+local function HiddenMark(el, btn)
+    local id = ItemSpellID(el)
+    local want = id ~= nil and BT.IsHidden(id)
+    local tex = IM.marks[btn]
+    if want and not tex and type(btn.CreateTexture) == "function" then
+        tex = btn:CreateTexture(nil, "OVERLAY", nil, 7)
+        tex:SetSize(14, 14)
+        tex:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 2, 2)
+        tex:SetTexture(MARK_TEXTURE)
+        tex:SetAlpha(0.7)
+        if type(tex.SetDesaturated) == "function" then tex:SetDesaturated(true) end
+        IM.marks[btn] = tex
+    end
+    if tex then tex:SetShown(want) end
+end
+
 -- Every item frame on the current page(s): hook it once, then bring both marks up to date.
 local function SweepItems()
     local pf = S.sb and FieldOf(S.sb, "PagedSpellsFrame")
@@ -1228,6 +1365,13 @@ local function SweepItems()
                     pcall(_G.hooksecurefunc, el, "UpdateAssistedCombatState", OnItemCover)
                 end
             end
+            if not IM.clickHooked[btn] and type(btn.HookScript) == "function" then
+                IM.clickHooked[btn] = true
+                pcall(btn.HookScript, btn, "OnClick", function(_, button)
+                    Safe("shiftclick", function() BT.ShiftClick(ItemSpellID(el), button) end)
+                end)
+            end
+            Safe("hidden mark", HiddenMark, el, btn)
             MarkGlow(el, btn)
             MarkCover(btn, false)
             local hl, cv = FieldOf(btn, "ActionBarHighlight"), FieldOf(btn, "AssistedCombatIconCover")
@@ -1237,6 +1381,8 @@ local function SweepItems()
     end
     IM.glows, IM.covers = glows, covers
 end
+
+RefreshMarks = SweepItems
 
 function BT.MarksLine()
     return string.format("spellbook marks: rotation helper frame %s (%d hidden now) \194\183 "
@@ -1357,12 +1503,21 @@ end
 -- Also brings Blizzard's not-on-bars glow up to date (the driver sweeps the items after it).
 function B.MissingDirty() S.dirty = true end
 
+-- The current list (recomputed when dirty); used by the tests and the debug line.
+function BT.List()
+    if S.dirty or not S.list then Compute() end
+    return S.list
+end
+function BT.Dirty() S.dirty = true end
+
 function BT.StatusLine()
     if On() and not InCombat() then Safe("status", Compute) end
     local D = " \194\183 "
-    return string.format("missing tab: %s" .. D .. "not on bars %d" .. D .. "low rank %d" .. D .. "tab anchored %s"
+    local nHidden = 0
+    for _ in pairs(HiddenSet(false)) do nHidden = nHidden + 1 end
+    return string.format("missing tab: %s" .. D .. "not on bars %d" .. D .. "low rank %d" .. D .. "hidden by you %d" .. D .. "tab anchored %s"
         .. D .. "panel %s" .. D .. "last error: %s",
-        On() and "on" or "off", S.missing, S.low,
+        On() and "on" or "off", S.missing, S.low, nHidden,
         S.anchored and ("yes (" .. S.anchorTo .. ")") or ("no (" .. S.anchorTo .. ")"),
         S.open and ((S.pendingClose and "open, closes after combat") or ("open, page " .. S.page .. "/" .. S.pages)) or "closed",
         S.err or "none")
@@ -1453,7 +1608,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 for _, e in ipairs({ "ACTIONBAR_SLOT_CHANGED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
-    "LEARNED_SPELL_IN_SKILL_LINE", "UPDATE_MACROS" }) do
+    "LEARNED_SPELL_IN_SKILL_LINE", "UPDATE_MACROS", "UPDATE_SHAPESHIFT_FORMS" }) do
     pcall(events.RegisterEvent, events, e)
 end
 events:SetScript("OnEvent", function(_, event, arg1)

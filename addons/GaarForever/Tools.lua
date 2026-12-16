@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.188"] = "notes for GaarBarsForever 1.10.0: spells on the stance / shapeshift bar (paladin auras, stances, forms) no longer show as missing from your bars; shift-click a spell in the spellbook to hide it from (or show it again in) the Missing from bars page, marked with a small dimmed cross",
         ["3.2.187"] = "notes for GaarMailForever 1.5.3: the new-mail envelope on the minimap now goes away once the mail is read (Forever did not tell Blizzard's icon to hide); /gmail mailicon on|off, /gmail icondebug",
         ["3.2.186"] = "notes for GaarBagsForever 1.36.2: the bag footer totals now count every carried bag, also a bag in the fifth bag slot that has its own window; /gbf totaldebug lists what the totals count",
         ["3.2.185"] = "notes for GaarBagsForever 1.36.1 and GaarBarsForever 1.9.1: the quest-item (red and green) and gear-set glow is a bit softer (ring alpha 0.7)",

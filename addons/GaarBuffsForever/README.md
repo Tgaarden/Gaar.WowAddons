@@ -26,6 +26,8 @@ gets Cure Poison on left-click too. A spell the client can name but you have not
 (Abolish Poison on a low-level druid) no longer counts as known. And druids get an optional
 **leave form to dispel** (`/gbuff dispel form`, per character, off by default).
 
+1.17.0: **paladin: last used blessing on yourself.** Your own row in the blessing check asks for the blessing you last put on yourself, marked `(last used)`, just like the `No aura:` row does for auras. Until you have put one on, your class's assignment counts. Remembered per character, shown in `/gbuff status`.
+
 1.16.2: **hidden while a fishing pole is equipped.** With a fishing pole as your main-hand weapon (found by item class, Weapon / Fishing Poles, not by name) the buff box (missing and expiring buffs, reagents) and the self-buff strip (XP food, campfire, Sleeping Bag) are hidden; they come back right away when the pole comes off. Option *Hide expired buffs while a fishing pole is equipped* (key `hideOnPole`, on by default, in the menu). Frames only change out of combat, so a change made in combat shows when combat ends. The red fishing pole warning row is unchanged.
 
 1.16.1: fix - a *Well Fed* buff whose tooltip mentions experience gain (e.g. "Experience gained from kills increased by 5%") now always counts as the XP food buff; a first, incomplete tooltip read no longer hides it for the session.
@@ -488,6 +490,10 @@ The rules, per member:
   that is already there. When something of yours is on the member, they are covered.
 - **The tank never gets Salvation.** A class assigned Salvation gives its tank the fallback
   (Kings, Might/Wisdom, Light) instead.
+- **You get your last used blessing** (since 1.17). Your own row asks for the blessing you last
+  put on yourself instead of the paladin class's, and says `(last used)`. It is remembered per
+  character whenever one of your own blessings (normal or Greater) is on you; before that the
+  class assignment counts. `/gbuff status` shows it.
 - **Only blessings you know** are warned about: an assigned blessing you have not learned (Wisdom
   before level 14, Kings without the talent) gives no row. A member whose class is hidden is
   skipped. Who cast a blessing is read from `isFromPlayerOrPlayerPet` (else `sourceUnit`); when

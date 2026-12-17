@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.189"] = "notes for GaarBuffsForever 1.17.0: new - a paladin's own blessing row asks for the blessing you last put on yourself, marked (last used), instead of your class's",
         ["3.2.188"] = "notes for GaarBarsForever 1.10.0: spells on the stance / shapeshift bar (paladin auras, stances, forms) no longer show as missing from your bars; shift-click a spell in the spellbook to hide it from (or show it again in) the Missing from bars page, marked with a small dimmed cross",
         ["3.2.187"] = "notes for GaarMailForever 1.5.3: the new-mail envelope on the minimap now goes away once the mail is read (Forever did not tell Blizzard's icon to hide); /gmail mailicon on|off, /gmail icondebug",
         ["3.2.186"] = "notes for GaarBagsForever 1.36.2: the bag footer totals now count every carried bag, also a bag in the fifth bag slot that has its own window; /gbf totaldebug lists what the totals count",
@@ -341,6 +342,7 @@ local CHANGES = {
         ["1.2.2"] = "uses the GaarForever shared library",
     },
     GaarBuffsForever = {
+        ["1.17.0"] = "Paladin: the blessing row for yourself asks for the blessing you last put on yourself, marked '(last used)', like the No aura row; your class's assignment until you have put one on (remembered per character; shown in /gbuff status).",
         ["1.16.2"] = "Hide expired buffs while a fishing pole is equipped: with a fishing pole in your main hand (detected by item class, not name) the Missing/Expiring buff box and the self-buff strip (XP food, campfire, Sleeping Bag) are hidden, and come back right away when the pole comes off. New option 'Hide expired buffs while a fishing pole is equipped' (on by default, in the menu); in combat the change waits until combat ends.",
         ["1.16.1"] = "A Well Fed buff whose tooltip mentions experience gain counts as the XP food buff again: an incomplete first tooltip read no longer caches 'not ours' for the whole session.",
         ["1.15.0"] = "Camp Benefits (Enchanted Lute) counts as Mark of the Wild, so the row is no longer shown for a buff the game refuses; a cast that fails with 'A more powerful spell is already active' hides that row until the member's buffs change and learns the blocking buff; /gbuff blockers, /gbuff blockers reset.",

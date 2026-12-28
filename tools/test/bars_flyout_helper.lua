@@ -101,7 +101,10 @@ return function(opts)
     local function Env(header)
         if not envs[header] then
             envs[header] = setmetatable({ owner = Handle(header), tonumber = tonumber, tostring = tostring,
-                type = type, select = select }, { __index = function() return nil end })
+                type = type, select = select,
+                IsShiftKeyDown = function() return T.mods:find("shift-", 1, true) ~= nil end,
+                IsControlKeyDown = function() return T.mods:find("ctrl-", 1, true) ~= nil end,
+                IsAltKeyDown = function() return T.mods:find("alt-", 1, true) ~= nil end }, { __index = function() return nil end })
         end
         return envs[header]
     end
@@ -115,10 +118,12 @@ return function(opts)
         local chunk = assert(loadstring(code, "=snippet"))
         setfenv(chunk, Env(header))
         restricted = restricted + 1
-        local res = { pcall(chunk, Handle(selfFrame), ...) }
+        local n
+        local function pack(...) n = select("#", ...); return { ... } end   -- a nil may come before a value
+        local res = pack(pcall(chunk, Handle(selfFrame), ...))
         restricted = restricted - 1
         if not res[1] then error(res[2], 0) end
-        return unpack(res, 2)
+        return unpack(res, 2, n)
     end
     T.Run = Run
     RunSnippet = function(f, body, argNames, ...)
@@ -128,7 +133,14 @@ return function(opts)
 
     -- A click: the OnClick wrap's preBody (false cancels, a string replaces the button), then the
     -- secure action (type<suffix>). Binding clicks use the button name of the binding.
+    T.mods = ""   -- the modifiers held now, as the client's prefix: "shift-", "ctrl-", "alt-"
+    local click
     function T.Click(f, button, down)
+        local res, message = click(f, button, down)
+        if message ~= nil and f.wrap.post then Run(f.wrap.header, f, ", message, button, down", f.wrap.post, message, button, down or false) end
+        return res
+    end
+    function click(f, button, down)
         down = down or false
         local registered = false
         for _, c in ipairs(f.clicks or {}) do
@@ -137,8 +149,10 @@ return function(opts)
             if c == button .. (down and "Down" or "Up") then registered = true end
         end
         if not registered then return "not registered" end
+        local message
         if f.wrap then
-            local r = Run(f.wrap.header, f, ", button, down", f.wrap.pre, button, down)
+            local r
+            r, message = Run(f.wrap.header, f, ", button, down", f.wrap.pre, button, down)
             if r == false then return "cancelled" end
             if type(r) == "string" then button = r end
         end
@@ -148,13 +162,21 @@ return function(opts)
             if (down and useOnKeyDown) or (not down and not useOnKeyDown) then
                 local suffix = button == "LeftButton" and "1" or button == "RightButton" and "2"
                     or button == "MiddleButton" and "3" or ("-" .. button)
-                local t = f.attrs["type" .. suffix] or f.attrs.type
-                if not t then return "no action" end
-                local v = f.attrs[t .. suffix] or f.attrs[t]
+                -- The client's lookup: "shift-type2", "*type2", "shift-type*", "*type*", "type".
+                -- A plain "type2" counts only with no modifier held (T.mods == "").
+                local function attr(name)
+                    for _, k in ipairs({ T.mods .. name .. suffix, "*" .. name .. suffix,
+                        T.mods .. name .. "*", "*" .. name .. "*", name }) do
+                        if f.attrs[k] ~= nil then return f.attrs[k] end
+                    end
+                end
+                local t = attr("type")
+                if not t then return "no action", message end
+                local v = attr(t)
                 T.casts[#T.casts + 1] = t .. "=" .. tostring(v)
-                return "cast " .. t .. "=" .. tostring(v)
+                return "cast " .. t .. "=" .. tostring(v), message
             end
-            return "not this direction"
+            return "not this direction", message
         elseif f.attrs._onclick then
             Run(f, f, ", button, down", f.attrs._onclick, button, down)
             return "onclick"
@@ -166,6 +188,21 @@ return function(opts)
         local b = o.bindings[key]
         if not b then return "unbound" end
         return T.Click(frames[b[1]], b[2], false)
+    end
+
+    -- A mouse button that may be bound, pressed and released with the cursor over `over` (nil = the
+    -- world): GLOBAL_MOUSE_DOWN, then the frame under the cursor takes it (`over`, else the catcher
+    -- while it is shown); only with no such frame does the binding `key` run.
+    function T.Mouse(button, o, key, over)
+        T.Event("GLOBAL_MOUSE_DOWN", button)
+        local c = frames.GaarBarsForeverFlyoutCatcher
+        local f = over or (c.shown and c) or nil
+        if f then
+            local down = T.Click(f, button, true)
+            local up = T.Click(f, button, false)
+            return up ~= "not registered" and up or down
+        end
+        return T.Key(o, key)
     end
 
     -- The client ---------------------------------------------------------------------------

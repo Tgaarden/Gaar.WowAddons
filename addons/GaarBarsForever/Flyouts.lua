@@ -49,7 +49,7 @@
       Escape with SetBindingClick on the header), "close" (hide it, ClearBindings) and "sync"
       (which overlays are live, and their key bindings).
     * One flyout frame per action slot that holds a flyout's macro (protected, parked on
-      UIParent), with SecureActionButtonTemplate entries (type1 = spell / item / macro / action).
+      UIParent), with SecureActionButtonTemplate entries (*type1 = spell / item / macro / action).
       Each entry's OnClick is wrapped (SecureHandlerWrapScript) so a left release closes the
       flyout after the cast. The entries cast on release (useOnKeyDown = false), so a drag never
       casts.
@@ -62,8 +62,9 @@
       "toggle" and returns false, so the secure action never runs; the key while this slot's
       flyout is open (and flyoutSameKeyCast on) closes it and returns "RightButton", so the
       overlay's right-click action runs; a right click closes any open flyout and lets the
-      secure action run: type2 / spell2 / item2 / macro2 / action2, the slot's entry 1. Those
-      come from the header's first<slot>type / first<slot>value (filled out of combat) and are
+      secure action run: *type2 / *spell2 / *item2 / *macro2 / *action2 ("*" = with any
+      modifier held, as with a SHIFT-R key), the slot's entry 1. Those come from the header's
+      first<slot>type / first<slot>value (filled out of combat) and are
       put on the overlay by "setfirst", run from "sync" (so they follow the main bar's page in
       combat) and again right before the action. A restricted handle has no :Click(), so the
       action must sit on the overlay itself. useOnKeyDown = false: the action runs on the
@@ -75,7 +76,10 @@
       mapping matches the bar out of combat; if it does not, the main bar overlays stay on the
       slot the bar showed out of combat.
     * A full-screen catcher button (BACKGROUND strata, only while a flyout is open) closes it on
-      a click in the world; out of combat, GLOBAL_MOUSE_DOWN elsewhere closes it too.
+      a click in the world; out of combat, a left / right GLOBAL_MOUSE_DOWN elsewhere closes it
+      too. The catcher takes every mouse button before the bindings do, so a mouse button that is
+      a flyout button's key (BUTTON3-31, with modifiers) is handled by the catcher, the overlays
+      and the entries themselves ("mousekey"): same flyout = cast entry 1, another = open it.
     * Frames, attributes, frame refs, wraps, bindings, macros and bar slots are changed only out
       of combat; anything that changes in combat waits for PLAYER_REGEN_ENABLED. No COMBAT_LOG
       event is used. GetTime is not used in restricted code (it is not there).
@@ -233,8 +237,10 @@ SNIP.refresh = [[
 ]]
 
 -- Header: ... = overlay index, slot. Put the slot's entry 1 on that overlay as its right-click
--- action (type2 + spell2 / item2 / macro2 / action2), or clear it (no slot, or entry 1 is an
--- item you have none of: then right click does nothing).
+-- action (*type2 + *spell2 / *item2 / *macro2 / *action2), or clear it (no slot, or entry 1 is
+-- an item you have none of: then right click does nothing). The "*" makes it count with any
+-- modifier held: with a key such as SHIFT-R, Shift is still down when the action is looked up,
+-- and the client then never reads a plain "type2".
 SNIP.setfirst = [[
     local j, slot = ...
     local o = self:GetFrameRef("ov" .. (j or 0))
@@ -245,12 +251,62 @@ SNIP.setfirst = [[
         v = self:GetAttribute("first" .. slot .. "value")
     end
     if not t or v == nil then t, v = nil, nil end
-    o:SetAttribute("spell2", nil)
-    o:SetAttribute("item2", nil)
-    o:SetAttribute("macro2", nil)
-    o:SetAttribute("action2", nil)
-    o:SetAttribute("type2", t)
-    if t then o:SetAttribute(t .. "2", v) end
+    o:SetAttribute("*spell2", nil)
+    o:SetAttribute("*item2", nil)
+    o:SetAttribute("*macro2", nil)
+    o:SetAttribute("*action2", nil)
+    o:SetAttribute("*type2", t)
+    if t then o:SetAttribute("*" .. t .. "2", v) end
+]]
+
+-- Header: ... = a mouse button name other than left / right. A frame under the cursor takes a mouse
+-- button before the key bindings see it, and while a flyout is open the full-screen catcher is
+-- always under it. So the frame that got the button asks here whether it is some live flyout
+-- button's key ("mb<name>" = its binding name, with the modifiers held now). Returns nil (not a
+-- flyout key), "done" (that button's flyout was opened or closed), or "cast", type, value (second
+-- press: the caller runs entry 1; no type = an item you have none of).
+SNIP.mousekey = [[
+    local key = self:GetAttribute("mb" .. (... or ""))
+    if not key then return nil end
+    if IsShiftKeyDown() then key = "SHIFT-" .. key end
+    if IsControlKeyDown() then key = "CTRL-" .. key end
+    if IsAltKeyDown() then key = "ALT-" .. key end
+    local n = self:GetAttribute("novs") or 0
+    for j = 1, n do
+        local o = self:GetFrameRef("ov" .. j)
+        local slot = o and o:GetAttribute("curslot") or 0
+        if slot > 0 then
+            for k = 1, (o:GetAttribute("nkeys") or 0) do
+                if o:GetAttribute("key" .. k) == key then
+                    if slot == (self:GetAttribute("open") or 0) and self:GetAttribute("samekey") then
+                        return "cast", self:GetAttribute("first" .. slot .. "type"),
+                            self:GetAttribute("first" .. slot .. "value")
+                    end
+                    self:RunAttribute("toggle", slot, j)
+                    return "done"
+                end
+            end
+        end
+    end
+    return nil
+]]
+
+-- Shared start of the OnClick wraps below, for a mouse button that is a flyout button's key: put
+-- entry 1 on this frame as its middle-button action and run that; "close" = the postBody closes
+-- the flyout after the cast.
+SNIP.mousePre = [[
+    if h and button ~= "LeftButton" and button ~= "RightButton" and button ~= "Keybind" then
+        local r, t, v = h:RunAttribute("mousekey", button)
+        if r == "cast" then
+            if t and v ~= nil then
+                self:SetAttribute("*type3", t)
+                self:SetAttribute("*" .. t .. "3", v)
+                return "MiddleButton", "close"
+            end
+            h:RunAttribute("close")
+        end
+        if r then return false end
+    end
 ]]
 
 -- Overlay OnClick wrap (header environment, self = the overlay). Right click: close any open
@@ -263,6 +319,7 @@ SNIP.overlayPre = [[
     local h = owner or self:GetFrameRef("h")
     local slot = self:GetAttribute("curslot") or 0
     local ovid = self:GetAttribute("ovid")
+]] .. SNIP.mousePre .. [[
     if button == "RightButton" then
         if h then
             h:RunAttribute("close")
@@ -281,15 +338,24 @@ SNIP.overlayPre = [[
     return false
 ]]
 
-SNIP.catcherClick = [[
-    local h = self:GetFrameRef("h")
+-- Catcher OnClick wrap: a flyout button's key casts or toggles (above), all else closes.
+SNIP.catcherPre = [[
+    local h = owner or self:GetFrameRef("h")
+]] .. SNIP.mousePre .. [[
     if h then h:RunAttribute("close") end
+    return false
 ]]
 
 -- Entry OnClick wrap: after a left release (the cast), close the flyout.
 SNIP.entryPre = [[
     if button == "LeftButton" and not down then return nil, "close" end
+    if button == "LeftButton" or button == "RightButton" then return end
+    if down then return false end
+    local h = owner or self:GetFrameRef("h")
+]] .. SNIP.mousePre .. [[
+    return false
 ]]
+-- All three wraps: a preBody that returned "close" ran an action; close the flyout after it.
 SNIP.entryPost = [[
     local h = owner or self:GetFrameRef("h")
     if h then h:RunAttribute("close") end
@@ -1352,17 +1418,22 @@ function H.EnsureHeader()
     h:SetAttribute("toggle", SNIP.toggle)
     h:SetAttribute("sync", SNIP.sync)
     h:SetAttribute("setfirst", SNIP.setfirst)
+    h:SetAttribute("mousekey", SNIP.mousekey)
+    -- Mouse button name (OnClick) -> binding name.
+    h:SetAttribute("mbMiddleButton", "BUTTON3")
+    for i = 4, 31 do h:SetAttribute("mbButton" .. i, "BUTTON" .. i) end
     h:SetAttribute("_onstate-page", SNIP.page)
 
-    local c = CreateFrame("Button", "GaarBarsForeverFlyoutCatcher", _G.UIParent, "SecureHandlerClickTemplate")
+    local c = CreateFrame("Button", "GaarBarsForeverFlyoutCatcher", _G.UIParent, "SecureActionButtonTemplate")
     c:SetAllPoints(_G.UIParent)
     c:SetFrameStrata("BACKGROUND")
     c:EnableMouse(true)
     c:RegisterForClicks("AnyDown")
-    c:SetAttribute("_onclick", SNIP.catcherClick)
+    c:SetAttribute("useOnKeyDown", true)
     c:Hide()
     _G.SecureHandlerSetFrameRef(c, "h", h)
     _G.SecureHandlerSetFrameRef(h, "catcher", c)
+    _G.SecureHandlerWrapScript(c, "OnClick", h, SNIP.catcherPre, SNIP.entryPost)
     h:SetAttribute("closer", c:GetName())
 
     S.header, S.catcher = h, c
@@ -1504,7 +1575,7 @@ end
 
 function H.SetEntryAction(b, e)
     for _, k in ipairs({ "spell", "item", "macro", "action" }) do b:SetAttribute(k, nil) end
-    b:SetAttribute("type1", e.t)
+    b:SetAttribute("*type1", e.t)   -- "*": also with Shift, Ctrl or Alt held
     b:SetAttribute(e.t, H.ActionValue(e))
 end
 
@@ -1553,7 +1624,7 @@ function H.FillFly(slot, list, btn)
     for i = n + 1, #f.e do
         local b = f.e[i]
         b.entry, b.listIndex = nil, nil
-        b:SetAttribute("type1", nil)
+        b:SetAttribute("*type1", nil)
         b:Hide()
         f:SetAttribute("e" .. i, nil)
     end
@@ -1672,7 +1743,7 @@ function H.EnsureOverlay(btn)
     o:SetScript("OnReceiveDrag", function(self) H.Safe("place", H.OverlayDrop, self) end)
     _G.SecureHandlerSetFrameRef(o, "h", S.header)
     _G.SecureHandlerSetFrameRef(S.header, "ov" .. j, o)
-    _G.SecureHandlerWrapScript(o, "OnClick", S.header, SNIP.overlayPre)
+    _G.SecureHandlerWrapScript(o, "OnClick", S.header, SNIP.overlayPre, SNIP.entryPost)
     o:Hide()
     S.ovs[j] = o
     S.ovByButton[btn] = o
@@ -1835,7 +1906,7 @@ function H.Teardown()
         o:SetAttribute("mainid", nil)
         o:SetAttribute("fixedslot", nil)
         o:SetAttribute("curslot", 0)
-        for _, k in ipairs({ "type2", "spell2", "item2", "macro2", "action2" }) do o:SetAttribute(k, nil) end
+        for _, k in ipairs({ "*type2", "*spell2", "*item2", "*macro2", "*action2" }) do o:SetAttribute(k, nil) end
         o:Hide()
         if type(_G.ClearOverrideBindings) == "function" then _G.ClearOverrideBindings(o) end
     end
@@ -1991,8 +2062,11 @@ function H.OnBindings()
     if changed then H.Exec(S.header, SNIP.refresh) end
 end
 
--- Out of combat, a click anywhere but the open flyout or a flyout button closes it.
-function H.OnGlobalMouseDown()
+-- Out of combat, a left or right click anywhere but the open flyout or a flyout button closes it.
+-- The other mouse buttons may be a flyout button's key (SNIP.mousekey): closing here would make the
+-- second press look like a first one.
+function H.OnGlobalMouseDown(button)
+    if button ~= "LeftButton" and button ~= "RightButton" then return end
     if InCombat() or not S.header then return end
     local open = Num(S.header:GetAttribute("open")) or 0
     if open == 0 then return end
@@ -2081,13 +2155,13 @@ function FL.StatusLine()
         v1, S.pagingNote, S.pending and D .. "waits for combat to end" or "", S.err or "none")
 end
 
--- "right-click: entry 1 set on N of M shown overlays" (the overlays' type2, as they are now).
+-- "right-click: entry 1 set on N of M shown overlays" (the overlays' *type2, as they are now).
 function FL.RightClickLine()
     local shown, set, kinds = 0, 0, {}
     for _, o in ipairs(S.ovs) do
         if o:IsShown() then
             shown = shown + 1
-            local t = Str(o:GetAttribute("type2"))
+            local t = Str(o:GetAttribute("*type2"))
             if t then
                 set = set + 1
                 kinds[t] = (kinds[t] or 0) + 1
@@ -2166,7 +2240,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         elseif event == "UPDATE_BINDINGS" then
             H.OnBindings()
         elseif event == "GLOBAL_MOUSE_DOWN" then
-            H.OnGlobalMouseDown()
+            H.OnGlobalMouseDown(arg1)
         elseif event == "CURSOR_CHANGED" or event == "CURSOR_UPDATE"
             or event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
             H.UpdatePlus()

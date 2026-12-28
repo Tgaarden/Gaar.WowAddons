@@ -47,7 +47,7 @@ do
     -- Without the slot's macro name, the saved map (checked against the name) still finds it.
     T.noActionText = true
     FL.Refresh()
-    check(o61.shown and o61.attrs.type2 == "spell" and o61.attrs.spell2 == 783, "found by macro index after a reorder")
+    check(o61.shown and o61.attrs["*type2"] == "spell" and o61.attrs["*spell2"] == 783, "found by macro index after a reorder")
     T.noActionText = false
     -- Rename: the macro follows (16 bytes at most), the slot keeps it.
     FL.Rename(1, "Travelling forms")
@@ -102,6 +102,17 @@ check(T.Key(o, "F1") == "cast spell=768" and h.attrs.open == 0, "same key again:
 check(T.Key(o, "F1") == "cancelled" and h.attrs.open == 61, "key opens again")
 check(Click(o, "LeftButton") == "cancelled" and h.attrs.open == 0, "mouse left-click on the open flyout's button closes it")
 check(Click(o, "RightButton") == "cast spell=768", "right-click casts entry 1")
+-- A key with a modifier (SHIFT-F1): Shift is still held when the action is looked up.
+for _, mods in ipairs({ "shift-", "ctrl-", "alt-", "alt-ctrl-shift-" }) do
+    T.mods = mods
+    check(T.Key(o, "F1") == "cancelled" and h.attrs.open == 61, mods .. ": key opens the flyout")
+    check(T.Key(o, "F1") == "cast spell=768" and h.attrs.open == 0, mods .. ": same key again casts entry 1")
+    check(Click(o, "RightButton") == "cast spell=768", mods .. ": right-click casts entry 1")
+    T.Key(o, "F1")
+    check(Click(T.frames.GaarBarsForeverFlyout61Entry2, "LeftButton") == "cast spell=5487", mods .. ": entry 2 casts")
+    check(h.attrs.open == 0, mods .. ": and closes the flyout")
+end
+T.mods = ""
 -- Another flyout open: the key opens this one instead (no cast).
 check(Click(o1, "LeftButton") == "cancelled" and h.attrs.open == 1, "slot 1's flyout open")
 check(T.Key(o, "F1") == "cancelled" and h.attrs.open == 61, "key of another flyout's button opens its own flyout")
@@ -165,7 +176,7 @@ check(nf and nf.icon == nil and FL.Icon(nf) == 1033, "icon = entry 1's icon")
 check(nf and T.actions[2][1] == "macro" and T.actions[2][2].name == "GF Moonfire", "its macro replaced the button's action")
 check(T.cursor == nil, "cursor cleared")
 local o2 = T.OverlayOf(G.ActionButton2)
-check(o2 and o2.shown and o2.attrs.spell2 == 33, "the button opens the new flyout; right-click casts entry 1")
+check(o2 and o2.shown and o2.attrs["*spell2"] == 33, "the button opens the new flyout; right-click casts entry 1")
 T.cursor = { "item", 55 }
 p2 = Plus(G.ActionButton2)
 p2.scripts.OnReceiveDrag(p2)
@@ -230,7 +241,7 @@ C.check(C.actions[7][1] == "companion", "slot-keyed action untouched")
 C.check(C.cursor == nil, "cursor clear")
 C.check(find(C.printed, "converted 3 flyouts (3 bar buttons now hold their macro)"), "chat: " .. tostring(C.printed[#C.printed]))
 local o3 = C.OverlayOf(C.G.ActionButton3)
-C.check(o3 and o3.shown and o3.attrs.curslot == 75 and o3.attrs.spell2 == 1082, "page 7: ActionButton3 opens Claw, right-click casts it")
+C.check(o3 and o3.shown and o3.attrs.curslot == 75 and o3.attrs["*spell2"] == 1082, "page 7: ActionButton3 opens Claw, right-click casts it")
 C.check(C.Click(o3, "LeftButton") == "cancelled" and C.Header().attrs.open == 75, "page 7: opens")
 C.check(C.FL.StatusLine():find("v1: converted 3 flyouts", 1, true), "status: " .. C.FL.StatusLine())
 local creates = C.macroCalls.create

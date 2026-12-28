@@ -48,6 +48,7 @@ local function Print(msg) if hub then hub.Print(msg) end end
 
 local CHANGES = {
     GaarForever = {
+        ["3.2.190"] = "notes for GaarBarsForever 1.10.1: fix - flyouts - pressing a button's key a second time casts the flyout's first spell or item also when the key is a mouse button (middle, 4, 5 and up) or has Shift, Ctrl or Alt in it (such as SHIFT-R); before, the flyout only closed. Right-clicking the button and clicking an entry also work with Shift, Ctrl or Alt held",
         ["3.2.189"] = "notes for GaarBuffsForever 1.17.0: new - a paladin's own blessing row asks for the blessing you last put on yourself, marked (last used), instead of your class's",
         ["3.2.188"] = "notes for GaarBarsForever 1.10.0: spells on the stance / shapeshift bar (paladin auras, stances, forms) no longer show as missing from your bars; shift-click a spell in the spellbook to hide it from (or show it again in) the Missing from bars page, marked with a small dimmed cross",
         ["3.2.187"] = "notes for GaarMailForever 1.5.3: the new-mail envelope on the minimap now goes away once the mail is read (Forever did not tell Blizzard's icon to hide); /gmail mailicon on|off, /gmail icondebug",
@@ -413,6 +414,7 @@ local CHANGES = {
         ["1.0.3"] = "the addon's own name in its chat lines",
     },
     GaarBarsForever = {
+        ["1.10.1"] = "Fix: flyouts - pressing a button's key a second time casts the flyout's first spell or item also when the key is a mouse button (middle, 4, 5 and up) or has Shift, Ctrl or Alt in it (such as SHIFT-R); before, the flyout only closed. Right-clicking the button and clicking an entry also work with Shift, Ctrl or Alt held",
         ["1.9.0"] = "The orange marker on the action button of the equipped Equipment Manager set now looks like the quest-item ring in the bags: a soft deep-orange ring (2 stacked additive layers, 1.8x the button, static) instead of the solid rounded border. Colour and layers are G.COLOR / G.LAYERS at the top of GearSets.lua",
         ["1.8.1"] = "The orange equipped-set border on the action buttons now has rounded corners (radius 3 px, a pixel staircase per corner) that follow the icon's own rounded corners; same colour, 2px, crisp solid line. Radius is G.RADIUS in GearSets.lua",
         ["1.8.0"] = "Equipment Manager sets on the action bars: the button of the set you have equipped gets the same orange border as gear-set items in the bags; no border when it is not equipped. /gbars gearsets on|off (default on), /gbars gearsetdebug",

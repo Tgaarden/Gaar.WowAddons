@@ -84,8 +84,11 @@ spell.
   key, opens the flyout and casts nothing. While it is open, `1`-`9`, `0`, `-` and `=` cast entry
   1-12, and clicking an entry casts it; then the flyout closes. **Pressing the button's own key
   again** casts entry 1 and closes it (`/gbars flyout samekey on|off`, default on; off: the key
-  closes it, as before; nothing happens if entry 1 is an item you have none of). A mouse click on
-  the button of an open flyout just closes it. Escape or clicking elsewhere closes it.
+  closes it, as before; nothing happens if entry 1 is an item you have none of). Since
+  1.10.1 this also works for mouse buttons (middle, 4, 5 and up) and for keys with Shift, Ctrl or
+  Alt (such as `SHIFT-R`). While a flyout is open, a mouse button that is not a flyout button's key
+  only closes it. A left click on the button of an open flyout just closes it. Escape or clicking
+  elsewhere closes it.
   Right-clicking the button casts the flyout's first entry directly, without opening it (in and
   out of combat, also when a stance, form or stealth pages the main bar; nothing happens if that
   entry is an item you have none of, as checked out of combat). `/gbars status` says on how many

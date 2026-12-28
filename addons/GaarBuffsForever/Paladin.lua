@@ -16,6 +16,9 @@
           have; none left means nothing to do. The row says "(fallback)".
         - The tank never gets Salvation: a class assigned Salvation gives its tank the fallback
           (Kings -> Might/Wisdom -> Light) instead.
+        - You yourself get the blessing you last put on yourself instead of your class's (remembered
+          per character whenever one of your own blessings is on you; the class's before that).
+          The row says "(last used)".
         - An assigned blessing you do not know is never warned about; "none" switches the class
           off. A member whose class is hidden is skipped.
         - Left-click casts the blessing on the member (the highest rank you know, by name; a
@@ -131,7 +134,7 @@ local M = {
         { word = "kings", key = "kingsMin", default = MIN_KINGS, label = "Symbol of Kings", choices = { 0, 10, 20, 40, 60 } },
     },
     savedKeys = { blessings = true },             -- account-wide: class -> type, only the changed ones
-    charKeys = { lastAura = true, tanking = true },
+    charKeys = { lastAura = true, lastBlessing = true, tanking = true },
 }
 
 -- ---------------------------------------------------------------------------
@@ -175,11 +178,22 @@ local function Fallback(t, classFile, has)
     return nil
 end
 
--- The blessing type a member should get from you, ignoring their buffs.
-local function Wanted(classFile, isTank)
-    local t = Assigned(classFile)
-    if t == "salvation" and isTank then t = Fallback("salvation", classFile, nil) end
-    return t
+-- The blessing you last put on yourself, when you still know it.
+local function LastBlessing()
+    local c = ns.CharDB()
+    local t = c and c.lastBlessing
+    if KnowsType(t) then return t end
+    return nil
+end
+
+-- The blessing type a member should get from you, ignoring their buffs, and "last used" when it
+-- is the one you last put on yourself (you only) rather than the class's.
+local function Wanted(classFile, isTank, isPlayer)
+    local t, why = Assigned(classFile), nil
+    local last = isPlayer and LastBlessing()
+    if last then t, why = last, "last used" end
+    if t == "salvation" and isTank then t, why = Fallback("salvation", classFile, nil), nil end
+    return t, why
 end
 
 local function TypeOf(b)
@@ -200,12 +214,24 @@ local function MineExpiring(buffs)
     return nil
 end
 
--- What to cast on a member: type, note ("fallback"), unknown, assigned type, covered (by a
--- blessing of yours). nil type = nothing to do.
+-- Remembers the type of your own blessing on you (normal or Greater), for the "last used" row.
+local function RememberBlessing(buffs)
+    local c = ns.CharDB()
+    if not c then return end
+    for _, b in ipairs(buffs) do
+        if b.mine == true then
+            local bt = TypeOf(b)
+            if bt then c.lastBlessing = bt return end
+        end
+    end
+end
+
+-- What to cast on a member: type, note ("fallback" or "last used"), unknown, assigned type,
+-- covered (by a blessing of yours). nil type = nothing to do.
 local function BlessingFor(unit, isTank, buffs, scanUnknown)
     local classFile = ns.UnitClassFile(unit)
     if not classFile then return nil end
-    local t = Wanted(classFile, isTank)
+    local t, why = Wanted(classFile, isTank, unit == "player")
     if not t or t == "none" or not KnowsType(t) then return nil end
     local has, anyMine, mineUnknown = {}, false, false
     for _, b in ipairs(buffs) do
@@ -223,7 +249,7 @@ local function BlessingFor(unit, isTank, buffs, scanUnknown)
         return nil
     end
     if scanUnknown then return nil, nil, true end
-    return t
+    return t, why
 end
 
 -- ---------------------------------------------------------------------------
@@ -345,6 +371,7 @@ function M.Check(units, tankSet, entries, missing, stats)
                 local guid = ns.UnitGUIDPlain(u) or u
 
                 if wantBless then
+                    if isPlayer then pcall(RememberBlessing, buffs) end
                     local okB, t, note, unk, assigned, covered = pcall(BlessingFor, u, tankSet[u], buffs, scanUnknown)
                     if not okB then t, unk, covered = nil, true, nil end
                     if unk then unknownHere = true end
@@ -361,6 +388,9 @@ function M.Check(units, tankSet, entries, missing, stats)
                         end
                         if note == "fallback" and assigned then
                             e.note = "Fallback: " .. TYPE_NAMES[assigned] .. " is already on from another paladin."
+                        elseif note == "last used" then
+                            e.note = "The blessing you last put on yourself (your class is assigned "
+                                .. SHORT[Assigned("PALADIN")] .. ")."
                         end
                         ns.AddMissing(entries, missing, e, "bless:" .. guid .. ":" .. t)
                         stats.bless = stats.bless + 1
@@ -434,6 +464,7 @@ function M.Fake()
     end
     local might, wisdom = s(blessing, "might", TYPE_NAMES.might), s(blessing, "wisdom", TYPE_NAMES.wisdom)
     local list = {
+        ns.FakeEntry("bless_might", "|cfff58cbaYou|r|cffaaaaaa (last used)|r", might),
         ns.FakeEntry("bless_might", "|cffc79c6eTankyboy|r|cffaaaaaa (tank)|r", might),
         ns.FakeEntry("bless_might", "|cfffff569Stabsy|r|cffaaaaaa (out of range)|r", might, true),
         ns.FakeEntry("bless_wisdom", "|cff69ccf0Frostmage|r", wisdom),
@@ -472,7 +503,7 @@ end
 
 function M.Help()
     return {
-        "/gbuff bless [on|off] - the blessing check by class; /gbuff bless <class> <might|wisdom|kings|salvation|light|sanctuary|none>; /gbuff bless reset",
+        "/gbuff bless [on|off] - the blessing check by class (you: the blessing you last put on yourself); /gbuff bless <class> <might|wisdom|kings|salvation|light|sanctuary|none>; /gbuff bless reset",
         "/gbuff aura [on|off] - warn when none of your auras is on (click: the aura you used last)",
         "/gbuff fury [on|off] - warn when you tank without Righteous Fury; /gbuff tanking [on|off] - say you are tanking (this character)",
         "/gbuff tank - your target is the tank (Righteous Fury when it is you, no Salvation for the tank); /gbuff tank clear",
@@ -537,6 +568,9 @@ function M.StatusSpells(pending)
         if KnowsType(t) then lines[#lines + 1] = "  " .. Line(blessing[t], TYPE_NAMES[t]) end
     end
     lines[#lines + 1] = "assignments: " .. AssignmentText() .. " (* changed; the tank never gets Salvation)"
+    local cb = ns.CharDB()
+    lines[#lines + 1] = "your own blessing (last used): "
+        .. ((cb and cb.lastBlessing and TYPE_NAMES[cb.lastBlessing]) or ("none yet (" .. SHORT[Assigned("PALADIN")] .. ", by class)"))
     local auras = {}
     for _, a in ipairs(AURAS) do
         if aura[a] and aura[a].value then auras[#auras + 1] = aura[a].label end
@@ -602,6 +636,7 @@ function M.Bind(db, charDb)
         db.blessings = nil
     end
     if not (type(charDb.lastAura) == "string" and AURA_IDS[charDb.lastAura]) then charDb.lastAura = nil end
+    if not (type(charDb.lastBlessing) == "string" and TYPE_NAMES[charDb.lastBlessing]) then charDb.lastBlessing = nil end
     if charDb.tanking ~= true then charDb.tanking = nil end
 end
 
